@@ -32,6 +32,10 @@ export function highlightEnergy(row?: CompareNutrition | null) {
   return market !== 'KR' && !matched ? null : usableEnergy(row)
 }
 
+function ProductThumbnail({ src, className }: { src: string; className: string }) {
+  return <img key={src} className={className} src={src} alt="" onError={event => { event.currentTarget.hidden = true }} />
+}
+
 function CompactList({ values }: { values: (string | CompareIngredientReason)[] }) {
   if (!values.length) return null
   const renderLine = (value: string | CompareIngredientReason) => typeof value === 'string'
@@ -80,16 +84,29 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
   const showPair = pairedFacts && !baseline && items.length === 2 && !criteriaLabels.length
     && items.every(item => !ingredientLines(item, true).length && !conditionLines(item).length)
   const pairDifferences = showPair ? differentFacts(before, facts(items[1].product), true) : []
-  const pairRows = (rows: typeof pairDifferences) => rows.map(fact => <tr key={fact.key}>
-    <th scope="row">{fact.label}{!fact.bothKnown ? <small>자료 확인 차이</small> : null}</th>
-    <td>{fact.before}</td><td>{fact.value}</td>
-  </tr>)
+  const confirmed = pairDifferences.filter(fact => fact.bothKnown)
+  const oneSided = pairDifferences.filter(fact => !fact.bothKnown)
+  function pairTable(rows: typeof pairDifferences, label: string, primary = false) {
+    return <table className="highlight-paired-table" aria-label={label}>
+      <colgroup><col className="highlight-paired-label-column" /><col /><col /></colgroup>
+      <thead><tr><th scope="col">비교 항목</th>{items.map(({ product }) =>
+        <th key={product.product_id} scope="col" data-product-id={product.product_id}>
+          {primary ? <>
+            {product.display_image_url ? <ProductThumbnail className="highlight-paired-image" src={product.display_image_url} /> : null}
+            <h3><span>{product.brand}</span>{onDetail
+              ? <button type="button" className="highlight-product-name" aria-label={product.brand + ' ' + product.canonical_name + ' 상세 보기'} onClick={() => onDetail(product.product_id)}>{product.canonical_name}</button>
+              : product.canonical_name}</h3>
+          </> : <span className="highlight-paired-more-name">{product.brand} · {product.canonical_name}</span>}
+        </th>)}</tr></thead>
+      <tbody>{rows.map(fact => <tr key={fact.key}><th scope="row">{fact.label}</th><td>{fact.before}</td><td>{fact.value}</td></tr>)}</tbody>
+    </table>
+  }
   const common = <>
     {commonConditions.length ? <p className="highlight-common">{baseline ? '후보 모두에서 확인' : '제품 모두에서 확인'} · {commonConditions.join(' / ')}</p> : null}
     {commonFacts.length ? <details className="highlight-common"><summary>함께 확인된 제품 표기 {commonFacts.length}개</summary><p>{commonFacts.map(fact => `${fact.label} · ${fact.value}`).join(' / ')}</p></details> : null}
   </>
-  return <section className="comparison-highlights" aria-label="핵심 차이 먼저 보기" tabIndex={-1}>
-    <header><h2>핵심 차이 먼저 보기</h2>
+  return <section className="comparison-highlights" aria-label="제품 비교 요약" tabIndex={-1}>
+    <header><h2>제품 비교 요약</h2>
       {baseline ? <>
         <p>현재 사료 · {baseline.brand} {baseline.canonical_name}</p>
         {onDetail ? <div className="highlight-product-actions"><button type="button" onClick={() => onDetail(baseline.product_id)}>기준 제품 상세 보기</button></div> : null}
@@ -98,35 +115,40 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
     {criteriaLabels.length ? <p className="highlight-priorities">내가 고른 조건 · {criteriaLabels.join(' · ')}</p> : null}
     {baseline ? common : null}
     {showPair ? <div className="highlight-paired">
-      <table className="highlight-paired-table">
-        <colgroup><col className="highlight-paired-label-column" /><col /><col /></colgroup>
-        <thead><tr><th scope="col">비교 항목</th>{items.map(item => <th key={item.product.product_id} scope="col" data-product-id={item.product.product_id}>
-          {item.product.display_image_url ? <img className="highlight-paired-image" src={item.product.display_image_url} alt="" /> : null}
-          <h3><span>{item.product.brand}</span>{item.product.canonical_name}</h3>
-          <div className="highlight-product-actions">{onDetail ? <button type="button" onClick={() => onDetail(item.product.product_id)}>상세 보기</button> : null}{onRemove ? <button type="button" onClick={() => onRemove(item.product.product_id)}>비교에서 제거</button> : null}</div>
-        </th>)}</tr></thead>
-        <tbody>{pairRows(pairDifferences.slice(0, 3))}</tbody>
-      </table>
-      {pairDifferences.length > 3 ? <details className="highlight-paired-more"><summary>나머지 {pairDifferences.length - 3}개 보기</summary>
-        <table className="highlight-paired-table" aria-label="나머지 차이">
-          <colgroup><col className="highlight-paired-label-column" /><col /><col /></colgroup>
-          <thead><tr><th scope="col">비교 항목</th>{items.map(item => <th key={item.product.product_id} scope="col" data-product-id={item.product.product_id}>
-            <span className="highlight-paired-more-name">{item.product.brand} · {item.product.canonical_name}</span>
-          </th>)}</tr></thead>
-          <tbody>{pairRows(pairDifferences.slice(3))}</tbody>
-        </table>
-      </details> : null}
+      {confirmed.length > 0 ? <>
+        <h3 className="highlight-group-title">확인된 차이</h3>
+        {pairTable(confirmed.slice(0, 3), '확인된 차이', true)}
+        {confirmed.length > 3 ? <details className="highlight-paired-more">
+          <summary>확인된 차이 {confirmed.length - 3}개 더 보기</summary>
+          {pairTable(confirmed.slice(3), '나머지 확인된 차이')}
+        </details> : null}
+      </> : null}
+      {oneSided.length > 0 ? <>
+        <h3 className="highlight-group-title">한쪽 자료만 확인된 항목</h3>
+        {pairTable(oneSided, '한쪽 자료만 확인된 항목', !confirmed.length)}
+      </> : null}
+      {!pairDifferences.length ? pairTable([], '비교한 제품', true) : null}
       {!pairDifferences.length ? <p>확인된 기본 표기에서 기준 제품과의 차이를 찾지 못했습니다.</p> : null}
+      {onRemove ? <details className="highlight-edit">
+        <summary>비교 목록 편집</summary>
+        <ul>{items.map(({ product }) => <li key={product.product_id}>
+          <span>{product.brand} · {product.canonical_name}</span>
+          <button type="button" aria-label={product.brand + ' ' + product.canonical_name + ' 비교에서 제거'} onClick={() => onRemove(product.product_id)}>비교에서 제거</button>
+        </li>)}</ul>
+      </details> : null}
     </div> : <div className="highlight-cards">{items.map((item, index) => {
       const isReference = !baseline && index === 0
       const differences = isReference ? [] : differentFacts(before, facts(item.product), !baseline)
+      const confirmedLines = differences.filter(fact => fact.bothKnown).map(fact => `${fact.label}: ${fact.before} → ${fact.value}`)
+      const oneSidedLines = differences.filter(fact => !fact.bothKnown).map(fact => `${fact.label}: ${fact.before} → ${fact.value}`)
       const ingredients = ingredientLines(item, !baseline)
       const conditions = isReference ? ingredients : [...ingredients, ...conditionsByItem[index].filter(value => !commonConditions.includes(value))]
       return <article key={item.product.product_id} data-product-id={item.product.product_id}>
-        {item.product.display_image_url ? <img className="highlight-product-image" src={item.product.display_image_url} alt="" /> : null}
+        {item.product.display_image_url ? <ProductThumbnail className="highlight-product-image" src={item.product.display_image_url} /> : null}
         <h3><span>{item.product.brand}{isReference ? ' · 비교 기준' : ''}</span>{item.product.canonical_name}</h3>
         {conditions.length ? <div className="highlight-conditions"><CompactList values={conditions} /></div> : null}
-        <CompactList values={differences.map(fact => `${fact.label}${fact.bothKnown ? '' : ' · 자료 확인 차이'}: ${fact.before} → ${fact.value}`)} />
+        {confirmedLines.length > 0 ? <><h4 className="highlight-group-title">확인된 차이</h4><CompactList values={confirmedLines} /></> : null}
+        {oneSidedLines.length > 0 ? <><h4 className="highlight-group-title">한쪽 자료만 확인된 항목</h4><CompactList values={oneSidedLines} /></> : null}
         {!isReference && !differences.length ? <p>확인된 기본 표기에서 기준 제품과의 차이를 찾지 못했습니다.</p> : null}
         <div className="highlight-product-actions">{onDetail ? <button type="button" onClick={() => onDetail(item.product.product_id)}>상세 보기</button> : null}{onRemove ? <button type="button" onClick={() => onRemove(item.product.product_id)}>비교에서 제거</button> : null}</div>
       </article>

@@ -377,7 +377,7 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
   catalogFailure = true
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('제품 목록을 불러오지 못했습니다.'), 'home catalog failure')
-  assert.match(document.querySelector('.home-catalog-status')?.textContent ?? '', /제품 목록 조회 실패/)
+  assert.equal(document.querySelector('.home-catalog-status'), null, 'the retry alert carries the error without a duplicate count')
   assert.doesNotMatch(document.body.textContent, /Data API|503|internal provenance/)
   await click('조건으로 찾기')
   const conditionAlert = document.querySelector('.catalog-inline-state[role="alert"]')
@@ -427,6 +427,22 @@ test('EXPLORE guidance keeps the unknown policy in one place and labels recipe r
   assert.doesNotMatch(refineText, /명백히 충돌하는 제품만 제외/)
 })
 
+test('LOOKUP and EXPLORE show counts only when a result is known', async () => {
+  catalogFailure = true
+  dom.reconfigure({ url: 'https://catfood.test/?view=workspace&mode=explore&applied=1&feed=건식' })
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => document.querySelector('.research-results .error-message'), 'explore read failed')
+  const resultCount = () => document.querySelector('.research-results-heading span')
+  assert.equal(resultCount(), null)
+  await click('제품 찾기')
+  assert.equal(resultCount(), null)
+  assert.equal(document.querySelector('.site-status').textContent, '연결 오류')
+  catalogFailure = false
+  await click(document.querySelector('.research-results .state-retry'))
+  await waitForUi(() => document.querySelector('.state-message')?.textContent.includes('브랜드 또는 제품명을 입력해 주세요.'), 'lookup is ready')
+  assert.equal(resultCount(), null, 'a blank query has no result count')
+})
+
 test('LOOKUP empty result points back to the existing search input without changing search behavior', async () => {
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')
@@ -439,6 +455,7 @@ test('LOOKUP empty result points back to the existing search input without chang
   await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
   await waitForUi(() => document.body.textContent.includes('검색 결과가 없습니다.'), 'lookup empty state')
   const empty = document.querySelector('.state-message')
+  assert.match(document.querySelector('.research-results-heading').textContent, /0개의 제품/)
   assert.match(empty.textContent, /검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요\./)
   assert.match(empty.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
   assert.doesNotMatch(empty.textContent, /해당 제품이 검토 중입니다/)

@@ -135,7 +135,7 @@ test('Home offers the unfiltered full catalog and keeps three crawlable label ex
   assert.equal(document.querySelector('.home-switch-start').getAttribute('aria-describedby'), 'home-switch-purpose')
   assert.match(document.getElementById('home-switch-purpose').textContent, /유지할 점과 확인하고 싶은 차이/)
   assert.ok(document.getElementById('home-switch-purpose').classList.contains('visually-hidden'))
-  assert.ok(document.querySelector('.home-entry-search').compareDocumentPosition(document.querySelector('.home-switch-start')) & window.Node.DOCUMENT_POSITION_FOLLOWING)
+  assert.ok(document.querySelector('.home-switch-start').compareDocumentPosition(document.querySelector('.home-entry-search')) & window.Node.DOCUMENT_POSITION_FOLLOWING)
   const browse = [...routes.querySelectorAll('a')].find(link => link.textContent.includes('전체 사료 보기'))
   assert.ok(browse, 'primary catalog link is available from Home')
   assert.equal(new URL(browse.href).pathname, '/catfood_web/')

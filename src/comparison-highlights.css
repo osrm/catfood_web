@@ -7,6 +7,7 @@
 .highlight-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 14px; }
 .highlight-cards article { min-width: 0; padding: 16px; background: #fff; border: 1px solid var(--cf-line, #ded9d0); border-radius: 8px; }
 .highlight-cards h3 { margin: 0 0 12px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.comparison-highlights img[hidden] { display: none; }
 .highlight-product-image { float: right; width: 64px; height: 80px; object-fit: contain; margin: 0 0 12px 12px; }
 .highlight-cards h3 > span { display: block; color: var(--cf-muted, #68645e); font-size: 12px; font-weight: 400; margin-bottom: 4px; }
 .highlight-cards ul { margin: 8px 0; padding-left: 18px; }
@@ -84,21 +85,30 @@
   font-size: 13px;
   font-weight: 650;
 }
-.highlight-paired-table tbody th small {
-  display: block;
-  margin-top: 3px;
-  color: var(--cf-muted, #68645e);
-  font-size: 12px;
-  font-weight: 400;
-}
 .comparison-highlights .highlight-paired-table td {
   font-size: 14px;
   word-break: keep-all;
 }
-.comparison-highlights .highlight-paired-table .highlight-product-actions {
-  margin-top: 8px;
-  gap: 2px 16px;
+.highlight-group-title { margin: 12px 0 6px; font-size: 14px; line-height: 1.5; }
+.highlight-paired-table .highlight-product-name {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #335d50;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
+.highlight-edit ul { list-style: none; margin: 0; padding: 0; }
+.highlight-edit li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--cf-line, #ded9d0); }
+.highlight-edit li span { min-width: 0; overflow-wrap: anywhere; }
+.highlight-edit button { min-height: 44px; flex-shrink: 0; padding: 6px; border: 0; background: transparent; color: #335d50; font: inherit; text-decoration: underline; cursor: pointer; }
 .comparison-highlights .highlight-paired-more { margin-top: 2px; }
 .highlight-paired-more-name {
   display: block;
@@ -114,11 +124,19 @@
   .comparison-highlights .highlight-paired-table thead,
   .comparison-highlights .highlight-paired-table tbody { display: block; width: 100%; }
   .comparison-highlights .highlight-paired-table colgroup { display: none; }
+  .highlight-paired-table thead th[data-product-id] { position: relative; }
+  .highlight-paired-table h3 > span {
+    min-height: 24px;
+    padding-right: 30px;
+    align-content: center;
+  }
   .comparison-highlights .highlight-paired-table thead .highlight-paired-image {
-    display: block;
-    float: none;
-    max-width: 100%;
-    margin: 0 0 8px;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 26px;
+    height: 28px;
+    margin: 0;
   }
   .comparison-highlights .highlight-paired-table tr {
     display: grid;

@@ -324,7 +324,7 @@ function SwitchTopbar({
   onModeChange: (mode: SecondaryMode) => void
   onRestart: () => void
 }) {
-  return <SiteHeader className="research-topbar" onHome={onHome} active="switch" onModeChange={(mode) => { if (mode !== 'switch') onModeChange(mode) }} ><div className="switch-restart-actions"><span className="switch-task-status">{error ? '연결 오류' : loading ? '불러오는 중' : <>제품 {productCount || '—'}개</>}</span><button type="button" onClick={onRestart}>처음부터 시작</button></div></SiteHeader>
+  return <SiteHeader className="research-topbar" onHome={onHome} active="switch" onModeChange={(mode) => { if (mode !== 'switch') onModeChange(mode) }} ><div className="switch-restart-actions"><span className="switch-task-status">{error ? '연결 오류' : loading ? '불러오는 중' : <>제품 {productCount}개</>}</span><button type="button" onClick={onRestart}>처음부터 시작</button></div></SiteHeader>
 }
 
 function ReferenceRail({

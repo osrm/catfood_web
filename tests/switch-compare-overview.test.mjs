@@ -409,7 +409,8 @@ test('highlights put selected differences first and never turn a missing value i
   assert.match(card.textContent, /조건 미확인 · 제품 표기 대상 · 실내묘/)
   const facts = card.querySelectorAll(':scope > ul > li')
   assert.equal(facts[0].textContent, '사료 형태: 건식 → 습식')
-  assert.match(card.textContent, /대상 연령 · 자료 확인 차이: 성묘 → 미확인/)
+  assert.match(card.querySelector('h4:last-of-type').textContent, /한쪽 자료만 확인된 항목/)
+  assert.match(card.querySelector('h4:last-of-type + ul').textContent, /대상 연령: 성묘 → 미확인/)
   assert.equal(requests.length, 0, 'highlights reuse existing data and preserve lazy reads')
 })
 
@@ -457,11 +458,11 @@ test('unfiltered two-product highlights align named columns with age and unknown
       assert.ok(summary.querySelector('.highlight-paired'))
       assert.equal(summary.querySelector('.highlight-cards'), null)
       const tables = [...summary.querySelectorAll('.highlight-paired-table')]
-      assert.equal(tables.length, 2, 'primary and expanded differences use their own named table')
+      assert.deepEqual(tables.map(table => table.getAttribute('aria-label')), ['확인된 차이', '나머지 확인된 차이', '한쪽 자료만 확인된 항목'])
       const headers = [...tables[0].querySelectorAll('thead th[data-product-id]')]
       assert.deepEqual(headers.map(node => node.dataset.productId), expectedIds)
       assert.deepEqual(headers.map(node => node.querySelector('h3').textContent), expectedIds.map(id => id === first.product_id ? first.brand + first.canonical_name : second.brand + second.canonical_name))
-      assert.deepEqual(headers.map(node => [...node.querySelectorAll('button')].map(button => button.textContent)), [['상세 보기', '비교에서 제거'], ['상세 보기', '비교에서 제거']])
+      assert.ok(headers.every(node => node.querySelectorAll('button').length === 1 && node.querySelector('button').getAttribute('aria-label').endsWith(' 상세 보기')))
       assert.deepEqual(headers.map(node => node.querySelector('.highlight-paired-image')?.getAttribute('src')), expectedIds.map(id => id === first.product_id ? first.display_image_url : second.display_image_url), 'both images remain alongside the full product names')
       const expandedHeaders = [...tables[1].querySelectorAll('thead th[data-product-id]')]
       assert.deepEqual(expandedHeaders.map(node => node.dataset.productId), expectedIds)
@@ -481,11 +482,11 @@ test('unfiltered two-product highlights align named columns with age and unknown
       }
       assert.deepEqual(values('대상 연령'), expectedAges)
       assert.deepEqual(values('제품 표기 대상'), expectedTargets)
-      assert.match(rows.find(node => node.querySelector('th')?.textContent.includes('제품 표기 대상')).querySelector('th').textContent, /자료 확인 차이/)
+      assert.deepEqual([...tables[2].querySelectorAll('tbody th')].map(node => node.textContent), ['제품 표기 대상'])
       assert.equal(summary.querySelector('.highlight-paired-table > tbody').querySelectorAll('tr').length, 3, 'keep the first-three difference limit')
-      assert.deepEqual([...tables[0].querySelectorAll('tbody th')].map(node => node.textContent), ['대상 연령', '제품 표기 대상자료 확인 차이', '주요 레시피'])
+      assert.deepEqual([...tables[0].querySelectorAll('tbody th')].map(node => node.textContent), ['대상 연령', '주요 레시피', '판매 규격'])
       assert.deepEqual(values('브랜드'), expectedIds.map(id => id === first.product_id ? first.brand : second.brand))
-      assert.match(summary.querySelector('.highlight-paired-more summary').textContent, /나머지 2개 보기/)
+      assert.match(summary.querySelector('.highlight-paired-more summary').textContent, /확인된 차이 1개 더 보기/)
       assert.match(summary.textContent, /함께 확인된 제품 표기/)
       const ids = [...document.querySelectorAll('.comparison-highlights [id]')].map(node => node.id)
       assert.equal(new Set(ids).size, ids.length, 'desktop and mobile tables do not duplicate DOM IDs')
@@ -496,10 +497,13 @@ test('unfiltered two-product highlights align named columns with age and unknown
   checkPair([first.product_id, second.product_id], ['성묘', '전연령'], ['실내묘', '미확인'])
   const more = document.querySelector('.compare-highlights-mobile .highlight-paired-more')
   more.open = true
-  assert.deepEqual([...more.querySelectorAll('tbody tr td')].map(node => node.textContent), ['1 kg', '6.8 kg', first.brand, second.brand])
+  assert.deepEqual([...more.querySelectorAll('tbody tr td')].map(node => node.textContent), [first.brand, second.brand])
   const firstHeader = document.querySelector('.compare-highlights-mobile .highlight-paired-table thead th[data-product-id]')
-  await click([...firstHeader.querySelectorAll('button')].find(node => node.textContent === '상세 보기'))
-  await click([...firstHeader.querySelectorAll('button')].find(node => node.textContent === '비교에서 제거'))
+  await click(firstHeader.querySelector('.highlight-product-name'))
+  const edit = document.querySelector('.compare-highlights-mobile .highlight-edit')
+  assert.equal(edit.open, false)
+  edit.open = true
+  await click(edit.querySelector('button'))
   assert.deepEqual(state.detailed, [first.product_id])
   assert.deepEqual(state.removed, [first.product_id])
   assert.equal(requests.length, 0, 'paired facts require no additional reads')
@@ -595,7 +599,7 @@ test('general multi-product highlights defer repeated brand behind known differe
     assert.equal(rows[0], '사료 형태: 건식 → 습식')
     assert.equal(rows[1], '대상 연령: 성묘 → 전연령')
     assert.ok(rows.includes('브랜드: 현재브랜드 → 셋째브랜드'))
-    assert.ok(rows.includes('제품 표기 대상 · 자료 확인 차이: 실내묘 → 미확인'))
+    assert.match(card.querySelector('h4:last-of-type + ul').textContent, /제품 표기 대상: 실내묘 → 미확인/)
   }
   await click(document.querySelector('.compare-full-record-toggle'))
   assert.equal(document.querySelector('.compare-full-record').hidden, false)

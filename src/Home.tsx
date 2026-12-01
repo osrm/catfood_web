@@ -87,7 +87,6 @@ export default function Home({
   const infoTriggerRef = useRef<HTMLButtonElement | null>(null)
   const infoHeadingRef = useRef<HTMLHeadingElement | null>(null)
   const trimmedQuery = query.trim()
-  const catalogCount = productCount ? productCount.toLocaleString('ko-KR') : '—'
   const demo = isDemoPreview()
 
   function submitLookup(event: FormEvent<HTMLFormElement>) {
@@ -135,18 +134,18 @@ export default function Home({
         <section className="home-start">
           <figure className="home-scene"><img src={homeDrawing} alt="크레용으로 그린 사람과 옆에 앉은 고양이" /></figure>
           <div className="home-start-copy">
-            <h1 id="home-lookup-title">어떤 사료를 찾으세요?</h1>
-            <section className="home-entry-lookup" aria-labelledby="home-lookup-title">
-              <form className="home-entry-search" onSubmit={submitLookup}>
-                <label className="home-entry-search-field"><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="브랜드 또는 제품명" aria-label="브랜드 또는 제품명 검색" /></label>
-                <button className="home-entry-search-submit" type="submit" disabled={!trimmedQuery}>검색</button>
-              </form>
-            </section>
+            <h1>어떤 사료를 찾으세요?</h1>
             <section className="home-entry-board" aria-label="현재 사료에서 다음 후보 찾기">
               <article className="home-entry-route">
                 {switchProgress ? <div className="home-switch-resume"><p className="home-switch-progress">{switchProgress}</p><div className="home-switch-actions"><button type="button" aria-describedby="home-switch-purpose" onClick={() => onStart('switch')}>이어서 찾기 →</button><button type="button" onClick={onRestartSwitch}>새로 찾기</button></div></div> : <button className="home-switch-start" aria-describedby="home-switch-purpose" type="button" onClick={() => onStart('switch')}>먹이던 사료와 비교하기 →</button>}
                 <p id="home-switch-purpose" className="home-purpose-promise visually-hidden">지금 먹이는 사료를 기준으로, 유지할 점과 확인하고 싶은 차이를 살펴보세요.</p>
               </article>
+            </section>
+            <section className="home-entry-lookup" aria-label="제품명으로 찾기">
+              <form className="home-entry-search" onSubmit={submitLookup}>
+                <label className="home-entry-search-field"><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="브랜드 또는 제품명" aria-label="브랜드 또는 제품명 검색" /></label>
+                <button className="home-entry-search-submit" type="submit" disabled={!trimmedQuery}>검색</button>
+              </form>
             </section>
             {error ? <div className="home-catalog-error" role="alert"><div><strong>제품 목록을 불러오지 못했습니다.</strong><span>잠시 후 다시 시도해 주세요.</span></div><button type="button" onClick={onRetryCatalog}>다시 시도</button></div> : null}
           </div>
@@ -224,7 +223,7 @@ export default function Home({
           </section>
         ) : null}
 
-        <div className={error ? 'home-catalog-status is-error' : 'home-catalog-status'} aria-live="polite">{loading ? '제품 목록 불러오는 중' : error ? '제품 목록 조회 실패' : <>현재 확인된 제품 <strong>{catalogCount}개</strong></>}</div>
+        {!error ? <div className="home-catalog-status" aria-live="polite">{loading ? '제품 목록 불러오는 중' : <>현재 확인된 제품 <strong>{productCount.toLocaleString('ko-KR')}개</strong></>}</div> : null}
 
         <section id="home-info-panel" className="home-info-panel" aria-labelledby="home-info-title" hidden={!infoOpen}>
           <div className="home-section-heading home-info-heading">

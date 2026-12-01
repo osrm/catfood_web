@@ -70,7 +70,7 @@ try {
     assert.ok(homeGeometry.naturalWidth>0 && homeGeometry.naturalHeight>0,'original drawing loaded')
     assert.ok(Math.abs(homeGeometry.image.width/homeGeometry.image.height-homeGeometry.ratio)<0.02,'original drawing aspect ratio')
     assert.ok(homeGeometry.image.x>=homeGeometry.figure.x-1 && homeGeometry.image.right<=homeGeometry.figure.right+1,'drawing fits its figure')
-    assert.ok(homeGeometry.switch.y>=homeGeometry.form.bottom,'search precedes comparison entry')
+    assert.ok(homeGeometry.form.y>=homeGeometry.switch.bottom,'primary comparison action precedes search')
     assert.deepEqual(homeGeometry.formStyle.borders,['0px','0px','1px','0px'])
     assert.equal(homeGeometry.formStyle.background,'rgba(0, 0, 0, 0)')
     assert.equal(homeGeometry.formStyle.submitBackground,'rgba(0, 0, 0, 0)')
@@ -82,15 +82,15 @@ try {
     }
     if(width===390){
       assert.ok(Math.abs(homeGeometry.main.x-21)<1 && Math.abs(homeGeometry.main.width-348)<1)
-      assert.ok(Math.abs(homeGeometry.image.height-178)<1)
+      assert.ok(Math.abs(homeGeometry.image.height-142)<1)
       assert.ok(homeGeometry.heading.y>=homeGeometry.image.bottom)
-      assert.ok(Math.abs(homeGeometry.form.y-homeGeometry.heading.bottom-8)<2)
+      assert.ok(Math.abs(homeGeometry.form.y-homeGeometry.switch.bottom-8)<2)
     }
     if(width===1440){
       assert.ok(Math.abs(homeGeometry.main.width-1120)<1 && Math.abs(homeGeometry.main.x-160)<1)
       assert.ok(Math.abs(homeGeometry.image.height-320)<1)
       assert.ok(homeGeometry.image.x>=homeGeometry.form.right)
-      assert.ok(Math.abs(homeGeometry.form.y-homeGeometry.heading.bottom-15)<2)
+      assert.ok(Math.abs(homeGeometry.form.y-homeGeometry.switch.bottom-15)<2)
     }
     await page.locator('.home-entry-search input').focus()
     assert.notEqual(await page.locator('.home-entry-search').evaluate(node => getComputedStyle(node).outlineStyle), 'none', 'focused search remains visible')

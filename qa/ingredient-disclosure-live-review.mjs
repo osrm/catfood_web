@@ -103,7 +103,7 @@ try {
     await capture('compare', '.compare-stage')
     await page.getByRole('tab', { name: '개요', exact: true }).click()
     const highlights = page.locator('.comparison-highlights').filter({ visible: true })
-    await highlights.getByRole('heading', { name: '핵심 차이 먼저 보기' }).waitFor()
+    await highlights.getByRole('heading', { name: '제품 비교 요약' }).waitFor()
     const paired = highlights.locator('.highlight-paired-table').first()
     const productHeads = paired.locator('thead th[data-product-id]')
     assert.deepEqual(await productHeads.evaluateAll(nodes => nodes.map(node => node.dataset.productId)), [products[0].id, products[1].id])

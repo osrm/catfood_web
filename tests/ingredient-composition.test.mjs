@@ -189,6 +189,18 @@ test('groups actual meat, fat and flavor separately instead of treating every sp
 test('oil-only and flavor-only animals do not become meat sources',()=>{
  assert.deepEqual(app.ingredientComposition(source(['Salmon Oil','Natural Chicken Flavor','Dried Whole Egg'])),{protein:[],fats:['연어'],eggsDairy:['계란'],flavor:['닭']})
 })
+test('Korean tuna oil is an oil source in both structured names and original label text', () => {
+  const ingredients = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
+  for (const row of [source(ingredients), source([], ingredients.join(', '))]) {
+    assert.deepEqual(app.ingredientComposition(row), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
+  }
+  const mixed = source(['참치살 25%', '참치 유(0.05%)', '어유'])
+  assert.deepEqual(app.ingredientComposition(mixed), { protein: ['참치'], fats: ['참치', '생선'], eggsDairy: [], flavor: [] })
+  assert.deepEqual(app.ingredientComposition(source(['닭고기 및 참치유'])), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
+  assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
+  assert.deepEqual(app.ingredientComposition(source(['참치유 향료'])), { protein: [], fats: [], eggsDairy: [], flavor: ['참치'] })
+})
+
 test('generic poultry/fish and unspecified animal fat are not narrowed to species',()=>{
  assert.deepEqual(app.ingredientComposition(source(['Poultry meal','Fish meal','Animal Fat'])),{protein:['가금류','생선'],fats:['동물성 지방'],eggsDairy:[],flavor:[]})
  assert.deepEqual(app.ingredientComposition(source(['고등어 (Mackerel Meat) 71%'])).protein,['고등어'])

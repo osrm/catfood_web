@@ -33,13 +33,16 @@ export function ingredientComposition(row: CompareIngredients | null | undefined
   const result: IngredientComposition = { protein: [], fats: [], eggsDairy: [], flavor: [] }
   // Never union a different supplemental Formula into the selected primary source.
   const names = row?.ingredient_names?.length ? row.ingredient_names : splitIngredientText(row?.raw_text ?? '')
-  for (const raw of names) {
+  for (const entry of names) {
+    // An animal word in an ingredient's origin note does not establish animal flesh.
+    if (/グルテン|gluten|글루텐|lamb['’]s?\s*quarter|may contain|혼입될 수/i.test(entry)) continue
+    const flavor = /flavou?r|aroma|향미|천연향|인공향|향료|香料/i.test(entry)
+    // Keep a named oil separate from any meat in the same entry (e.g. 닭고기 및 참치유).
+    const raw = flavor ? entry : entry.replace(/참치\s*유(?=$|[\s\d\p{P}]|와\s)/gu, '')
+    if (raw !== entry) result.fats.push('참치')
     let animals = ANIMALS.filter(([,pattern]) => pattern.test(raw)).map(([name]) => name)
     const birds = ['닭','오리','칠면조']
     animals = animals.filter(name => !(name==='육류' && animals.some(x=>x!=='육류')) && !(name==='가금류' && /(가금(?:류|육)?|poultry)\s*[（(]/i.test(raw) && animals.some(x=>birds.includes(x))) && !(name==='생선' && /white\s*fish|흰살\s*생선/i.test(raw)) && !(name==='대구' && /남방대구|청대구/.test(raw)))
-    // An animal word in an ingredient's origin note does not establish animal flesh.
-    if (/グルテン|gluten|글루텐|lamb['’]s?\s*quarter|may contain|혼입될 수/i.test(raw)) continue
-    const flavor = /flavou?r|aroma|향미|천연향|인공향|향료|香料/i.test(raw)
     const fat = /\bfat\b|\boils?\b|지방|오일|어유|기름|鶏脂|油脂|魚油|동물성유|명태유|연어유|치킨유|유지(?:류)?\s*\(/i.test(raw)
     const egg = /\b(?:eggs?|eggshells?)\b|전란|난백|난황|계란|달걀|난각|全卵|卵黄|卵白|卵殻/i.test(raw)
     const dairy = /\bmilk\b(?!\s*thistle)|\bcheese\b|\bwhey\b|우유|치즈|유청/i.test(raw)

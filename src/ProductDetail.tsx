@@ -213,11 +213,12 @@ function ProductImage({ product }: { product: CatalogProduct }) {
 function Fact({ label, value }: { label: string; value: string }) { return <div className="detail-fact"><span>{label}</span><strong>{value}</strong></div> }
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) { return <div className="detail-state is-error" role="alert"><p>{message}</p><button type="button" onClick={onRetry}>다시 시도</button></div> }
 
-export default function ProductDetail({ product, onClose, backLabel = '← 돌아가기 · 제품 목록', initialTab = 'overview', onTabChange, onHome, switchNavigation, onToggleCompare, onFindAlternatives, compared = false, compareFull = false, embedded = false, selectionContext, reviewActions, reviewSummary }: {
+export default function ProductDetail({ product, onClose, backLabel = '← 돌아가기 · 제품 목록', initialTab = 'overview', onTabChange, onHome, switchNavigation, onToggleCompare, onFindAlternatives, compared = false, compareFull = false, embedded = false, focusBackOnOpen = false, selectionContext, reviewActions, reviewSummary }: {
   selectionContext?: (selectTab: (tab: DetailTab) => void) => ReactNode
   reviewActions?: ReactNode
   reviewSummary?: ReactNode
   embedded?: boolean
+  focusBackOnOpen?: boolean
   product: CatalogProduct
   onClose: () => void
   onHome?: () => void
@@ -447,7 +448,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     {embedded ? <nav className="detail-topbar detail-return-bar" aria-label="상세 화면 복귀" ref={topbarRef}>
       <button className="detail-return-action" type="button" onClick={onClose}>{backLabel}</button>
     </nav> : <SiteHeader className={`detail-topbar${switchNavigation ? ' switch-detail-header' : ''}`} headerRef={topbarRef} onHome={switchNavigation?.onHome ?? onHome} active={switchNavigation ? 'switch' : undefined} onModeChange={switchNavigation ? (mode) => { if (mode !== 'switch') switchNavigation.onModeChange(mode) } : undefined}>
-      <button className="detail-return-action" type="button" onClick={onClose}>{backLabel}</button>
+      <button className="detail-return-action" type="button" autoFocus={focusBackOnOpen} onClick={onClose}>{backLabel}</button>
       {switchNavigation ? <button className="detail-restart-action" type="button" onClick={switchNavigation.onRestart}>처음부터 시작</button> : null}
     </SiteHeader>}
     <div className="detail-layout">

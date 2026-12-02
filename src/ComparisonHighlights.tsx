@@ -94,7 +94,7 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
           {primary ? <>
             {product.display_image_url ? <ProductThumbnail className="highlight-paired-image" src={product.display_image_url} /> : null}
             <h3><span>{product.brand}</span>{onDetail
-              ? <button type="button" className="highlight-product-name" aria-label={product.brand + ' ' + product.canonical_name + ' 상세 보기'} onClick={() => onDetail(product.product_id)}>{product.canonical_name}</button>
+              ? <button type="button" className="highlight-product-name" aria-label={product.brand + ' ' + product.canonical_name + ' 상세 보기'} data-compare-detail={product.product_id} onClick={() => onDetail(product.product_id)}>{product.canonical_name}</button>
               : product.canonical_name}</h3>
           </> : <span className="highlight-paired-more-name">{product.brand} · {product.canonical_name}</span>}
         </th>)}</tr></thead>
@@ -109,7 +109,7 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
     <header><h2>제품 비교 요약</h2>
       {baseline ? <>
         <p>현재 사료 · {baseline.brand} {baseline.canonical_name}</p>
-        {onDetail ? <div className="highlight-product-actions"><button type="button" onClick={() => onDetail(baseline.product_id)}>기준 제품 상세 보기</button></div> : null}
+        {onDetail ? <div className="highlight-product-actions"><button type="button" data-compare-detail={baseline.product_id} onClick={() => onDetail(baseline.product_id)}>기준 제품 상세 보기</button></div> : null}
       </> : null}
     </header>
     {criteriaLabels.length ? <p className="highlight-priorities">내가 고른 조건 · {criteriaLabels.join(' · ')}</p> : null}
@@ -150,7 +150,7 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
         {confirmedLines.length > 0 ? <><h4 className="highlight-group-title">확인된 차이</h4><CompactList values={confirmedLines} /></> : null}
         {oneSidedLines.length > 0 ? <><h4 className="highlight-group-title">한쪽 자료만 확인된 항목</h4><CompactList values={oneSidedLines} /></> : null}
         {!isReference && !differences.length ? <p>확인된 기본 표기에서 기준 제품과의 차이를 찾지 못했습니다.</p> : null}
-        <div className="highlight-product-actions">{onDetail ? <button type="button" onClick={() => onDetail(item.product.product_id)}>상세 보기</button> : null}{onRemove ? <button type="button" onClick={() => onRemove(item.product.product_id)}>비교에서 제거</button> : null}</div>
+        <div className="highlight-product-actions">{onDetail ? <button type="button" data-compare-detail={item.product.product_id} onClick={() => onDetail(item.product.product_id)}>상세 보기</button> : null}{onRemove ? <button type="button" onClick={() => onRemove(item.product.product_id)}>비교에서 제거</button> : null}</div>
       </article>
     })}</div>}
     {baseline ? null : common}

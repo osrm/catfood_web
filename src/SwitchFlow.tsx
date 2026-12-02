@@ -788,7 +788,7 @@ export default function SwitchFlow({
     else updateSession(fallback)
   }
   function openSwitchDetail(productId: string, initialTab: SwitchSessionState['detailTab'] = 'overview') {
-    recordSwitchConsideration(productId, 'detail_open')
+    if (productId !== currentProductId) recordSwitchConsideration(productId, 'detail_open')
     updateSession((current) => ({ ...current, detailProductId: productId, detailTab: initialTab }), 'push', 'detail')
   }
   function closeSwitchDetail() {
@@ -1073,7 +1073,7 @@ export default function SwitchFlow({
         }
       }) : undefined,
     })), [compareIds, candidates, ingredientAvoidTerms, listReasons.byProduct])
-  const compareDetailOpen = compareOpen && compareItems.some((item) => item.product.product_id === detailProductId)
+  const compareDetailOpen = compareOpen && Boolean(detailProductId && (detailProductId === currentProductId || compareItems.some(item => item.product.product_id === detailProductId)))
 
   useLayoutEffect(() => {
     if (detailProductId) {

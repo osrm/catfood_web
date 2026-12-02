@@ -446,7 +446,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
 
   return <main className={`detail-stage${switchNavigation ? ' is-switch-detail' : ''}`} ref={stageRef}>
     {embedded ? <nav className="detail-topbar detail-return-bar" aria-label="상세 화면 복귀" ref={topbarRef}>
-      <button className="detail-return-action" type="button" onClick={onClose}>{backLabel}</button>
+      <button className="detail-return-action" type="button" autoFocus={focusBackOnOpen} onClick={onClose}>{backLabel}</button>
     </nav> : <SiteHeader className={`detail-topbar${switchNavigation ? ' switch-detail-header' : ''}`} headerRef={topbarRef} onHome={switchNavigation?.onHome ?? onHome} active={switchNavigation ? 'switch' : undefined} onModeChange={switchNavigation ? (mode) => { if (mode !== 'switch') switchNavigation.onModeChange(mode) } : undefined}>
       <button className="detail-return-action" type="button" autoFocus={focusBackOnOpen} onClick={onClose}>{backLabel}</button>
       {switchNavigation ? <button className="detail-restart-action" type="button" onClick={switchNavigation.onRestart}>처음부터 시작</button> : null}

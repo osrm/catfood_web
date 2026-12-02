@@ -407,6 +407,20 @@ test('quick view moves focus to close and returns it to the opening product with
   assert.equal(scroller.scrollTop, 137)
 })
 
+test('Escape from a quick view action returns to the product and keeps the comparison selection', async () => {
+  await explore()
+  const card = rows('.research-result-card')[12]
+  await click(card)
+  const add = document.querySelector('.quick-view-actions button')
+  await click(add)
+  add.focus()
+  await act(async () => add.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  await waitForUi(() => document.activeElement === card, 'Escape restores focus to the product')
+  assert.equal(document.querySelector('.research-quick-view'), null)
+  await click(card)
+  assert.match(document.querySelector('.quick-view-actions button').textContent, /비교에서 제거/)
+})
+
 test('EXPLORE guidance keeps the unknown policy in one place and labels recipe refine separately', async () => {
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')

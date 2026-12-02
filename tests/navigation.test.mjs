@@ -111,6 +111,13 @@ async function click(text) {
   assert.ok(button, `missing button: ${text}`)
   await act(async () => button.click())
 }
+async function traverseHistory(action) {
+  await act(async () => {
+    const popped = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }))
+    action()
+    await popped
+  })
+}
 async function inputValue(element, value) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value)
@@ -1182,7 +1189,15 @@ for (const mode of ['lookup', 'explore']) {
     const back = document.querySelector('.detail-topbar button')
     assert.equal(back.textContent, '← 비교로 돌아가기')
     assert.equal(document.activeElement, back)
-    await click('비교로 돌아가기')
+    const selectedProduct = new URL(window.location.href).searchParams.get('detail')
+    assert.ok(ids.includes(selectedProduct))
+    await traverseHistory(() => window.history.back())
+    assert.ok(document.querySelector('.compare-stage'))
+    assert.equal(window.location.href, comparisonUrl)
+    await traverseHistory(() => window.history.forward())
+    assert.ok(document.querySelector('.detail-stage'))
+    assert.equal(new URL(window.location.href).searchParams.get('detail'), selectedProduct)
+    await traverseHistory(() => document.querySelector('.detail-return-action').click())
     assert.equal(document.querySelector('.detail-stage'), null)
     assert.ok(document.querySelector('.compare-stage'))
     assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '영양')
@@ -1190,6 +1205,28 @@ for (const mode of ['lookup', 'explore']) {
     assert.equal(window.location.href, comparisonUrl)
   })
 }
+
+test('removing a product before inspecting another preserves the edited basket through both Back steps', async () => {
+  const ids = products.slice(0, 3).map(product => product.product_id)
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=' + ids.join(','))
+  await click('비교 보기')
+  await click('영양')
+  const removed = document.querySelectorAll('.compare-product-head .compare-remove')[2]
+  await act(async () => removed.click())
+  const remaining = ids.slice(0, 2).join(',')
+  const action = document.querySelector('.compare-product-head .compare-detail-link')
+  await act(async () => action.click())
+  const detailUrl = window.location.href
+  await act(async () => root.unmount())
+  await renderApp(detailUrl)
+  assert.ok(document.querySelector('.detail-stage'))
+  await traverseHistory(() => window.history.back())
+  assert.ok(document.querySelector('.compare-stage'))
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining)
+  await traverseHistory(() => window.history.back())
+  assert.ok(document.querySelector('.research-results'))
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining)
+})
 
 test('general comparison survives EXPLORE and LOOKUP roundtrip, zero lookup results, unchanged reapply, and history restoration', async () => {
   const first = products[0], second = products[1], third = products[2]

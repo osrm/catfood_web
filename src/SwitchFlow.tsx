@@ -754,6 +754,8 @@ export default function SwitchFlow({
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
   const keepHeadingRef = useRef<HTMLHeadingElement>(null)
   const compareDockButtonRef = useRef<HTMLButtonElement>(null)
+  const candidateDetailActionRef = useRef<HTMLButtonElement>(null)
+  const detailReturnCandidateId = useRef<string | null>(null)
   const candidateCloseRef = useRef<HTMLButtonElement>(null)
   const candidateOrigin = useRef<{ productId: string; top: number } | null>(null)
   const pendingCandidateFocus = useRef<string | null>(null)
@@ -1072,6 +1074,29 @@ export default function SwitchFlow({
       }) : undefined,
     })), [compareIds, candidates, ingredientAvoidTerms, listReasons.byProduct])
   const compareDetailOpen = compareOpen && compareItems.some((item) => item.product.product_id === detailProductId)
+
+  useLayoutEffect(() => {
+    if (detailProductId) {
+      detailReturnCandidateId.current = compareOpen ? null : detailProductId
+      return
+    }
+    if (ingredientFactsPending) return
+    if (detailReturnCandidateId.current && detailReturnCandidateId.current === selectedCandidateId) {
+      const action = candidateDetailActionRef.current
+      action?.focus()
+      // History can restore the document scroll after this render.
+      if (action) window.requestAnimationFrame?.(() => {
+        if (document.activeElement !== action) return
+        const bounds = action.getBoundingClientRect()
+        const dock = compareDockButtonRef.current?.closest('.switch-compare-dock')
+        const visibleBottom = Math.min(window.innerHeight, dock?.getBoundingClientRect().top ?? window.innerHeight)
+        if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+          action.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+        }
+      })
+    }
+    detailReturnCandidateId.current = null
+  }, [detailProductId, compareOpen, selectedCandidateId, ingredientFactsPending])
 
   useLayoutEffect(() => {
     const origin = candidateOrigin.current
@@ -2143,7 +2168,7 @@ export default function SwitchFlow({
                     <button className="switch-compare-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, 'ingredients')}>원재료 비교 →</button>
                   </div>
                   {compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id) ? <p className="switch-option-empty">비교에 담은 후보를 먼저 정리해 주세요.</p> : null}
-                  <button className="journey-inline-action" type="button" onClick={() => openSwitchDetail(selectedCandidate.product.product_id)}>제품 상세 보기 →</button>
+                  <button ref={candidateDetailActionRef} className="journey-inline-action" type="button" onClick={() => openSwitchDetail(selectedCandidate.product.product_id)}>제품 상세 보기 →</button>
                   {noChangeIntent ? <button className="journey-inline-action" type="button" aria-pressed={compareIds.includes(selectedCandidate.product.product_id)} disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => toggleCompare(selectedCandidate.product.product_id)}>{compareIds.includes(selectedCandidate.product.product_id) ? '비교에서 제거' : '비교에 추가'}</button> : null}
                   <details><summary>가격이나 잘 먹는지가 고민이라면</summary><p>가격과 실제 먹는 반응은 현재 자료로 비교할 수 없습니다. 여기서는 원재료와 표시된 영양 정보의 차이를 살펴볼 수 있습니다.</p></details>
                 </section> : <div className="quick-view-actions switch-inspector-actions">
@@ -2162,6 +2187,7 @@ export default function SwitchFlow({
                         : `비교에 추가 · ${compareIds.length}/5`}
                   </button>
                   <button
+                    ref={candidateDetailActionRef}
                     className="switch-compare-action"
                     type="button"
                     onClick={() => {
@@ -2238,7 +2264,7 @@ export default function SwitchFlow({
   }
 
   if (detailProduct && !compareOpen) {
-    return <ProductDetail product={detailProduct} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={detailProduct.product_id !== currentProduct?.product_id ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={detailProduct.product_id !== currentProduct?.product_id ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
+    return <ProductDetail product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={detailProduct.product_id !== currentProduct?.product_id ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={detailProduct.product_id !== currentProduct?.product_id ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
   }
 
   if (currentProductId && !currentProduct) {

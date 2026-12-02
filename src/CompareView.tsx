@@ -693,7 +693,7 @@ function AppliedCriteriaSummary({ labels }: { labels: string[] }) {
   return <div className="compare-applied-criteria" aria-label="현재 적용한 조건"><strong>적용 조건</strong><div>{labels.map((label) => <span key={label}>{label}</span>)}</div></div>
 }
 
-export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates }: {
+export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates }: {
   decisionPurpose?: DecisionPurpose
   sourceViewLabel?: string
   requestedCandidateId?: string | null
@@ -716,8 +716,9 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   initialTab?: CompareTab
   onTabChange?: (tab: CompareTab) => void
   detailProductId?: string | null
+  initialPairIds?: string[]
   detailTab?: import('./navigation-state').DetailTab
-  onDetailOpen?: (productId: string) => void
+  onDetailOpen?: (productId: string, pair: string[]) => void
   onDetailClose?: () => void
   onDetailTabChange?: (tab: import('./navigation-state').DetailTab) => void
   switchDetailNavigation?: SwitchDetailNavigation
@@ -751,10 +752,11 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const [localDetailProductId, setLocalDetailProductId] = useState<string | null>(null)
   const [mobileCandidateId, setMobileCandidateId] = useState<string | null>(() => items.some((item) => item.product.product_id === requestedCandidateId) ? requestedCandidateId ?? null : items[0]?.product.product_id ?? null)
   const [mobileCandidatePickerOpen, setMobileCandidatePickerOpen] = useState(false)
-  const [mobilePairIds, setMobilePairIds] = useState<[string | null, string | null]>(() => [
-    items[0]?.product.product_id ?? null,
-    items[1]?.product.product_id ?? null,
-  ])
+  const [mobilePairIds, setMobilePairIds] = useState<[string | null, string | null]>(() => {
+    const first = initialPairIds?.[0] ?? items[0]?.product.product_id ?? null
+    const linkedProduct = !currentProduct && controlledDetailProductId !== first ? controlledDetailProductId : null
+    return [first, initialPairIds?.[1] ?? linkedProduct ?? items[1]?.product.product_id ?? null]
+  })
   const detailProductId = controlledDetailProductId === undefined ? localDetailProductId : controlledDetailProductId
   useCatalogIngredients(ingredientLoad, tab === 'ingredients' && !detailProductId)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -1219,7 +1221,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   function openDetail(productId: string) {
     const index = detailButtons(productId).findIndex(button => button === document.activeElement)
     detailOrigin.current = { productId, index }
-    if (onDetailOpen) onDetailOpen(productId)
+    if (onDetailOpen) onDetailOpen(productId, mobilePairProductIds)
     else setLocalDetailProductId(productId)
   }
   function selectMobileCandidate(productId: string) {

@@ -1925,7 +1925,7 @@ export default function SwitchFlow({
           onTabChange={changeSwitchCompareTab}
           detailProductId={detailProductId}
           detailTab={detailTab}
-          onDetailOpen={openSwitchDetail}
+          onDetailOpen={productId => openSwitchDetail(productId)}
           onDetailClose={closeSwitchDetail}
           onDetailTabChange={changeSwitchDetailTab}
           switchDetailNavigation={{ onHome, onModeChange, onRestart: restartTask }}

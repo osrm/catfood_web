@@ -101,6 +101,8 @@ type ListRestore = { scrollTop: number; documentScrollTop?: number; visibleCount
 type HistoryPayload = {
   catfoodDetailEntry?: boolean
   catfoodCompareEntry?: boolean
+  catfoodComparePair?: string[]
+  catfoodCompareEdited?: boolean
   catfoodList?: ListRestore
   catfoodGeneral?: string
   catfoodSwitch?: SwitchSessionSnapshot
@@ -281,7 +283,9 @@ export default function App() {
   const pendingRestore = useRef<ListRestore | null>(null)
   const quickViewListRestore = useRef<ListRestore | null>(initialNavigation.selectedId
     ? ((typeof window !== 'undefined' ? window.history.state : null) as HistoryPayload | null)?.catfoodList ?? null : null)
-  const pendingCompareReturnIds = useRef<string[] | null>(null)
+  const pendingCompareReturnIds = useRef<string[] | null>(
+    initialNavigation.compareOpen && (window.history.state as HistoryPayload | null)?.catfoodCompareEdited ? initialNavigation.compareIds : null,
+  )
   const pendingAvoidanceOverview = useRef(false)
   const switchSessionRef = useRef<SwitchSessionState>(initialSwitchSession)
   const generalNavigationRef = useRef<NavigationState>(
@@ -481,7 +485,7 @@ export default function App() {
       switchHistoryEntryRef.current = incomingSwitchEntry
       const restore = payload.catfoodList ?? null
       const parsed = parseNavigationState(window.location.search)
-      if (pendingCompareReturnIds.current !== null) {
+      if (pendingCompareReturnIds.current !== null && !parsed.compareOpen) {
         const next = {
           ...parsed,
           compareIds: pendingCompareReturnIds.current,
@@ -809,7 +813,8 @@ export default function App() {
       if (!nextIds.length) { window.history.back(); return }
     }
     const nextOpen = compareOpen && nextIds.length > 0
-    setCompareIds(nextIds); setCompareOpen(nextOpen); replaceHistory(snapshot({ compareIds: nextIds, compareOpen: nextOpen }))
+    setCompareIds(nextIds); setCompareOpen(nextOpen)
+    replaceHistory(snapshot({ compareIds: nextIds, compareOpen: nextOpen }), state.catfoodCompareEntry ? { ...state, catfoodCompareEdited: true } : state)
   }
   function openCompare() {
     if (!compareIds.length) return
@@ -826,6 +831,11 @@ export default function App() {
   }
   function changeCompareTab(nextTab: CompareTab) { setCompareTab(nextTab); replaceHistory(snapshot({ compareTab: nextTab })) }
   function captureListRestore(focusId: string | null): ListRestore { return { scrollTop: document.querySelector<HTMLElement>('.research-results-scroll')?.scrollTop ?? 0, documentScrollTop: window.scrollY, visibleCount, focusId } }
+  function openComparisonDetail(productId: string, pair: string[]) {
+    setDetailProductId(productId)
+    setDetailTab('overview')
+    pushHistory(snapshot({ detailProductId: productId, detailTab: 'overview' }), { catfoodDetailEntry: true, catfoodComparePair: pair, catfoodCompareEdited: pendingCompareReturnIds.current !== null })
+  }
   function openDetail(productId: string) {
     const restore = quickViewListRestore.current ?? captureListRestore(productId)
     replaceHistory(snapshot(), { ...(window.history.state ?? {}), catfoodList: restore })
@@ -1157,7 +1167,7 @@ export default function App() {
   const pendingSwitchProduct = products.find((product) => product.product_id === pendingSwitchProductId)
   const replaceSwitchDialog = pendingSwitchProduct ? <JourneyDialog title="이 사료에서 새로 찾아볼까요?" onClose={() => setPendingSwitchProductId(null)}><p>진행하던 탐색과 남긴 후보가 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyJourneyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => startSwitchFromProduct(pendingSwitchProduct, true)}>이 사료에서 새로 찾기</button></JourneyDialog> : null
   const journeyOverlays = <>{restartJourneyDialog}{replaceSwitchDialog}{copyJourneyOpen ? <JourneyCopy records={readJourneyRecords()} onClose={() => setCopyJourneyOpen(false)} /> : null}</>
-  if (detailProduct) return <>{journeyOverlays}<ProductDetail product={detailProduct} focusBackOnOpen={Boolean((window.history.state as HistoryPayload | null)?.catfoodDetailEntry)} backLabel={selectedProduct ? '← 돌아가기 · 제품 정보' : detailWithoutReturnList ? '전체 사료 보기' : undefined} onHome={goHome} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={() => toggleCompare(detailProduct.product_id)} onFindAlternatives={() => startSwitchFromProduct(detailProduct)} onClose={closeDetail} initialTab={detailTab} onTabChange={changeDetailTab} /></>
+  if (detailProduct && !(compareOpen && compareIds.includes(detailProduct.product_id))) return <>{journeyOverlays}<ProductDetail product={detailProduct} focusBackOnOpen={Boolean((window.history.state as HistoryPayload | null)?.catfoodDetailEntry)} backLabel={selectedProduct ? '← 돌아가기 · 제품 정보' : detailWithoutReturnList ? '전체 사료 보기' : undefined} onHome={goHome} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={() => toggleCompare(detailProduct.product_id)} onFindAlternatives={() => startSwitchFromProduct(detailProduct)} onClose={closeDetail} initialTab={detailTab} onTabChange={changeDetailTab} /></>
   const resumableCurrent = products.find((product) => product.product_id === switchSession.currentProductId)
   const switchProgress = switchSession.currentProductId
     ? resumableCurrent ? resumableCurrent.brand + ' · ' + resumableCurrent.canonical_name : '이전 작업'
@@ -1190,5 +1200,5 @@ export default function App() {
   const comparedNames = compareItems.map((item) => item.product.canonical_name)
   const showMobileRefine = mobileRefineOpen && mode === 'explore' && !editingConditions && !selectedProduct && !compareOpen && !detailProductId
   const shellClassName = ['research-shell', selectedProduct ? 'is-inspecting' : 'is-browsing', showMobileRefine ? 'is-mobile-refining' : ''].filter(Boolean).join(' ')
-  return <div className={shellClassName} data-catalog-mode={mode}><SiteHeader className="research-topbar" onHome={goHome} onModeChange={changeMode} active={mode} status={error ? <span className="is-error">연결 오류</span> : loading ? '불러오는 중' : `제품 ${products.length}개`} />{compareOpen && compareItems.length ? <CompareView onDisplayedCandidates={(ids) => ids.forEach((id) => recordExploreConsideration(id, 'compare_view', ids))} ingredientConditionsPending={activeComparisonCriteria && ingredientConditionsPending} ingredientLoad={ingredientLoad} ingredientAvoidTerms={activeComparisonCriteria ? search.ingredientAvoidTerms : undefined} items={compareItems} criteriaLabels={compareCriteria} onClose={closeCompare} onRemove={removeCompare} initialTab={compareTab} onTabChange={changeCompareTab} /> : <>{renderCriteriaBar()}{renderMobileRefineEntry()}<main className="research-workspace">{!selectedProduct ? <aside className="research-filters" id={mode === 'explore' && !editingConditions ? 'mobile-recipe-refine-panel' : undefined}><div className="research-pane-heading"><div>{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong>제품 목록</strong>{resultSummaryText ? <span>{resultSummaryText}</span> : null}{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
+  return <div className={shellClassName} data-catalog-mode={mode}><SiteHeader className="research-topbar" onHome={goHome} onModeChange={changeMode} active={mode} status={error ? <span className="is-error">연결 오류</span> : loading ? '불러오는 중' : `제품 ${products.length}개`} />{compareOpen && compareItems.length ? <CompareView onDisplayedCandidates={(ids) => ids.forEach((id) => recordExploreConsideration(id, 'compare_view', ids))} ingredientConditionsPending={activeComparisonCriteria && ingredientConditionsPending} ingredientLoad={ingredientLoad} ingredientAvoidTerms={activeComparisonCriteria ? search.ingredientAvoidTerms : undefined} items={compareItems} initialPairIds={(window.history.state as HistoryPayload | null)?.catfoodComparePair} detailProductId={detailProductId} detailTab={detailTab} onDetailOpen={openComparisonDetail} onDetailClose={closeDetail} onDetailTabChange={changeDetailTab} criteriaLabels={compareCriteria} onClose={closeCompare} onRemove={removeCompare} initialTab={compareTab} onTabChange={changeCompareTab} /> : <>{renderCriteriaBar()}{renderMobileRefineEntry()}<main className="research-workspace">{!selectedProduct ? <aside className="research-filters" id={mode === 'explore' && !editingConditions ? 'mobile-recipe-refine-panel' : undefined}><div className="research-pane-heading"><div>{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong>제품 목록</strong>{resultSummaryText ? <span>{resultSummaryText}</span> : null}{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
 }

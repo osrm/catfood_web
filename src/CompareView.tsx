@@ -357,7 +357,7 @@ function MobileTwoProductIngredients({ items, terms, load, sourceFor, loading, e
       <MobileTwoProductOverviewField fieldKey="ingredient-packages" label="판매 규격" items={items} render={item => representativePackageLabel(item.product)} />
       <tbody><tr>{items.map((item, index) => <td className="compare-mobile-two-product-value" key={item.product.product_id} headers={headerId(item, index)}>{renderDetails(item.product)}</td>)}</tr></tbody>
       <tfoot className="compare-mobile-two-product-ingredient-actions">
-        <tr>{items.map((item, index) => <td key={item.product.product_id} headers={headerId(item, index)}><div className="compare-mobile-two-product-actions"><button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 상세 보기`} onClick={() => onDetail(item.product.product_id)}>상세 보기</button><button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 비교에서 제거`} onClick={() => onRemove(item.product.product_id)}>제거</button></div></td>)}</tr>
+        <tr>{items.map((item, index) => <td key={item.product.product_id} headers={headerId(item, index)}><div className="compare-mobile-two-product-actions"><button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 상세 보기`} data-compare-detail={item.product.product_id} onClick={() => onDetail(item.product.product_id)}>상세 보기</button><button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 비교에서 제거`} onClick={() => onRemove(item.product.product_id)}>제거</button></div></td>)}</tr>
       </tfoot>
     </table>
   </section>
@@ -384,7 +384,7 @@ function ProductHead({ item, onRemove, onDetail, roleLabel }: { item: CompareIte
     <button className="compare-remove" type="button" onClick={onRemove} aria-label={`${product.canonical_name} 비교에서 제거`}>×</button>
     {roleLabel ? <span className="compare-column-role">{roleLabel}</span> : null}
     <div className="compare-product-identity">{product.display_image_url ? <img src={product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}<div className="compare-product-copy"><span>{product.brand}</span><strong>{product.canonical_name}</strong><small>판매 규격 · {representativePackageLabel(product)}</small></div></div>
-    <button className="compare-detail-link" type="button" onClick={onDetail}>상세 보기 →</button>
+    <button className="compare-detail-link" type="button" data-compare-detail={product.product_id} onClick={onDetail}>상세 보기 →</button>
   </div>
 }
 function CurrentProductHead({ product, variantText, evidenceNote }: { product: CatalogProduct; variantText?: string; evidenceNote?: ReactNode }) {
@@ -408,7 +408,7 @@ function MobileProductHead({ role, product, variantText, ingredientVerdict, onDe
     {variantText ? <small>사용 규격 · {variantText}</small> : null}
     {ingredientVerdict}
     <small>판매 규격 · {representativePackageLabel(product)}</small>
-    {onDetail || onRemove ? <div className="compare-mobile-head-actions">{onDetail ? <button type="button" onClick={onDetail}>상세 보기 →</button> : null}{onRemove ? <button type="button" onClick={onRemove}>비교에서 제거</button> : null}</div> : null}
+    {onDetail || onRemove ? <div className="compare-mobile-head-actions">{onDetail ? <button type="button" data-compare-detail={product.product_id} onClick={onDetail}>상세 보기 →</button> : null}{onRemove ? <button type="button" onClick={onRemove}>비교에서 제거</button> : null}</div> : null}
   </div>
 }
 function hasRelationData(item: CompareItem) {
@@ -493,7 +493,7 @@ function MobileTwoProductHeads({ items, onDetail, onRemove }: { items: CompareIt
         </div>
         <strong className="compare-mobile-two-product-name" id={nameId}>{product.canonical_name}</strong>
         <div className="compare-mobile-two-product-actions">
-          <button type="button" aria-label={`${product.brand} ${product.canonical_name} 상세 보기`} onClick={() => onDetail(product.product_id)}>상세 보기</button>
+          <button type="button" aria-label={`${product.brand} ${product.canonical_name} 상세 보기`} data-compare-detail={product.product_id} onClick={() => onDetail(product.product_id)}>상세 보기</button>
           <button type="button" aria-label={`${product.brand} ${product.canonical_name} 비교에서 제거`} onClick={() => onRemove(product.product_id)}>제거</button>
         </div>
       </article>
@@ -589,7 +589,7 @@ function MobileTwoProductNutrition({
         <tr className="compare-nutrition-actions">
           {items.map((item, index) => <td key={item.product.product_id} headers={`compare-mobile-two-product-column-${index + 1}-${item.product.product_id}`}>
             <div className="compare-mobile-two-product-actions">
-              <button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 상세 보기`} onClick={() => onDetail(item.product.product_id)}>상세 보기</button>
+              <button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 상세 보기`} data-compare-detail={item.product.product_id} onClick={() => onDetail(item.product.product_id)}>상세 보기</button>
               <button type="button" aria-label={`${item.product.brand} ${item.product.canonical_name} 비교에서 제거`} onClick={() => onRemove(item.product.product_id)}>제거</button>
             </div>
           </td>)}
@@ -923,7 +923,30 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     [mobilePairNutrition],
   )
   const hasSwitchBasisSpecificNutrition = Boolean(currentNutrition?.basis_specific_nutrition_values?.some((value) => value.amount != null)) || hasBasisSpecificNutrition
-  const detailItem = detailProductId ? items.find((item) => item.product.product_id === detailProductId) ?? null : null
+  const isBaselineDetail = Boolean(currentProduct && currentProduct.product_id === detailProductId)
+  const detailProduct = isBaselineDetail ? currentProduct : items.find(item => item.product.product_id === detailProductId)?.product
+  const comparisonRef = useRef<HTMLElement>(null)
+  const detailOrigin = useRef<{ productId: string; index: number } | null>(null)
+
+  function detailButtons(productId: string) {
+    return Array.from(comparisonRef.current?.querySelectorAll<HTMLButtonElement>('button[data-compare-detail]') ?? [])
+      .filter(button => button.dataset.compareDetail === productId)
+  }
+
+  useLayoutEffect(() => {
+    const origin = detailOrigin.current
+    if (detailProductId) {
+      if (origin?.productId !== detailProductId) detailOrigin.current = { productId: detailProductId, index: -1 }
+      return
+    }
+    if (!origin) return
+    const buttons = detailButtons(origin.productId)
+    const target = buttons[origin.index]
+    target?.focus()
+    if (!target || document.activeElement !== target) {
+      buttons.find(button => button.getClientRects().length > 0)?.focus()
+    }
+  }, [detailProductId])
   const mobileCandidate = items.find((item) => item.product.product_id === mobileCandidateId) ?? items[0] ?? null
   const mobileCandidateIndex = mobileCandidate ? items.findIndex((item) => item.product.product_id === mobileCandidate.product.product_id) : -1
   const displayedCallback = useRef(onDisplayedCandidates)
@@ -1194,6 +1217,8 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   }, [currentProduct?.product_id, tab, currentIngredientsReload, needsComposition, detailProductId])
 
   function openDetail(productId: string) {
+    const index = detailButtons(productId).findIndex(button => button === document.activeElement)
+    detailOrigin.current = { productId, index }
     if (onDetailOpen) onDetailOpen(productId)
     else setLocalDetailProductId(productId)
   }
@@ -1303,7 +1328,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return <CurrentEnergyDifference current={currentNutrition} candidate={nutritionByProduct.get(productId)} />
   }
 
-  if (detailItem) return <ProductDetail embedded={!switchDetailNavigation} product={detailItem.product} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={detailContext ? (selectTab) => detailContext(detailItem.product, selectTab) : undefined} reviewActions={reviewActions?.(detailItem.product)} reviewSummary={reviewSummary} />
+  if (detailProduct) return <ProductDetail embedded={!switchDetailNavigation} focusBackOnOpen product={detailProduct} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={!isBaselineDetail && detailContext ? (selectTab) => detailContext(detailProduct, selectTab) : undefined} reviewActions={isBaselineDetail ? undefined : reviewActions?.(detailProduct)} reviewSummary={reviewSummary} />
 
   const panelId = `compare-panel-${tab}`
   const tabId = `compare-tab-${tab}`
@@ -1350,7 +1375,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return <ComparisonHighlights items={visibleItems} baseline={baseline} facts={highlightFacts} criteriaLabels={criteriaLabels} pairedFacts={pairedHighlights} onDetail={openDetail} onRemove={removeComparedProduct} />
   }
 
-  return <main className={stageClassName}>
+  return <main ref={comparisonRef} className={stageClassName}>
     <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
     <DecisionPurposeSummary purpose={decisionPurpose} compact />
     {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 비교 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
@@ -1471,7 +1496,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
                 <td headers="compare-mobile-switch-current"><small className="compare-mobile-switch-use-package">{currentUsePackageLabel(currentVariantId, currentVariantText)}</small></td>
                 <td headers="compare-mobile-switch-candidate">
                   <div className="compare-mobile-two-product-actions">
-                    <button type="button" aria-label={`${mobileCandidate.product.brand} ${mobileCandidate.product.canonical_name} 상세 보기`} onClick={() => openDetail(mobileCandidate.product.product_id)}>상세 보기</button>
+                    <button type="button" aria-label={`${mobileCandidate.product.brand} ${mobileCandidate.product.canonical_name} 상세 보기`} data-compare-detail={mobileCandidate.product.product_id} onClick={() => openDetail(mobileCandidate.product.product_id)}>상세 보기</button>
                     <button type="button" aria-label={`${mobileCandidate.product.brand} ${mobileCandidate.product.canonical_name} 비교에서 제거`} onClick={() => removeComparedProduct(mobileCandidate.product.product_id)}>제거</button>
                   </div>
                 </td>

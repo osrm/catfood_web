@@ -1181,6 +1181,7 @@ for (const mode of ['lookup', 'explore']) {
     assert.ok(document.querySelector('.detail-return-bar'), 'embedded detail keeps a dedicated return action')
     const back = document.querySelector('.detail-topbar button')
     assert.equal(back.textContent, '← 비교로 돌아가기')
+    assert.equal(document.activeElement, back)
     await click('비교로 돌아가기')
     assert.equal(document.querySelector('.detail-stage'), null)
     assert.ok(document.querySelector('.compare-stage'))

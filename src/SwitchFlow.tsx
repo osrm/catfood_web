@@ -754,6 +754,8 @@ export default function SwitchFlow({
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
   const keepHeadingRef = useRef<HTMLHeadingElement>(null)
   const compareDockButtonRef = useRef<HTMLButtonElement>(null)
+  const candidateCloseRef = useRef<HTMLButtonElement>(null)
+  const candidateOrigin = useRef<{ productId: string; top: number } | null>(null)
   const pendingCandidateFocus = useRef<string | null>(null)
   const pendingCompareReturnFocus = useRef(false)
   const pendingExplicitScroll = useRef<{
@@ -1072,12 +1074,25 @@ export default function SwitchFlow({
   const compareDetailOpen = compareOpen && compareItems.some((item) => item.product.product_id === detailProductId)
 
   useLayoutEffect(() => {
-    if (selectedCandidateId || !pendingCandidateFocus.current) return
+    const origin = candidateOrigin.current
+    if (selectedCandidateId) {
+      if (origin?.productId === selectedCandidateId) candidateCloseRef.current?.focus()
+      return
+    }
+    candidateOrigin.current = null
     const productId = pendingCandidateFocus.current
+    if (!productId) return
     pendingCandidateFocus.current = null
     const candidateButton = candidateButtonRefs.current.get(productId)
-    if (candidateButton) candidateButton.focus({ preventScroll: true })
-    else candidateSearchInputRef.current?.focus({ preventScroll: true })
+    if (!candidateButton) {
+      candidateSearchInputRef.current?.focus()
+      return
+    }
+    candidateButton.focus()
+    if (origin?.productId === productId && origin.top < window.innerHeight) {
+      const offset = candidateButton.getBoundingClientRect().top - origin.top
+      if (offset) window.scrollBy({ top: offset, behavior: 'instant' })
+    }
   }, [selectedCandidateId])
 
   useLayoutEffect(() => {
@@ -1195,6 +1210,9 @@ export default function SwitchFlow({
   }, [step, currentProduct?.product_id, activeSession.appliedCriteriaKey, candidateFeedTypes, candidateRecipeFamilies, candidateSource, loading, error, ingredientFactsPending])
 
   function openCandidate(productId: string) {
+    const button = candidateButtonRefs.current.get(productId)
+    candidateOrigin.current = button ? { productId, top: button.getBoundingClientRect().top } : null
+    if (productId === selectedCandidateId) candidateCloseRef.current?.focus()
     setSelectedCandidateId(productId)
     recordSwitchConsideration(productId, 'quick_view_open')
   }
@@ -2098,8 +2116,17 @@ export default function SwitchFlow({
           </div>
 
           {selectedCandidate ? (
-            <aside className="switch-candidate-inspector">
-              <div className="switch-preview-topline"><span>후보 제품</span><button type="button" onClick={() => closeCandidate(selectedCandidate.product.product_id)}>닫기 ×</button></div>
+            <aside
+              className="switch-candidate-inspector"
+              aria-label={selectedCandidate.product.canonical_name}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && !event.defaultPrevented) {
+                  event.preventDefault()
+                  closeCandidate(selectedCandidate.product.product_id)
+                }
+              }}
+            >
+              <div className="switch-preview-topline"><span>후보 제품</span><button ref={candidateCloseRef} type="button" onClick={() => closeCandidate(selectedCandidate.product.product_id)}>닫기 ×</button></div>
               <div className="switch-inspector-scroll">
                 <section className="switch-inspector-identity">
                   <ProductImage className="switch-inspector-image" product={selectedCandidate.product} />

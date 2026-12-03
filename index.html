@@ -39,7 +39,9 @@
             if (!panel.isConnected) return;
             finishAttempt();
             retry.hidden = !failedModule && !resumeApp;
-            message.textContent = '화면을 여는 데 시간이 걸리고 있습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
+            message.textContent = retry.hidden
+              ? '화면을 여는 데 시간이 걸리고 있습니다. 기다리거나 아래에서 페이지를 다시 열어 주세요.'
+              : '화면을 여는 데 시간이 걸리고 있습니다. 연결을 확인한 뒤 다시 연결해 주세요.';
           }, 12000);
         }
         function showFailure(event) {

@@ -12,6 +12,8 @@ try {
   for(const width of [390,1440]) {
     const context=await browser.newContext({viewport:{width,height:1000},serviceWorkers:'block'})
     let failBoot=true,failSources=false,catalogTimeoutsRemaining=0,replayCatalog=null
+    let releaseBootAssets
+    const bootAssetsHeld = new Promise(resolve => { releaseBootAssets = resolve })
     const isCatalogRead=req=>req.method()==='GET'&&req.url().includes('/rest/v1/effective_product_catalog_summary?')&&req.url().includes('representative_package_size_text')
     page=await context.newPage()
     page.on('pageerror',e=>report.errors.push(String(e)))
@@ -19,7 +21,11 @@ try {
     await page.route('**/*',async route=>{
       const req=route.request(),url=req.url()
       if(!['GET','HEAD','OPTIONS'].includes(req.method()) || /functions\/v1|analytics|telemetry|search-runs|considerations/.test(url)){report.blockedWrites.push(url);return route.abort()}
-      if(failBoot&&url.startsWith(BASE)&&['script','stylesheet'].includes(req.resourceType())){report.injectedFailures.push({width,kind:'boot',url});return route.abort()}
+      if (failBoot && url.startsWith(BASE) && ['script', 'stylesheet'].includes(req.resourceType())) {
+        await bootAssetsHeld
+        report.injectedFailures.push({width,kind:'boot',url})
+        return route.abort()
+      }
       if(isCatalogRead(req)){
         const headers={'Access-Control-Allow-Origin':'*'}
         if(catalogTimeoutsRemaining>0){
@@ -43,7 +49,14 @@ try {
       await page.screenshot({path:`${OUT}/${width}-${key}.png`})
     }
     const target=BASE+'?view=workspace&mode=explore&applied=1&feed='+encodeURIComponent('건식')+'&age=adult&avoidIngredients=salmon'
-    await page.goto(target,{waitUntil:'domcontentloaded'})
+    await page.goto(target, {waitUntil:'commit'})
+    try {
+      await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0)
+      assert.equal(await page.locator('#startup-message').innerText(), '화면을 여는 중입니다.')
+      assert.equal(await page.getByRole('link', {name:'페이지 다시 열기'}).isVisible(), true)
+    } finally {
+      releaseBootAssets()
+    }
     await page.getByText(/화면을 불러오지 못했습니다/).waitFor()
     await page.evaluate(()=>{sessionStorage.setItem('catfood.startup-test-marker','kept');window.__startupDocumentMarker='same document'})
     await capture('boot-failure','#startup-panel')

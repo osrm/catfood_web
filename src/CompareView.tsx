@@ -834,16 +834,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     }} />
   }
   const mobilePairItems = useMemo(() => {
-    const selected: CompareItem[] = []
-    for (const id of mobilePairIds) {
-      const item = id ? items.find((candidate) => candidate.product.product_id === id) : null
-      if (item && !selected.some((candidate) => candidate.product.product_id === item.product.product_id)) selected.push(item)
-    }
-    for (const item of items) {
-      if (selected.length >= 2) break
-      if (!selected.some((candidate) => candidate.product.product_id === item.product.product_id)) selected.push(item)
-    }
-    return selected.slice(0, 2)
+    const [leftId, rightId] = mobilePairIds
+    const right = rightId !== leftId ? items.find(item => item.product.product_id === rightId) : undefined
+    const left = items.find(item => item.product.product_id === leftId) ?? items.find(item => item !== right)
+    return [left, right ?? items.find(item => item !== left)].filter((item): item is CompareItem => item !== undefined)
   }, [items, mobilePairIds])
   const mobilePairProductIds = mobilePairItems.map((item) => item.product.product_id)
   const nutritionByProduct = useMemo(() => new Map(nutrition.map((row) => [row.product_id, row])), [nutrition])
@@ -989,25 +983,11 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     if (requestedCandidateId && productIds.includes(requestedCandidateId)) setMobileCandidateId(requestedCandidateId)
   }, [requestedCandidateId])
 
+  const [leftProductId = null, rightProductId = null] = mobilePairProductIds
   useEffect(() => {
-    setMobilePairIds((current) => {
-      const next: [string | null, string | null] = [null, null]
-      const available = new Set(productIds)
-      const used = new Set<string>()
-      current.forEach((id, index) => {
-        if (!id || !available.has(id) || used.has(id)) return
-        next[index] = id
-        used.add(id)
-      })
-      for (let slot = 0; slot < 2; slot += 1) {
-        if (next[slot]) continue
-        const fallback = productIds.find((id) => !used.has(id)) ?? null
-        next[slot] = fallback
-        if (fallback) used.add(fallback)
-      }
-      return next[0] === current[0] && next[1] === current[1] ? current : next
-    })
-  }, [productIds.join('|')])
+    setMobilePairIds(current => current[0] === leftProductId && current[1] === rightProductId
+      ? current : [leftProductId, rightProductId])
+  }, [leftProductId, rightProductId])
 
   useEffect(() => {
     const pending = pendingRemovalFocusRef.current
@@ -1397,7 +1377,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
       {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
       <CatalogIngredientNotice load={ingredientAvoidTerms.length || ingredientLoad?.status === 'error' ? ingredientLoad : undefined} />
-      {!currentProduct && items.length === 2 ? <MobileTwoProductIngredients items={mobilePairItems} terms={ingredientAvoidTerms} load={ingredientLoad} sourceFor={product => ingredientsByProduct.get(product.product_id)} loading={ingredientsLoading} error={activeIngredientsError} onDetail={openDetail} onRemove={removeComparedProduct} renderDetails={product => {
+      {!currentProduct && mobilePairItems.length === 2 ? <MobileTwoProductIngredients items={mobilePairItems} terms={ingredientAvoidTerms} load={ingredientLoad} sourceFor={product => ingredientsByProduct.get(product.product_id)} loading={ingredientsLoading} error={activeIngredientsError} onDetail={openDetail} onRemove={removeComparedProduct} renderDetails={product => {
         const row = ingredientsByProduct.get(product.product_id)
         const direct = product.direct_evidence_ingredient_terms ?? []
         const flavor = product.flavor_associated_ingredient_terms ?? []

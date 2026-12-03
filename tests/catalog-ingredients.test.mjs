@@ -530,6 +530,32 @@ test('mobile two-product avoidance rows separate verified original phrases from 
  assert.equal(document.querySelectorAll('.compare-ingredient-wide .compare-row-label').length>0,true,'desktop original comparison remains')
 })
 
+test('a larger basket keeps ingredient source phrases aligned with the selected mobile pair', async () => {
+  const third = product('product_0000000000000003', 'Gamma', { insufficient_evidence_ingredient_terms: ['salmon'], ingredient_term_result_count: 1 })
+  rows.push(third)
+  const normalFetch = globalThis.fetch
+  globalThis.fetch = window.fetch = async (input, init = {}) => {
+    if (!new URL(String(input)).pathname.endsWith('/compare_product_ingredients_scoped')) return normalFetch(input, init)
+    return Response.json([
+      listSource(rows[0].product_id, 'chicken', { ingredient_names: ['chicken'] }),
+      listSource(rows[1].product_id, 'rice', { ingredient_names: ['rice'] }),
+      listSource(third.product_id, '쌀, 어유', { ingredient_names: ['쌀', '어유'], is_manufacturer_source: true }),
+    ])
+  }
+  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=salmon&compareOpen=1&compareTab=ingredients&compare=' + rows.map(row => row.product_id).join(','))
+  const select = document.querySelector('.compare-mobile-general-pair-picker select')
+  await act(async () => {
+    select.value = third.product_id
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  const table = document.querySelector('.compare-mobile-aligned-ingredients table')
+  assert.ok(table)
+  assert.deepEqual([...table.querySelectorAll('thead strong')].map(node => node.textContent), ['Gamma', 'Beta'])
+  const sources = table.querySelector('#compare-mobile-two-row-ingredient-source-salmon').closest('tbody')
+  assert.deepEqual([...sources.querySelectorAll('td')].map(node => node.textContent), ['제조사 표기어유', '—'])
+  assert.deepEqual([...table.querySelectorAll('tfoot [data-compare-detail]')].map(button => button.dataset.compareDetail), [third.product_id, rows[1].product_id])
+})
+
 test('source explanation failure preserves avoidance results and retries separately from term facts',async()=>{
  sourceHandler=async()=>new Response('',{status:503})
  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken')

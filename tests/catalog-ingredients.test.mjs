@@ -253,7 +253,9 @@ test('empty ingredient summaries disappear while the actual declaration remains 
  assert.match(source.textContent,/chicken, peas/)
 })
 
-test('mobile ingredient summary keeps full identities and only populated facts, without inferring an absence', async()=>{
+test('mobile ingredient summary keeps full identities and only populated facts, without inferring an absence', async(t)=>{
+ window.matchMedia = query => Object.assign(new window.EventTarget(), { matches: query === '(max-width: 760px)' })
+ t.after(() => { delete window.matchMedia })
  await mount('?view=workspace&mode=lookup&q=Alpha&compare='+rows.map(r=>r.product_id).join(',')+'&compareOpen=1&compareTab=ingredients')
  const summary=document.querySelector('.compare-ingredient-pair-summary')
  assert.ok(summary)
@@ -262,8 +264,27 @@ test('mobile ingredient summary keeps full identities and only populated facts, 
  assert.match(summary.textContent,/Test BrandBeta/)
  assert.equal(summary.querySelectorAll('.compare-ingredient-summary-values')[1].querySelector('p'),null)
  assert.doesNotMatch(summary.querySelector('.compare-ingredient-summary-values').textContent,/없음|미확인|미포함|제외|원료 없음/)
+ const tab = document.getElementById('compare-tab-ingredients')
+ const panel = document.getElementById(tab.getAttribute('aria-controls'))
+ assert.equal(panel.getAttribute('role'), 'tabpanel')
+ assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
+ assert.ok(panel.contains(summary), 'the selected tab owns the visible mobile ingredients')
+ assert.equal(document.querySelectorAll('[role="tabpanel"]').length, 1)
  assert.equal(summary.closest('.compare-table-wrap'),null,'summary stays outside horizontal panning')
  assert.match(text(),/chicken, peas/)
+})
+
+test('consecutive arrow keys follow the focused comparison tab', async () => {
+  await mount('?view=workspace&mode=lookup&compare=' + rows.map(row => row.product_id).join(',') + '&compareOpen=1&compareTab=ingredients')
+  const ingredients = document.getElementById('compare-tab-ingredients')
+  ingredients.focus()
+  for (const [key, id] of [['ArrowLeft', 'nutrition'], ['ArrowRight', 'ingredients']]) {
+    await act(() => {
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+      assert.equal(document.activeElement.id, 'compare-tab-' + id)
+    })
+    assert.equal(document.activeElement.getAttribute('aria-selected'), 'true')
+  }
 })
 
 test('quick view hides empty optional facts without hiding facts that are available', async()=>{

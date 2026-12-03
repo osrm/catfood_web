@@ -813,7 +813,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       if (variantsLoadedKeyRef.current !== key) setVariantsLoading(true)
     }
     setTab(next); onTabChange?.(next)
-    if (focus) requestAnimationFrame(() => tabRefs.current[TABS.findIndex(([key]) => key === next)]?.focus())
+    if (focus) tabRefs.current[TABS.findIndex(([key]) => key === next)]?.focus()
   }
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = index
@@ -1001,7 +1001,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       pendingRemovalFocusRef.current = null
       return
     }
-    const panel = document.querySelector<HTMLElement>('.compare-table-wrap')
+    const panel = comparisonRef.current?.querySelector<HTMLElement>('[role="tabpanel"]')
     const mobile = window.matchMedia?.('(max-width: 760px)').matches ?? true
     const useMobilePairSelect = mobile
       && pending.slot != null
@@ -1010,7 +1010,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       ? document.getElementById('compare-single-product-ingredients') : null
     const target = useMobilePairSelect && pending.slot != null
       ? mobilePairSelectRefs.current[pending.slot] ?? panel
-      : mobile && tab === 'ingredients' ? singleSummary ?? tabRefs.current[TABS.findIndex(([key]) => key === tab)] : panel
+      : singleSummary ?? panel
     target?.focus({ preventScroll: target !== singleSummary })
     pendingRemovalFocusRef.current = null
   }, [currentProduct, productIds.join('|'), mobilePairProductIds.join('|'), tab])
@@ -1379,33 +1379,33 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     <div className="compare-highlights-mobile">{currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}{renderHighlights(currentProduct ? mobileCandidate ? [mobileCandidate] : [] : mobilePairItems, currentProduct ?? undefined)}</div></> : null}
 
     {tab === 'nutrition' && activeNutritionError && !switchNutrition ? <div className="compare-state is-error" role="alert"><p>{activeNutritionError}</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
-    {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
     {tab === 'nutrition' && nutritionLoading && !switchNutrition ? <div className="compare-state">영양 정보를 불러오는 중입니다.</div> : null}
-    {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
 
-    {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
-      {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
-      <CatalogIngredientNotice load={ingredientAvoidTerms.length || ingredientLoad?.status === 'error' ? ingredientLoad : undefined} />
-      {!currentProduct && mobilePairItems.length === 2 ? <MobileTwoProductIngredients items={mobilePairItems} terms={ingredientAvoidTerms} load={ingredientLoad} sourceFor={product => ingredientsByProduct.get(product.product_id)} loading={ingredientsLoading} error={activeIngredientsError} onDetail={openDetail} onRemove={removeComparedProduct} renderDetails={product => {
-        const row = ingredientsByProduct.get(product.product_id)
-        const direct = product.direct_evidence_ingredient_terms ?? []
-        const flavor = product.flavor_associated_ingredient_terms ?? []
-        return <>
-          {direct.length || flavor.length ? <CompareDisclosure label="확인 원료 정보" className="compare-ingredient-summary-values">{direct.length ? <p><small>직접 확인 원료</small>{labels(direct, RECIPE_LABELS)}</p> : null}{flavor.length ? <p><small>향미 관련</small>{labels(flavor, RECIPE_LABELS)}</p> : null}</CompareDisclosure> : <div className="compare-ingredient-summary-values" />}
-          {ingredientsLoading ? <p role="status">원재료를 불러오는 중입니다.</p> : activeIngredientsError ? <p role="alert">원재료를 불러오지 못했습니다.</p> : row ? <><CompareDisclosure label="세부 원료 표시"><p className="compare-ingredient-context">{renderIngredientReading(product, row)}</p></CompareDisclosure><IngredientSourceDisclosure row={row} context={ingredientDetailContext(row, variantsByProduct[product.product_id], variantLookupFailures.includes(product.product_id), variantsLoading)} /></> : <span className="compare-muted">확인된 목록 없음</span>}
-        </>
-      }} /> : <IngredientPairSummary products={currentIngredientProduct && mobileCandidate ? [currentIngredientProduct, mobileCandidate.product] : mobilePairItems.map((item) => item.product)} currentProductId={currentProduct?.product_id} currentVariantText={currentVariantText} onDetail={openDetail} onRemove={removeComparedProduct} avoidance={ingredientAvoidTerms.length ? product => <dl className="compare-ingredient-avoidance">{ingredientAvoidTerms.map(term => <div key={term}><dt>{INGREDIENT_AVOID_LABELS[term] ?? term} 확인 결과</dt><dd>{renderIngredientAvoidance(product, term)}</dd></div>)}</dl> : undefined} source={(product) => {
-        const isCurrent = product.product_id === currentProduct?.product_id
-        const loading = isCurrent ? currentIngredientsLoading : ingredientsLoading
-        const error = isCurrent ? currentIngredientsError : activeIngredientsError
-        const row = isCurrent ? currentIngredients ?? undefined : ingredientsByProduct.get(product.product_id)
-        return loading ? <p role="status">원재료를 불러오는 중입니다.</p> : error ? <p role="alert">원재료를 불러오지 못했습니다.</p> : <>
-          <p className="compare-ingredient-context">{renderIngredientReading(product, row, isCurrent && currentIngredientPackageReference)}</p>
-          <IngredientSourceDisclosure row={row} context={isCurrent && currentIngredientPackageReference ? PACKAGE_INGREDIENT_REFERENCE : ingredientDetailContext(row, isCurrent ? currentVariants : variantsByProduct[product.product_id], isCurrent ? currentVariantLookupFailed : variantLookupFailures.includes(product.product_id), isCurrent ? currentVariantsLoading : variantsLoading)} />
-        </>
-      }} />}
-    </div> : null}
-    <section className={`compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} id={panelId} role="tabpanel" aria-labelledby={tabId} tabIndex={0}>
+    <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} id={panelId} role="tabpanel" aria-labelledby={tabId} tabIndex={0}>
+      {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
+      {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
+      {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
+        {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
+        <CatalogIngredientNotice load={ingredientAvoidTerms.length || ingredientLoad?.status === 'error' ? ingredientLoad : undefined} />
+        {!currentProduct && mobilePairItems.length === 2 ? <MobileTwoProductIngredients items={mobilePairItems} terms={ingredientAvoidTerms} load={ingredientLoad} sourceFor={product => ingredientsByProduct.get(product.product_id)} loading={ingredientsLoading} error={activeIngredientsError} onDetail={openDetail} onRemove={removeComparedProduct} renderDetails={product => {
+          const row = ingredientsByProduct.get(product.product_id)
+          const direct = product.direct_evidence_ingredient_terms ?? []
+          const flavor = product.flavor_associated_ingredient_terms ?? []
+          return <>
+            {direct.length || flavor.length ? <CompareDisclosure label="확인 원료 정보" className="compare-ingredient-summary-values">{direct.length ? <p><small>직접 확인 원료</small>{labels(direct, RECIPE_LABELS)}</p> : null}{flavor.length ? <p><small>향미 관련</small>{labels(flavor, RECIPE_LABELS)}</p> : null}</CompareDisclosure> : <div className="compare-ingredient-summary-values" />}
+            {ingredientsLoading ? <p role="status">원재료를 불러오는 중입니다.</p> : activeIngredientsError ? <p role="alert">원재료를 불러오지 못했습니다.</p> : row ? <><CompareDisclosure label="세부 원료 표시"><p className="compare-ingredient-context">{renderIngredientReading(product, row)}</p></CompareDisclosure><IngredientSourceDisclosure row={row} context={ingredientDetailContext(row, variantsByProduct[product.product_id], variantLookupFailures.includes(product.product_id), variantsLoading)} /></> : <span className="compare-muted">확인된 목록 없음</span>}
+          </>
+        }} /> : <IngredientPairSummary products={currentIngredientProduct && mobileCandidate ? [currentIngredientProduct, mobileCandidate.product] : mobilePairItems.map((item) => item.product)} currentProductId={currentProduct?.product_id} currentVariantText={currentVariantText} onDetail={openDetail} onRemove={removeComparedProduct} avoidance={ingredientAvoidTerms.length ? product => <dl className="compare-ingredient-avoidance">{ingredientAvoidTerms.map(term => <div key={term}><dt>{INGREDIENT_AVOID_LABELS[term] ?? term} 확인 결과</dt><dd>{renderIngredientAvoidance(product, term)}</dd></div>)}</dl> : undefined} source={(product) => {
+          const isCurrent = product.product_id === currentProduct?.product_id
+          const loading = isCurrent ? currentIngredientsLoading : ingredientsLoading
+          const error = isCurrent ? currentIngredientsError : activeIngredientsError
+          const row = isCurrent ? currentIngredients ?? undefined : ingredientsByProduct.get(product.product_id)
+          return loading ? <p role="status">원재료를 불러오는 중입니다.</p> : error ? <p role="alert">원재료를 불러오지 못했습니다.</p> : <>
+            <p className="compare-ingredient-context">{renderIngredientReading(product, row, isCurrent && currentIngredientPackageReference)}</p>
+            <IngredientSourceDisclosure row={row} context={isCurrent && currentIngredientPackageReference ? PACKAGE_INGREDIENT_REFERENCE : ingredientDetailContext(row, isCurrent ? currentVariants : variantsByProduct[product.product_id], isCurrent ? currentVariantLookupFailed : variantLookupFailures.includes(product.product_id), isCurrent ? currentVariantsLoading : variantsLoading)} />
+          </>
+        }} />}
+      </div> : null}
       {tab === 'nutrition' ? <>
         <div className="compare-nutrition-tools-desktop"><NutritionReadingTools showEnergyGraph={showEnergyGraph} onToggleEnergyGraph={() => setShowEnergyGraph((value) => !value)} details={currentProduct ? [currentNutrition, ...nutrition] : nutrition} /></div>
         <div className="compare-nutrition-tools-mobile"><NutritionReadingTools showEnergyGraph={showEnergyGraph} onToggleEnergyGraph={() => setShowEnergyGraph((value) => !value)} details={currentProduct ? [currentNutrition, nutritionByProduct.get(mobileCandidate?.product.product_id ?? '')] : mobilePairNutrition} /></div>

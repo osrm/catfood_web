@@ -297,7 +297,12 @@ function IngredientPairSummary({ products, currentProductId, currentVariantText,
   source: (product: CatalogProduct) => ReactNode
   avoidance?: (product: CatalogProduct) => ReactNode
 }) {
-  return <section className="compare-ingredient-pair-summary" aria-label="두 제품 원재료 비교">
+  const singleProduct = products.length === 1 ? products[0] : undefined
+  return <section className="compare-ingredient-pair-summary"
+    id={singleProduct ? 'compare-single-product-ingredients' : undefined}
+    tabIndex={singleProduct ? -1 : undefined}
+    aria-label={singleProduct ? `${singleProduct.brand} ${singleProduct.canonical_name} 원재료` : '두 제품 원재료 비교'}
+  >
     <div className="compare-ingredient-pair">
       {products.map((product) => <div key={product.product_id}>
         <MobileProductHead
@@ -1001,10 +1006,12 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     const useMobilePairSelect = mobile
       && pending.slot != null
       && pending.remainingCount > 2
+    const singleSummary = mobile && tab === 'ingredients' && pending.remainingCount === 1
+      ? document.getElementById('compare-single-product-ingredients') : null
     const target = useMobilePairSelect && pending.slot != null
       ? mobilePairSelectRefs.current[pending.slot] ?? panel
-      : mobile && tab === 'ingredients' ? tabRefs.current[TABS.findIndex(([key]) => key === tab)] : panel
-    target?.focus({ preventScroll: true })
+      : mobile && tab === 'ingredients' ? singleSummary ?? tabRefs.current[TABS.findIndex(([key]) => key === tab)] : panel
+    target?.focus({ preventScroll: target !== singleSummary })
     pendingRemovalFocusRef.current = null
   }, [currentProduct, productIds.join('|'), mobilePairProductIds.join('|'), tab])
 
@@ -1326,13 +1333,15 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const stageClassName = `compare-stage${switchCompare ? ' is-switch-compare' : ' is-general-compare'}${switchOverview ? ' is-switch-overview' : ''}${switchNutrition ? ' is-switch-nutrition' : ''}${switchCompare && tab === 'ingredients' ? ' is-switch-ingredients' : ''}${!switchCompare && tab === 'overview' ? ' is-general-overview' : ''}${!switchCompare && tab === 'nutrition' ? ' is-general-nutrition' : ''}`
   const generalEnergyScale = sharedEnergyScale(items.map((item) => nutritionByProduct.get(item.product.product_id)))
   const switchEnergyScale = sharedEnergyScale([currentNutrition, ...items.map((item) => nutritionByProduct.get(item.product.product_id))])
+  const singleGeneralProduct = !currentProduct && items.length === 1
   const headerCopy = currentProduct
     ? tab === 'overview'
       ? `현재 사료와 ${items.length}개 후보의 제품 정보를 같은 항목으로 비교합니다.`
       : tab === 'nutrition'
         ? `현재 사료를 기준으로 담아둔 ${items.length}개 후보의 영양 정보를 같은 항목에서 비교합니다.`
         : `현재 사료와 담아둔 ${items.length}개 후보의 원재료를 살펴봅니다.`
-    : `${items.length}개 제품을 나란히 비교합니다. 최대 5개까지 선택할 수 있습니다.`
+    : singleGeneralProduct ? '목록에서 제품을 더 담으면 나란히 비교할 수 있습니다.'
+      : `${items.length}개 제품을 나란히 비교합니다. 최대 5개까지 선택할 수 있습니다.`
 
   function highlightFacts(product: CatalogProduct): HighlightFact[] {
     const chosen = new Set(criteriaLabels.flatMap(value => value.split(' · ')))
@@ -1358,7 +1367,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   }
 
   return <main ref={comparisonRef} className={stageClassName}>
-    <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
+    <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
     <DecisionPurposeSummary purpose={decisionPurpose} compact />
     {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 비교 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
     <nav className="compare-tabs" aria-label="비교 항목" role="tablist">{TABS.map(([key, label], index) => <button

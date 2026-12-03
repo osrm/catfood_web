@@ -530,6 +530,26 @@ test('mobile two-product avoidance rows separate verified original phrases from 
  assert.equal(document.querySelectorAll('.compare-ingredient-wide .compare-row-label').length>0,true,'desktop original comparison remains')
 })
 
+test('a single-product ingredient link identifies the product without moving focus', async () => {
+  await mount('?view=workspace&mode=lookup&compareOpen=1&compareTab=ingredients&compare=' + rows[0].product_id)
+  const summary = document.querySelector('.compare-ingredient-pair-summary')
+  assert.equal(document.querySelector('.compare-header h1').textContent, '담은 제품 정보')
+  assert.equal(summary.getAttribute('aria-label'), 'Test Brand Alpha 원재료')
+  assert.notEqual(document.activeElement, summary)
+})
+
+test('removing one of two products focuses the remaining mobile ingredient summary', async () => {
+  await mount('?view=workspace&mode=lookup&compareOpen=1&compareTab=ingredients&compare=' + rows.map(row => row.product_id).join(','))
+  const pair = document.querySelector('.compare-mobile-aligned-ingredients table')
+  const remove = pair.querySelector('tfoot button[aria-label*="제거"]')
+  remove.focus()
+  await act(async () => remove.click())
+  const summary = document.querySelector('.compare-ingredient-pair-summary')
+  assert.equal(summary.getAttribute('aria-label'), 'Test Brand Beta 원재료')
+  assert.equal(document.activeElement, summary)
+  assert.equal(summary.querySelector('[data-compare-detail]').dataset.compareDetail, rows[1].product_id)
+})
+
 test('a larger basket keeps ingredient source phrases aligned with the selected mobile pair', async () => {
   const third = product('product_0000000000000003', 'Gamma', { insufficient_evidence_ingredient_terms: ['salmon'], ingredient_term_result_count: 1 })
   rows.push(third)

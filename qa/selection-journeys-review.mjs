@@ -188,18 +188,23 @@ try{
   assert.match(await page.locator('.switch-candidate-inspector').innerText(),/열량 확인 포장 · 3 kg[\s\S]*사용 규격과 다른 포장에서 확인/)
   await page.locator('.switch-candidate-inspector').waitFor();await capture('switch-candidate','.switch-candidate-inspector')
   await (await button('현재 사료와 영양 비교 →')).click()
-  await page.locator('.compare-stage').waitFor();await page.waitForFunction(()=>{const text=document.querySelector('.compare-stage')?.textContent||'';return /kcal/.test(text)&&!/조회 중|불러오는 중/.test(text)},null,{timeout:45000})
-  const retryCurrent=page.getByRole('button',{name:'현재 사료 다시 시도',exact:true})
-  if(await retryCurrent.isVisible()){
-   report.retries??=[];report.retries.push({width,case:'current-food',message:await page.locator('.compare-state.is-error').innerText()})
-   await capture('switch-nutrition-retry','.compare-stage');await retryCurrent.click()
+  const difference = page.locator('.compare-energy-difference').filter({visible:true}).first()
+  const retryCurrent = page.getByRole('button', {name:'현재 사료 다시 시도', exact:true})
+  const retryCandidate = page.getByRole('button', {name:'후보 다시 시도', exact:true})
+  const retried = new Set()
+  while (!await difference.isVisible()) {
+    await difference.or(retryCurrent).or(retryCandidate).first().waitFor({timeout:45000})
+    for (const [side, retry] of [['current-food', retryCurrent], ['candidate-nutrition', retryCandidate]]) {
+      if (!await retry.isVisible()) continue
+      assert.ok(!retried.has(side), side + ' nutrition lookup failed again after retry')
+      retried.add(side)
+      report.retries ??= []
+      report.retries.push({width, case:side})
+      await capture('switch-nutrition-retry-' + side, '.compare-stage')
+      await retry.click()
+      await retry.waitFor({state:'hidden'})
+    }
   }
-  const retryCandidate=page.getByRole('button',{name:'후보 다시 시도',exact:true})
-  if(await retryCandidate.isVisible()){
-   report.retries??=[];report.retries.push({width,case:'candidate-nutrition'})
-   await retryCandidate.click()
-  }
-  const difference=page.locator('.compare-energy-difference').filter({visible:true}).first();await difference.waitFor({timeout:45000})
   assert.match(await difference.innerText(),/낮음/)
   assert.equal(await page.locator('.comparison-highlights').count(),0,'nutrition has one primary comparison')
   await page.getByText(/이 값은 3 kg 포장에서 확인/).filter({visible:true}).first().waitFor({timeout:45000})

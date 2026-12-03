@@ -401,11 +401,46 @@ test('current nutrition failure keeps candidate values visible and offers an iso
   const alert = document.querySelector('.compare-switch-nutrition-notices [role="alert"]')
   assert.ok(alert)
   assert.match(alert.textContent, /현재 사료 영양 정보를 불러오지 못했습니다/)
-  assert.match(alert.textContent, /후보 영양값은 계속 표시합니다/)
   assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /422 kcal\/100g/)
   assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /조회 실패/)
   const retry = [...alert.querySelectorAll('button')].find((button) => button.textContent.includes('현재 사료 다시 시도'))
   assert.ok(retry)
+})
+
+test('both failed nutrition reads recover independently while preserving the selected package', async () => {
+  const fetchRow = window.fetch
+  const attempts = { current: 0, candidate: 0 }
+  let releaseCandidate
+  const candidatePending = new Promise(resolve => { releaseCandidate = resolve })
+  globalThis.fetch = window.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
+      const side = productFilter(url) === `in.(${current.product_id})` ? 'current' : 'candidate'
+      if (++attempts[side] === 1) return new Response('', {status:500})
+      if (side === 'candidate') await candidatePending
+    }
+    return fetchRow(input, init)
+  }
+  await renderSwitch()
+  const notices = document.querySelector('.compare-switch-nutrition-notices')
+  assert.equal(notices.querySelectorAll('[role="alert"]').length, 2)
+  assert.doesNotMatch(notices.textContent, /계속 표시/)
+  assert.match(mobileCurrentMetric('열량').textContent, /조회 실패/)
+  assert.match(mobileCandidateMetric('열량').textContent, /조회 실패/)
+  await act(async () => notices.querySelector('button').click())
+  assert.deepEqual(attempts, {current:2, candidate:1})
+  assert.match(mobileCurrentMetric('열량').textContent, /370 kcal/)
+  assert.match(mobileCandidateMetric('열량').textContent, /조회 실패/)
+  await act(async () => notices.querySelector('button').click())
+  assert.match(mobileCurrentMetric('열량').textContent, /370 kcal/)
+  assert.match(mobileCandidateMetric('열량').textContent, /조회 중/)
+  assert.equal(document.querySelector('.compare-energy-difference'), null)
+  await act(async () => releaseCandidate())
+  assert.deepEqual(attempts, {current:2, candidate:2})
+  assert.match(mobileCandidateMetric('열량').textContent, /422 kcal/)
+  assert.match(mobileCurrentMetric('열량').textContent, /3 kg/)
+  assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /사용 규격 · 1 kg/)
+  assert.match(document.querySelector('.compare-energy-difference').textContent, /52 kcal.*높음/s)
 })
 
 test('unknown current package stays unknown without inventing a package mismatch', async () => {

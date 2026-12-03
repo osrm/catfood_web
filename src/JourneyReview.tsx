@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ListIngredientSource } from './api'
 import { journeyCopyText, type JourneyRecords, type RetainedCandidate } from './journey-records'
 import { JourneyDialog } from './JourneyDialog'
 import IngredientQuestionsButton from './IngredientQuestions'
@@ -46,7 +47,8 @@ function savedIngredientEvidence({ context, explanation }: RetainedCandidate): s
     : undefined
 }
 
-export function JourneyRecordsPanel({ records, selectionKey, storageAvailable, onNote, onRemove, onOutcome, onQuestions }: {
+export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, storageAvailable, onNote, onRemove, onOutcome, onQuestions }: {
+  ingredientSources: ReadonlyMap<string, ListIngredientSource | null>
   records: JourneyRecords; selectionKey: string; storageAvailable: boolean
   onNote: (id: string, value: string) => void; onRemove: (id: string) => void
   onOutcome: (kind: 'keep_current' | 'undecided') => void
@@ -87,7 +89,7 @@ export function JourneyRecordsPanel({ records, selectionKey, storageAvailable, o
           <button className="journey-inline-action" type="button" onClick={() => setEditingId(row.id)}>후보 메모 {row.note ? '수정' : '쓰기'}</button>
         </details>
         <div className="saved-ingredient-questions">{row.checkQuestions ? <><strong>확인하려고 남긴 질문</strong><p>직접 확인할 때 사용할 질문 초안입니다.</p><p>질문을 남길 때 살펴본 자료 · {row.checkQuestions.source}</p><ol>{row.checkQuestions.items.map(item => <li key={item}>{item}</li>)}</ol></> : null}
-          <IngredientQuestionsButton product={row.candidate} saved={row.checkQuestions} avoidLabels={row.context.criteria.filter(item => item.axis === 'ingredient' && item.role === 'ingredient_avoid').map(item => INGREDIENT_AVOID_LABELS[item.value] ?? item.value)} onSave={onQuestions ? value => onQuestions(row.id, value) : undefined} />
+          <IngredientQuestionsButton product={row.candidate} source={ingredientSources.get(row.candidate.productId)} saved={row.checkQuestions} avoidLabels={row.context.criteria.filter(item => item.axis === 'ingredient' && item.role === 'ingredient_avoid').map(item => INGREDIENT_AVOID_LABELS[item.value] ?? item.value)} onSave={onQuestions ? value => onQuestions(row.id, value) : undefined} />
           {row.checkQuestions && onQuestions ? <button className="journey-inline-action" type="button" onClick={() => onQuestions(row.id)}>저장한 질문 지우기</button> : null}
         </div>
       </li>

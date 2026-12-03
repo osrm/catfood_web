@@ -30,7 +30,7 @@ export function useIngredientListReasons(productIds: string[]) {
   }, [missingKey, attempt])
   const status: 'loaded' | 'loading' | 'error' = !missingKey ? 'loaded' : failure?.key === missingKey && failure.attempt === attempt ? 'error' : 'loading'
   const byProduct = useMemo(() => new Map([...sources].filter((entry): entry is [string, ListIngredientSource] => entry[1] !== null)), [sources])
-  return { status, byProduct, isLoaded: (id: string) => sources.has(id), retry: () => setAttempt(value => value + 1) }
+  return { status, sources, byProduct, isLoaded: (id: string) => sources.has(id), retry: () => setAttempt(value => value + 1) }
 }
 
 export function IngredientReasonStatus({ status, onRetry }: { status: string; onRetry: () => void }) {

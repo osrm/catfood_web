@@ -1832,7 +1832,10 @@ test('saved confirmation questions remain local beside a manual note and survive
  await click('후보 메모 쓰기')
  await textareaValue(document.querySelector('dialog textarea'),'PRIVATE_NOTE 남겨둔 이유')
  await click('메모 남기기')
+ const readsBeforeQuestions = sourceRequestIds.length
+ failQuestionSources = true
  await click(document.querySelector('.saved-ingredient-questions button'))
+ assert.equal(sourceRequestIds.length, readsBeforeQuestions, 'use the source already read for the retained product')
  await waitForUi(()=>document.querySelector('.ingredient-question-options'),'questions loaded')
  assert.match(document.querySelector('dialog').textContent,/Fish Oil.*어종/s)
  assert.match(document.querySelector('dialog').textContent,/닭.*포함 여부/s)
@@ -1846,7 +1849,6 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.doesNotMatch(window.location.href+JSON.stringify(window.history.state)+JSON.stringify(searchRuns)+JSON.stringify(considerations)+JSON.stringify(decisions),/PRIVATE_NOTE|Natural Flavor|구체적인 원료 구성/)
  await click('저장한 질문 보기·수정')
  assert.match(document.querySelector('dialog').textContent,/Natural Flavor/)
- failQuestionSources=true
  await click('현재 자료로 질문 다시 만들기')
  await waitForUi(()=>document.querySelector('dialog [role="alert"]'),'question refresh failed')
  assert.match(document.querySelector('dialog').textContent,/기존 질문은 그대로/)
@@ -1862,6 +1864,34 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.equal(journey().retained[0].checkQuestions,undefined)
  assert.equal(journey().retained[0].note,'PRIVATE_NOTE 남겨둔 이유')
 })
+test('a completed empty source read can generate general questions without another request', async () => {
+  await renderApp()
+  await reachResultsWithConditions()
+  await retainAFromDetail()
+  const before = sourceRequestIds.length
+  failQuestionSources = true
+  await click(document.querySelector('.saved-ingredient-questions button'))
+  await waitForUi(() => document.querySelector('.ingredient-question-options'), 'questions for missing source')
+  assert.equal(sourceRequestIds.length, before)
+  assert.match(document.querySelector('dialog textarea').value, /최신 전체 원료표/)
+  assert.doesNotMatch(document.querySelector('dialog textarea').value, /Fish Oil/)
+})
+
+test('a retained product with an unread source can retry a failed question lookup', async () => {
+  await renderApp()
+  await reachResultsWithConditions({ avoidIngredient: false })
+  await retainAFromDetail()
+  failQuestionSources = true
+  await click(document.querySelector('.saved-ingredient-questions button'))
+  await waitForUi(() => document.querySelector('dialog [role="alert"]'), 'failed lookup for unread source')
+  assert.equal(document.querySelector('.ingredient-question-options'), null)
+  questionSources = [{product_id:candidateA.product_id,raw_text:'Fish Oil',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}]
+  failQuestionSources = false
+  await click('자료 다시 불러오기')
+  await waitForUi(() => document.querySelector('.ingredient-question-options'), 'retried question lookup')
+  assert.match(document.querySelector('dialog textarea').value, /Fish Oil.*어종/s)
+})
+
 async function textareaValue(element, value) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(element, value)

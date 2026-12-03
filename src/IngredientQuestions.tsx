@@ -17,6 +17,8 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
   product: QuestionProduct; source?: ListIngredientSource | null; avoidLabels: string[]; saved?: IngredientQuestions
   onSave?: (value: IngredientQuestions) => void; onClose: () => void
 }) {
+  // Keep the source used to start this draft while the user selects questions.
+  const [openingSource] = useState(source)
   const [draft, setDraft] = useState<IngredientQuestions | null>(saved ?? null)
   const [selected, setSelected] = useState<string[]>(saved?.items ?? [])
   const [loading, setLoading] = useState(!saved)
@@ -28,14 +30,14 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
     if (saved && refresh === 0) return
     const controller = new AbortController()
     setLoading(true); setError(false)
-    const request = source !== undefined && refresh === 0 ? Promise.resolve(source) : fetchListIngredientSources([product.productId], controller.signal).then(rows => rows[0] ?? null)
+    const request = openingSource !== undefined && refresh === 0 ? Promise.resolve(openingSource) : fetchListIngredientSources([product.productId], controller.signal).then(rows => rows[0] ?? null)
     request.then(row => {
       if (controller.signal.aborted) return
       const next = ingredientQuestions(row, avoidLabels)
       setDraft(next); setSelected(next.items); setCopyStatus(''); setLoading(false)
     }).catch(() => { if (!controller.signal.aborted) { setError(true); setLoading(false) } })
     return () => controller.abort()
-  }, [product.productId, source, labelsKey, refresh])
+  }, [product.productId, openingSource, labelsKey, refresh])
   const value = draft ? { ...draft, items: draft.items.filter(item => selected.includes(item)) } : null
   return <JourneyDialog title="제품 확인 질문" onClose={onClose}>
     <p><strong>{product.brand} · {product.name}</strong></p>

@@ -1442,8 +1442,8 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
         </div> : null}
       </> : switchNutrition && currentProduct && mobileCandidate ? <>
         <div className="compare-switch-nutrition-notices">
-          {activeCurrentNutritionError ? <div className="compare-state is-error" role="alert"><p>{activeCurrentNutritionError} 후보 영양값은 계속 표시합니다.</p><button type="button" onClick={() => { currentNutritionLoadedProductRef.current = null; currentNutritionErrorProductRef.current = null; setCurrentNutritionError(null); setCurrentNutritionLoading(true); setCurrentNutritionReload((value) => value + 1) }}>현재 사료 다시 시도</button></div> : null}
-          {activeNutritionError ? <div className="compare-state is-error" role="alert"><p>{activeNutritionError} 현재 사료 영양값은 계속 표시합니다.</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>후보 다시 시도</button></div> : null}
+          {activeCurrentNutritionError ? <div className="compare-state is-error" role="alert"><p>{activeCurrentNutritionError}</p><button type="button" onClick={() => { currentNutritionLoadedProductRef.current = null; currentNutritionErrorProductRef.current = null; setCurrentNutritionError(null); setCurrentNutritionLoading(true); setCurrentNutritionReload((value) => value + 1) }}>현재 사료 다시 시도</button></div> : null}
+          {activeNutritionError ? <div className="compare-state is-error" role="alert"><p>후보 영양 정보를 불러오지 못했습니다.</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>후보 다시 시도</button></div> : null}
         </div>
         <div className="compare-switch-mobile-nutrition compare-mobile-two-product-nutrition">
           {renderMobileCandidatePicker()}

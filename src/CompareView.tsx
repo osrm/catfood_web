@@ -1366,22 +1366,9 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return <ComparisonHighlights items={visibleItems} baseline={baseline} facts={highlightFacts} criteriaLabels={criteriaLabels} pairedFacts={pairedHighlights} onDetail={openDetail} onRemove={removeComparedProduct} />
   }
 
-  return <main ref={comparisonRef} className={stageClassName}>
-    <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
-    <DecisionPurposeSummary purpose={decisionPurpose} compact />
-    {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 비교 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
-    <nav className="compare-tabs" aria-label="비교 항목" role="tablist">{TABS.map(([key, label], index) => <button
-      key={key} id={`compare-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`compare-panel-${key}`} tabIndex={tab === key ? 0 : -1}
-      className={tab === key ? 'is-active' : ''} type="button" ref={(node) => { tabRefs.current[index] = node }} onKeyDown={(event) => onTabKeyDown(event, index)} onClick={() => selectTab(key)}
-    >{label}</button>)}</nav>
-
-    {tab === 'overview' ? <><div className="compare-highlights-desktop">{renderHighlights(items, currentProduct ?? undefined)}</div>
-    <div className="compare-highlights-mobile">{currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}{renderHighlights(currentProduct ? mobileCandidate ? [mobileCandidate] : [] : mobilePairItems, currentProduct ?? undefined)}</div></> : null}
-
-    {tab === 'nutrition' && activeNutritionError && !switchNutrition ? <div className="compare-state is-error" role="alert"><p>{activeNutritionError}</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
-    {tab === 'nutrition' && nutritionLoading && !switchNutrition ? <div className="compare-state">영양 정보를 불러오는 중입니다.</div> : null}
-
-    <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} id={panelId} role="tabpanel" aria-labelledby={tabId} tabIndex={0}>
+  const showOverviewSummary = tab === 'overview' && overviewHasHighlights
+  const panelProps = { id: panelId, role: 'tabpanel', 'aria-labelledby': tabId, tabIndex: 0 }
+  const comparisonTable = <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} {...(showOverviewSummary ? {} : panelProps)}>
       {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
       {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
       {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
@@ -1592,6 +1579,27 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       </div></>}
       </div>
     </section>
+
+  return <main ref={comparisonRef} className={stageClassName}>
+    <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
+    <DecisionPurposeSummary purpose={decisionPurpose} compact />
+    {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 비교 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
+    <nav className="compare-tabs" aria-label="비교 항목" role="tablist">{TABS.map(([key, label], index) => <button
+      key={key} id={`compare-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`compare-panel-${key}`} tabIndex={tab === key ? 0 : -1}
+      className={tab === key ? 'is-active' : ''} type="button" ref={(node) => { tabRefs.current[index] = node }} onKeyDown={(event) => onTabKeyDown(event, index)} onClick={() => selectTab(key)}
+    >{label}</button>)}</nav>
+
+    {tab === 'nutrition' && activeNutritionError && !switchNutrition ? <div className="compare-state is-error" role="alert"><p>{activeNutritionError}</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
+    {tab === 'nutrition' && nutritionLoading && !switchNutrition ? <div className="compare-state">영양 정보를 불러오는 중입니다.</div> : null}
+
+    {showOverviewSummary ? <section {...panelProps}>
+      <div className="compare-highlights-desktop">{renderHighlights(items, currentProduct ?? undefined)}</div>
+      <div className="compare-highlights-mobile">
+        {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
+        {renderHighlights(currentProduct ? mobileCandidate ? [mobileCandidate] : [] : mobilePairItems, currentProduct ?? undefined)}
+      </div>
+      {comparisonTable}
+    </section> : comparisonTable}
     {reviewActions ? <section className="compare-review-actions" aria-label="검토한 후보 남기기">{items.filter(item => !mobileViewport || displayedIds.includes(item.product.product_id)).map((item) => <div key={item.product.product_id}>{reviewActions(item.product)}</div>)}</section> : null}
     {reviewSummary}
   </main>

@@ -825,7 +825,7 @@ test('mobile general comparison selects either side from five products, preserve
   assert.ok(mobile)
   assert.match(mobile.textContent, /Product 001/)
   assert.match(mobile.textContent, /Product 003/)
-  assert.equal(document.activeElement, document.querySelector('.compare-table-wrap'), 'focus moves to the comparison panel when the picker disappears')
+  assert.equal(document.activeElement, document.getElementById('compare-panel-overview'), 'focus moves to the comparison panel when the picker disappears')
 
   await act(async () => mobile.querySelector(`button[aria-label="Test Brand Product 001 비교에서 제거"]`).click())
   assert.equal(document.querySelector('.compare-mobile-two-product-overview'), null)

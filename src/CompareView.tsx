@@ -18,7 +18,7 @@ import type { CompareTab, DetailTab } from './navigation-state'
 import ComparisonHighlights, { highlightEnergy, type HighlightFact } from './ComparisonHighlights'
 import { DecisionPurposeSummary } from './DecisionPurpose'
 import type { DecisionPurpose } from './journey-records'
-import { INGREDIENT_AVOID_LABELS } from './search'
+import { hasRepresentativePackageOnly, INGREDIENT_AVOID_LABELS } from './search'
 
 export type CompareIngredientReason = { label: string; summary: string }
 
@@ -90,7 +90,8 @@ function representativePackageLabel(product: CatalogProduct) {
   const size = product.representative_package_size_text ?? '판매 규격 미확인'
   const units = product.representative_units_per_sale ?? null
   const total = formatWeight(product.representative_sale_total_weight_g)
-  return units && units > 1 ? `${size} × ${units}${total ? ` · 총 ${total}` : ''}` : size
+  const value = units && units > 1 ? `${size} × ${units}${total ? ` · 총 ${total}` : ''}` : size
+  return hasRepresentativePackageOnly(product) ? `${value} (대표 규격)` : value
 }
 function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode {
   if (field === 'feedType') return product.feed_type ?? '미확인'
@@ -1345,6 +1346,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
 
   function highlightFacts(product: CatalogProduct): HighlightFact[] {
     const chosen = new Set(criteriaLabels.flatMap(value => value.split(' · ')))
+    const representativeOnly = hasRepresentativePackageOnly(product)
     const fields: Array<[OverviewField, string, boolean]> = [
       ['feedType', '사료 형태', Boolean(product.feed_type)],
       ['lifeStage', '대상 연령', Boolean(product.life_stage)],
@@ -1353,10 +1355,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       ['recipeFamilies', '레시피 종류', Boolean(product.recipe_families.length)],
       ['recipeDetails', '주요 레시피', Boolean(product.recipe_details.length)],
       ['grainFree', 'Grain-Free 표기', product.official_recipe_traits.includes('grain_free')],
-      ['packages', '판매 규격', Boolean(product.available_package_labels?.length || product.representative_package_size_text)],
+      ['packages', '판매 규격', !representativeOnly && Boolean(product.available_package_labels?.length || product.representative_package_size_text)],
     ]
     return [{ key: 'brand', label: '브랜드', value: product.brand, known: Boolean(product.brand), priority: criteriaLabels.some(label => /브랜드/.test(label)) }, ...fields.map(([key, label, known]) => {
-      const value = known ? String(overviewValue(product, key)).split(' · ').sort().join(' · ') : '미확인'
+      const value = known || (key === 'packages' && representativeOnly) ? String(overviewValue(product, key)).split(' · ').sort().join(' · ') : '미확인'
       return { key, label, value, known, priority: chosen.has(label) || value.split(' · ').some(part => chosen.has(part)) }
     })]
   }

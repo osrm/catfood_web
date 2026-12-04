@@ -835,6 +835,13 @@ test('catalog loads all package options despite the API 1000-row cap', async () 
   assert.equal(fallback.length, 599, 'package failure must not hide the catalog')
   assert.ok(fallback.every((product) => product.available_package_labels.length === 0), 'partial pages must not appear to be a complete package list')
   assert.equal(requests.some((request) => request.path.endsWith('/switch_current_variant_options')), false, 'failed package requests must not retry the full SWITCH view')
+  Object.assign(products[0], { variant_count: 2, has_variants: true, representative_package_size_text: '100 g' })
+  Object.assign(products[1], { variant_count: 1, has_variants: true, representative_package_size_text: '100 g' })
+  await explore()
+  const labels = rows('.research-result-packages').map(node => node.textContent)
+  assert.deepEqual(labels.slice(0, 3), ['대표 판매 규격 · 100 g', '판매 규격 · 100 g', '판매 규격 미확인'])
+  await click(rows('.research-result-card')[0])
+  assert.match(document.querySelector('.research-quick-view').textContent, /대표 판매 규격100 g/)
 })
 
 for (const confirmedCount of [3, 4]) {

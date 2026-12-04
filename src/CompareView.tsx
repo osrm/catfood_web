@@ -2,7 +2,8 @@ import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import ProductDetail, { type SwitchDetailNavigation } from './ProductDetail'
+import type { SwitchDetailNavigation } from './ProductDetail'
+import ProductDetailRoute from './ProductDetailRoute'
 import { nutritionInterpretationNote } from './nutrition-reading'
 import {
   fetchCompareIngredients,
@@ -1324,7 +1325,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return <CurrentEnergyDifference current={currentNutrition} candidate={nutritionByProduct.get(productId)} />
   }
 
-  if (detailProduct) return <ProductDetail embedded={!switchDetailNavigation} focusBackOnOpen product={detailProduct} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={!isBaselineDetail && detailContext ? (selectTab) => detailContext(detailProduct, selectTab) : undefined} reviewActions={isBaselineDetail ? undefined : reviewActions?.(detailProduct)} reviewSummary={reviewSummary} />
+  if (detailProduct) return <ProductDetailRoute embedded={!switchDetailNavigation} focusBackOnOpen product={detailProduct} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={!isBaselineDetail && detailContext ? (selectTab) => detailContext(detailProduct, selectTab) : undefined} reviewActions={isBaselineDetail ? undefined : reviewActions?.(detailProduct)} reviewSummary={reviewSummary} />
 
   const panelId = `compare-panel-${tab}`
   const tabId = `compare-tab-${tab}`

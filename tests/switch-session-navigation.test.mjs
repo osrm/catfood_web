@@ -1,3 +1,4 @@
+import { collectionFixtureFetch, activateCollectionFixture } from './collection-fixture.mjs'
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -157,7 +158,7 @@ after(async () => {
   await rm(temp, { recursive: true })
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   catalogProducts = [current, candidateA, candidateB, singleSku]
   variantsByProduct = new Map([
     [current.product_id, [variant(current.product_id, 'variant_current_1', '1 kg', 1), variant(current.product_id, 'variant_current_2', '2 kg', 2)]],
@@ -182,6 +183,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
   document.body.innerHTML = '<div id="root"></div>'
   installFetch()
+  await activateCollectionFixture(app)
 })
 
 afterEach(async () => {
@@ -192,7 +194,7 @@ afterEach(async () => {
 })
 
 function installFetch() {
-  globalThis.fetch = window.fetch = async (input, init = {}) => {
+  globalThis.fetch = window.fetch = collectionFixtureFetch(app, async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     assert.equal(url.origin, 'https://api.test')
     resourceRequests.push(url.pathname)
@@ -250,7 +252,7 @@ function installFetch() {
     }
     if (url.pathname.includes('/compare_product_') || url.pathname.includes('/product_')) return Response.json([])
     return Response.json([])
-  }
+  })
 }
 
 const all = (selector) => [...document.querySelectorAll(selector)]
@@ -1230,11 +1232,16 @@ test('explicit no change offers the same refinement and direct comparison help w
   assert.deepEqual(session().candidateFeedTypes,['습식'])
 })
 
+function isFixtureSearchSubmission(input, init) {
+  const url = new URL(input instanceof Request ? input.url : String(input))
+  return url.pathname.endsWith('/decision-collection/events') && JSON.parse(init?.body ?? '{}').kind === 'search_run'
+}
+
 test('no-change refinement detaches a delayed old run and never backfills refined local decisions after clearing', async () => {
   let resolveRun
   const fetchImpl=globalThis.fetch
   globalThis.fetch=window.fetch=async(input,init={})=>{
-    if(String(input).endsWith('/search-runs')&&!resolveRun){searchRuns.push(JSON.parse(init.body));return new Promise(resolve=>{resolveRun=()=>resolve(Response.json({search_run_id:'delayed-no-change'}))})}
+    if (isFixtureSearchSubmission(input, init) && !resolveRun) return new Promise(resolve => { resolveRun = () => resolve(fetchImpl(input, init)) })
     return fetchImpl(input,init)
   }
   await reachNoChangeResults();await waitForUi(()=>Boolean(resolveRun),'delayed no-change request')
@@ -1248,7 +1255,7 @@ test('no-change refinement detaches a delayed old run and never backfills refine
   assert.equal(decisions.length,0);await click('남긴 후보에서 제거');assert.equal(decisions.length,0)
   await retainAFromDetail();await waitForUi(()=>decisions.length===1,'new complete retention')
   const normal=journey().retained.find(row=>row.active);assert.equal(normal.context.candidateRefined,undefined)
-  assert.notEqual(normal.id,local.id);assert.equal(decisions[0].search_run_id,'delayed-no-change')
+  assert.notEqual(normal.id,local.id);assert.equal(decisions[0].search_run_id,searchRuns[0].client_run_id)
 })
 
 test('removing a previously acknowledged record during refinement keeps its original context', async () => {
@@ -1358,7 +1365,7 @@ test('a delayed concrete run cannot attach considerations to a later undecided e
   const originalFetch = globalThis.fetch
   let release
   globalThis.fetch = window.fetch = async (input, init) => {
-    if (String(input).endsWith('/search-runs') && !release) return new Promise(resolve => { release = () => resolve(originalFetch(input, init)) })
+    if (isFixtureSearchSubmission(input, init) && !release) return new Promise(resolve => { release = () => resolve(originalFetch(input, init)) })
     return originalFetch(input, init)
   }
   await renderApp(); await reachResultsWithConditions({ avoidIngredient: false })
@@ -2543,4 +2550,47 @@ test('package lookup failure keeps energy values and cannot attach a primary pac
   await waitForUi(() => document.querySelector('.switch-energy-refinement').textContent.includes('열량 확인 포장 · 2 kg'), 'package recovery')
   assert.equal(resourceRequests.filter(path => path.endsWith('/compare_product_nutrition')).length,1)
   assert.match(singleRow.querySelector('.switch-energy-evidence').textContent,/열량 확인 포장 용량 미확인/)
+})
+
+test('stopping sharing during a pending decision preserves local candidate but cannot restore remote links or replay it', async () => {
+  let release
+  holdDecision = () => new Promise(resolve => { release = resolve })
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'retained decision pending before sharing stop')
+  const localContext = structuredClone(journey().retained[0].context)
+  await act(async () => { assert.equal(await app.stopAndDeleteCollection(), true) })
+  await act(async () => { release(Response.json({ status: 'recorded' })); await new Promise(resolve => setTimeout(resolve, 20)) })
+  assert.equal(journey().retained[0].active, true)
+  assert.deepEqual(journey().retained[0].context, localContext)
+  assert.equal(journey().retained[0].searchRunId, null)
+  assert.equal(journey().retained[0].pendingIntake, undefined)
+  assert.equal(journey().retained[0].intakeRevision, undefined)
+  holdDecision = null
+  await act(async () => { assert.equal(await app.setCollectionPurposes(['service_improvement']), true) })
+  await click('돌아가기')
+  await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return to results before remount')
+  await remountApp()
+  assert.equal(decisions.length, 1, 'old retain is not backfilled under the new permission')
+  assert.equal(journey().retained[0].active, true)
+})
+
+test('joining from existing SWITCH results creates only a restored current run and does not backfill earlier decisions', async () => {
+  await app.stopAndDeleteCollection()
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  assert.equal(searchRuns.length, 0)
+  assert.equal(decisions.length, 0)
+  assert.equal(journey().retained[0].active, true)
+  await click(exactButton('이 사료로 바꿨다고 기록'))
+  await click(exactButton('실제 교체 기록하기'))
+  const localSwitch = structuredClone(journey().confirmedSwitch)
+  assert.equal(localSwitch.candidate.productId, candidateA.product_id)
+  assert.equal(decisions.length, 0, 'an actual feeding record remains local before purpose choice')
+  await act(async () => { assert.equal(await app.setCollectionPurposes(['service_improvement']), true) })
+  await waitForUi(() => searchRuns.length === 1, 'fresh restored current run after explicit purpose choice')
+  assert.equal(searchRuns[0].run_origin, 'restored')
+  assert.equal(searchRuns[0].parent_search_run_id, null)
+  assert.equal(decisions.length, 0)
+  assert.equal(considerations.length, 0)
+  assert.equal(journey().retained[0].searchRunId, null)
+  assert.deepEqual(journey().confirmedSwitch, localSwitch, 'purpose choice never backfills the local feeding record')
 })

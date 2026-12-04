@@ -86,19 +86,20 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
   const pairDifferences = showPair ? differentFacts(before, facts(items[1].product), true) : []
   const confirmed = pairDifferences.filter(fact => fact.bothKnown)
   const oneSided = pairDifferences.filter(fact => !fact.bothKnown)
-  function pairTable(rows: typeof pairDifferences, label: string, primary = false) {
+  function pairTable(rows: typeof pairDifferences, label: string, primary = false, compact = false) {
     return <table className="highlight-paired-table" aria-label={label}>
       <colgroup><col className="highlight-paired-label-column" /><col /><col /></colgroup>
-      <thead><tr><th scope="col">비교 항목</th>{items.map(({ product }) =>
-        <th key={product.product_id} scope="col" data-product-id={product.product_id}>
+      <thead><tr><th scope="col">비교 항목</th>{items.map(({ product }, index) =>
+        <th key={product.product_id} scope="col" data-product-id={product.product_id} aria-label={compact ? `제품 ${index + 1} · ${product.brand} ${product.canonical_name}` : undefined}>
+          {primary || compact ? <span className="highlight-pair-id">제품 {index + 1}</span> : null}
           {primary ? <>
             {product.display_image_url ? <ProductThumbnail className="highlight-paired-image" src={product.display_image_url} /> : null}
             <h3><span>{product.brand}</span>{onDetail
               ? <button type="button" className="highlight-product-name" aria-label={product.brand + ' ' + product.canonical_name + ' 상세 보기'} data-compare-detail={product.product_id} onClick={() => onDetail(product.product_id)}>{product.canonical_name}</button>
               : product.canonical_name}</h3>
-          </> : <span className="highlight-paired-more-name">{product.brand} · {product.canonical_name}</span>}
+          </> : compact ? null : <span className="highlight-paired-more-name">{product.brand} · {product.canonical_name}</span>}
         </th>)}</tr></thead>
-      <tbody>{rows.map(fact => <tr key={fact.key}><th scope="row">{fact.label}</th><td>{fact.before}</td><td>{fact.value}</td></tr>)}</tbody>
+      <tbody>{rows.map(fact => <tr key={fact.key} className={fact.bothKnown ? 'highlight-pair-confirmed' : undefined}><th scope="row">{fact.label}</th><td>{fact.before}</td><td>{fact.value}</td></tr>)}</tbody>
     </table>
   }
   const common = <>
@@ -125,7 +126,7 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
       </> : null}
       {oneSided.length > 0 ? <>
         <h3 className="highlight-group-title">한쪽 자료만 확인된 항목</h3>
-        {pairTable(oneSided, '한쪽 자료만 확인된 항목', !confirmed.length)}
+        {pairTable(oneSided, '한쪽 자료만 확인된 항목', !confirmed.length, confirmed.length > 0)}
       </> : null}
       {!pairDifferences.length ? pairTable([], '비교한 제품', true) : null}
       {!pairDifferences.length ? <p>확인된 기본 표기에서 기준 제품과의 차이를 찾지 못했습니다.</p> : null}

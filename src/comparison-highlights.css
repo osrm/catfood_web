@@ -89,6 +89,18 @@
   font-size: 14px;
   word-break: keep-all;
 }
+/* Product-number labels refer to column order, never to product quality. */
+.highlight-pair-id {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--cf-muted, #68645e);
+  font-size: 12px;
+  font-weight: 650;
+}
+.comparison-highlights .highlight-paired-table .highlight-pair-confirmed td {
+  color: var(--cf-ink, #272621);
+  font-weight: 650;
+}
 .highlight-group-title { margin: 12px 0 6px; font-size: 14px; line-height: 1.5; }
 .highlight-paired-table .highlight-product-name {
   display: inline-block;

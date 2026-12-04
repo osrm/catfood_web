@@ -481,6 +481,16 @@ test('unfiltered two-product highlights align named columns with age and unknown
         const product = id === first.product_id ? first : second
         return product.brand + ' · ' + product.canonical_name
       }), 'expanded values have full, visible product column headers')
+      const secondary = [...tables[2].querySelectorAll('thead th[data-product-id]')]
+      assert.deepEqual(headers.map(node => node.querySelector('.highlight-pair-id').textContent), ['제품 1', '제품 2'])
+      assert.deepEqual(secondary.map(node => node.textContent.trim()), ['제품 1', '제품 2'])
+      assert.deepEqual(secondary.map(node => node.dataset.productId), expectedIds)
+      assert.deepEqual(secondary.map(node => node.getAttribute('aria-label')), expectedIds.map((id, index) => {
+        const product = id === first.product_id ? first : second
+        return `제품 ${index + 1} · ${product.brand} ${product.canonical_name}`
+      }), 'short visible headers retain full accessible identities, in selection order')
+      assert.ok([...tables[0].querySelectorAll('tbody tr')].every(row => row.classList.contains('highlight-pair-confirmed')))
+      assert.equal(tables[2].querySelector('.highlight-pair-confirmed'), null)
       for (const table of tables) {
         assert.deepEqual([...table.querySelectorAll('thead th')].map(node => node.getAttribute('scope')), ['col', 'col', 'col'])
         assert.ok([...table.querySelectorAll('tbody tr')].every(row => row.querySelector('th')?.getAttribute('scope') === 'row' && row.querySelectorAll('td').length === 2), 'each value belongs to a named column and a scoped row header')

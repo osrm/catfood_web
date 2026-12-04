@@ -1399,6 +1399,28 @@ test('candidate-specific matches and requested unknowns stay visible while empty
   assert.deepEqual(session().keep, before.keep)
 })
 
+test('candidate preview opens an ingredient comparison when an ingredient is excluded', async () => {
+  await renderApp()
+  await reachResultsWithConditions()
+  await click(document.querySelector(`[data-switch-compare-product-id="${candidateA.product_id}"]`))
+  await selectCandidate(candidateB.canonical_name)
+  const before = session()
+  const action = exactButton('현재 사료와 원재료 비교 →')
+  assert.ok(action, 'the preview names the evidence it will open')
+  await click(action)
+  await waitForUi(() => document.querySelector('.compare-stage'), 'direct ingredient comparison')
+  assert.equal(session().compareTab, 'ingredients')
+  assert.equal(document.querySelector('[role="tab"][aria-selected="true"]').textContent, '원재료')
+  assert.deepEqual(session().compareIds, [candidateA.product_id, candidateB.product_id])
+  assert.equal(session().compareCandidateId, candidateB.product_id)
+  assert.equal(session().currentProductId, before.currentProductId)
+  assert.deepEqual(session().variantSelection, before.variantSelection)
+  assert.deepEqual(session().ingredientAvoidTerms, before.ingredientAvoidTerms)
+  await click('후보 목록으로')
+  await waitForUi(() => document.querySelector('.switch-candidate-inspector'), 'return to selected candidate')
+  assert.equal(session().selectedCandidateId, candidateB.product_id)
+})
+
 test('browsing without chosen criteria does not invent an empty condition comparison', async () => {
   await renderApp()
   await chooseCurrent()
@@ -2197,6 +2219,11 @@ test('energy focus requests visible energy without selecting lower energy or a w
   assert.equal(session().candidateEnergy, 'lower')
   await click('조건 수정'); await click(exactButton('습식')); await click('후보 제품 보기')
   assert.equal(session().candidateEnergy, 'all', 'changed criteria clear the earlier lower-only refinement')
+  await selectCandidate(candidateA.canonical_name)
+  const action = exactButton('현재 사료와 영양 비교 →')
+  assert.ok(action)
+  await click(action)
+  assert.equal(session().compareTab, 'nutrition')
 })
 
 test('invalid optional purpose is discarded without losing an existing retained candidate', async () => {

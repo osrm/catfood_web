@@ -33,6 +33,7 @@ on:
       - 'src/api.ts'
       - 'src/research-ui.css'
       - 'src/SwitchFlow.tsx'
+      - 'src/SwitchRoute.tsx'
       - 'src/switch-results-reviewed.css'
       - 'src/switch-consumer-flow.css'
       - 'src/main.tsx'
@@ -97,6 +98,7 @@ jobs:
       - name: Selection journey interaction QA
         env:
           QA_INJECT_SWITCH_ENERGY_FAILURE: "390"
+          QA_INJECT_EXPLORE_INGREDIENT_FAILURE: "1440"
         run: OUT_DIR="$GITHUB_WORKSPACE/selection-journeys-output" node /tmp/switch-candidate-review/selection-journeys-review.mjs
       - name: Startup recovery and ingredient reasons QA
         run: OUT_DIR="$GITHUB_WORKSPACE/startup-ingredient-output" node /tmp/switch-candidate-review/startup-and-ingredient-reasons.mjs

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchListIngredientSources, type ListIngredientSource } from './api'
 import { ingredientDisclosureReading, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
 import './ingredient-list-reason.css'
@@ -8,27 +8,38 @@ export function useIngredientListReasons(productIds: string[]) {
   // A completed read without a source is recorded as null. Errors leave the
   // affected products unread so that a retry can request them again.
   const [sources, setSources] = useState(() => new Map<string, ListIngredientSource | null>())
+  const cache = useRef(sources)
   const [attempt, setAttempt] = useState(0)
   const [failure, setFailure] = useState<{ key: string; attempt: number }>()
-  const missingKey = [...new Set(productIds)].filter(id => !sources.has(id)).sort().join(',')
+  const requestedKey = JSON.stringify([...new Set(productIds)].sort())
+  const missing = productIds.some(id => !sources.has(id))
   useEffect(() => {
-    if (!missingKey) return
-    const ids = missingKey.split(',')
+    const ids = (JSON.parse(requestedKey) as string[]).filter(id => !cache.current.has(id))
+    if (!ids.length) return
     const controller = new AbortController()
-    fetchListIngredientSources(ids, controller.signal).then(rows => {
-      if (controller.signal.aborted) return
+    const completed = new Map<string, ListIngredientSource | null>()
+    function publish() {
+      if (controller.signal.aborted || !completed.size) return
+      cache.current = new Map([...cache.current, ...completed])
+      setSources(cache.current)
+    }
+    fetchListIngredientSources(ids, controller.signal, (batch, rows) => {
       const received = new Map(rows.map(row => [row.product_id, row]))
-      setSources(previous => {
-        const next = new Map(previous)
-        ids.forEach(id => next.set(id, received.get(id) ?? null))
-        return next
-      })
+      batch.forEach(id => completed.set(id, received.get(id) ?? null))
+    }).then(rows => {
+      // A successful request also completes IDs the API intentionally omitted.
+      const received = new Map(rows.map(row => [row.product_id, row]))
+      ids.forEach(id => completed.set(id, received.get(id) ?? null))
+      publish()
     }).catch(() => {
-      if (!controller.signal.aborted) setFailure({ key: missingKey, attempt })
+      if (controller.signal.aborted) return
+      // Keep proven wording without enabling the source filter/counts early.
+      publish()
+      setFailure({ key: requestedKey, attempt })
     })
     return () => controller.abort()
-  }, [missingKey, attempt])
-  const status: 'loaded' | 'loading' | 'error' = !missingKey ? 'loaded' : failure?.key === missingKey && failure.attempt === attempt ? 'error' : 'loading'
+  }, [requestedKey, attempt])
+  const status: 'loaded' | 'loading' | 'error' = !missing ? 'loaded' : failure?.key === requestedKey && failure.attempt === attempt ? 'error' : 'loading'
   const byProduct = useMemo(() => new Map([...sources].filter((entry): entry is [string, ListIngredientSource] => entry[1] !== null)), [sources])
   return { status, sources, byProduct, isLoaded: (id: string) => sources.has(id), retry: () => setAttempt(value => value + 1) }
 }
@@ -37,7 +48,7 @@ export function IngredientReasonStatus({ status, onRetry }: { status: string; on
   if (status === 'loaded') return null
   return <div className="ingredient-reason-status" role={status === 'error' ? 'alert' : 'status'}>
     <span>{status === 'error' ? '원료표의 추가 안내를 불러오지 못했습니다.' : '원료표의 추가 확인 사항을 불러오는 중입니다.'}</span>
-    {status === 'error' ? <><span>기존 원료 확인 결과과 후보 목록은 유지됩니다.</span><button type="button" onClick={onRetry}>추가 확인 사항 다시 불러오기</button></> : null}
+    {status === 'error' ? <><span>이미 불러온 원료 정보와 후보 목록은 그대로입니다.</span><button type="button" onClick={onRetry}>추가 확인 사항 다시 불러오기</button></> : null}
   </div>
 }
 

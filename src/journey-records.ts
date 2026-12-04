@@ -41,10 +41,17 @@ export type ConfirmedSwitch = { retainedId: string; candidate: JourneyIdentity; 
 export type JourneyRecords = { confirmedSwitch?: ConfirmedSwitch; purpose?: DecisionPurpose; context?: JourneyContext | null; memo: string; retained: RetainedCandidate[]; outcome: JourneyOutcome | null }
 const KEY = 'catfood.switch-review.v1'
 let memory: JourneyRecords = { memo: '', retained: [], outcome: null }
+let unstoredChanges = false
+let storageReadable = true
+export function journeyRecordsStorageAvailable(): boolean { return storageReadable && !unstoredChanges }
 export function emptyJourneyRecords(): JourneyRecords { return { memo: '', retained: [], outcome: null } }
 export function readJourneyRecords(): JourneyRecords {
+  // If a write was blocked, the storage copy may be empty or stale. Keep
+  // the newer in-page version (including removals) until a write succeeds.
+  if (unstoredChanges) return memory
   try {
     const raw = sessionStorage.getItem(KEY)
+    storageReadable = true
     if (!raw) return memory = emptyJourneyRecords()
     const value = JSON.parse(raw) as JourneyRecords
     if (typeof value.memo !== 'string' || !Array.isArray(value.retained)) return memory
@@ -91,11 +98,19 @@ export function readJourneyRecords(): JourneyRecords {
         && value.outcome.revision > 0 && validContext(value.outcome.context)
         && ['keep_current', 'undecided'].includes(value.outcome.kind) ? { ...value.outcome, context: cleanContext(value.outcome.context), ...intake(value.outcome) } : null }
     return memory
-  } catch { return memory }
+  } catch { storageReadable = false; return memory }
 }
 export function writeJourneyRecords(value: JourneyRecords): boolean {
   memory = value
-  try { sessionStorage.setItem(KEY, JSON.stringify(value)); return true } catch { return false }
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(value))
+    unstoredChanges = false
+    storageReadable = true
+    return true
+  } catch {
+    unstoredChanges = true
+    return false
+  }
 }
 export function clearJourneyRecords(): void { writeJourneyRecords(emptyJourneyRecords()) }
 export function hasJourneyWork(value = readJourneyRecords()): boolean {

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ListIngredientSource } from './api'
-import { journeyCopyText, type JourneyRecords, type RetainedCandidate } from './journey-records'
+import { journeyCopyText, journeyRecordsStorageAvailable, type JourneyRecords, type RetainedCandidate } from './journey-records'
 import { JourneyDialog } from './JourneyDialog'
 import IngredientQuestionsButton from './IngredientQuestions'
 import type { IngredientQuestions } from './ingredient-questions'
@@ -13,7 +13,9 @@ export { JourneyDialog } from './JourneyDialog'
 export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
-  return <JourneyDialog title="검토 기록 복사" onClose={onClose}><p>이 탭에서 이어볼 수 있습니다. 필요하면 따로 복사해 두세요.</p>
+  return <JourneyDialog title="검토 기록 복사" onClose={onClose}><p>{journeyRecordsStorageAvailable()
+      ? '이 탭에서 이어볼 수 있습니다. 필요하면 따로 복사해 두세요.'
+      : '브라우저에 저장되지 않았습니다. 새로고침하거나 탭을 닫기 전에 복사해 두세요.'}</p>
     <textarea aria-label="복사할 검토 기록" readOnly value={journeyCopyText(records)} onFocus={(event) => event.target.select()} rows={12} />
     <button type="button" className="primary-action" onClick={() => { void navigator.clipboard?.writeText(journeyCopyText(records)).then(() => setCopied(true)).catch(() => setFailed(true)); if (!navigator.clipboard) setFailed(true) }}>기록 복사</button>
     {copied ? <p role="status">복사했습니다.</p> : failed ? <p role="status">위 내용을 선택해 직접 복사해 주세요.</p> : null}</JourneyDialog>

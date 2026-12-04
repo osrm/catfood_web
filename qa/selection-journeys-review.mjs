@@ -10,6 +10,7 @@ await mkdir(OUT,{recursive:true})
 const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,realPublicData:true,blocked:[],errors:[],apiFailures:[],views:{},observations:[]}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome'})
 let page
+const allApiFailureDetails=[]
 try{
  for(const width of [390,1440]){
   const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
@@ -24,7 +25,14 @@ try{
    const path=new URL(response.url()).pathname
    const energyRead=energyReads.get(response.request())
    if(energyRead)energyRead.status=response.status()
-   if(path.startsWith('/rest/v1/')&&response.status()>=400)report.apiFailures.push({width,path,status:response.status()})
+   if(path.startsWith('/rest/v1/')&&response.status()>=400){
+    const failure={width,path,status:response.status()}
+    report.apiFailures.push(failure)
+    allApiFailureDetails.push(response.json().then(body=>{
+     if(typeof body?.code==='string'&&/^[A-Za-z0-9_-]{1,45}$/.test(body.code))failure.code=body.code
+     if(body?.code==='57014'&&typeof body.message==='string')failure.statementTimeout=/statement timeout/i.test(body.message)
+    }).catch(()=>{}))
+   }
    if(path.endsWith('/effective_product_catalog_summary'))reads.push(response.json().then(rows=>{for(const row of rows)facts.set(row.product_id,{...facts.get(row.product_id),...row})}).catch(()=>{}))
   })
   page.on('requestfailed',request=>{
@@ -242,7 +250,15 @@ try{
   }
   assert.match(await difference.innerText(),/낮음/)
   assert.equal(await page.locator('.comparison-highlights').count(),0,'nutrition has one primary comparison')
-  await page.getByText(/이 값은 3 kg 포장에서 확인/).filter({visible:true}).first().waitFor({timeout:45000})
+  const exactPackage = page.getByText(/이 값은 3 kg 포장에서 확인/).filter({visible:true}).first()
+  const retryPackage = page.getByRole('button',{name:'현재 사료 포장 용량 다시 불러오기',exact:true})
+  await exactPackage.or(retryPackage).first().waitFor({timeout:45000})
+  if (!await exactPackage.isVisible() && await retryPackage.isVisible()) {
+    report.retries ??= []
+    report.retries.push({width, case:'current-nutrition-package'})
+    await retryPackage.click()
+  }
+  await exactPackage.waitFor({timeout:45000})
   assert.match(await page.locator('.compare-stage').innerText(),/이 값은 3 kg 포장에서 확인/)
   await capture('switch-nutrition','.compare-stage')
   report.observations.push({width,case:'current-food',energyDifference:await difference.innerText()})
@@ -256,7 +272,7 @@ try{
  }
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.blocked,[])
 }catch(e){report.failure=String(e);if(page&&!page.isClosed()){report.failureText=await page.locator('body').innerText();await page.screenshot({path:`${OUT}/failure.png`})}throw e}
-finally{await browser.close();await writeFile(OUT+'/report.json',JSON.stringify(report,null,2))}
+finally{await Promise.allSettled(allApiFailureDetails);await browser.close();await writeFile(OUT+'/report.json',JSON.stringify(report,null,2))}
 console.log(JSON.stringify({views:Object.keys(report.views),observations:report.observations,errors:report.errors,blocked:report.blocked},null,2))
 
 

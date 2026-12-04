@@ -298,12 +298,12 @@ test('quick view hides empty optional facts without hiding facts that are availa
  assert.equal([...quick.querySelectorAll('dt')].some(node=>/제품 표기 대상|제품 특징|레시피 종류|주요 레시피|레시피 특성/.test(node.textContent)),false)
  assert.match(quick.textContent,/판매 규격/)
 })
-test('restored SWITCH current and SKU skip facts; results failure and retry preserve current, variant and comparison',async()=>{
+test('restored SWITCH current and SKU skip facts; ingredient-filtered results recover without losing selections',async()=>{
  const session=app.createInitialSwitchSession('Alpha');session.currentProductId=rows[0].product_id;session.variantSelection={kind:'unknown',variantId:null};session.step='sku';session.compareIds=[rows[1].product_id]
  app.writeSwitchSession(session,window.sessionStorage)
  await mount('?view=workspace&mode=switch');assert.equal(facts().length,0)
  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'))
- session.step='results';app.writeSwitchSession(session,window.sessionStorage);factsHandler=async()=>new Response('failure',{status:503})
+ session.step='results';session.ingredientAvoidTerms=['salmon'];app.writeSwitchSession(session,window.sessionStorage);factsHandler=async()=>new Response('failure',{status:503})
  await mount('?view=workspace&mode=switch');assert.match(text(),/원료 확인 정보를 불러오지 못했습니다/)
  let saved=app.readSwitchSession(window.sessionStorage);assert.equal(saved.currentProductId,rows[0].product_id);assert.equal(saved.variantSelection.kind,'unknown');assert.deepEqual(saved.compareIds,[rows[1].product_id])
  factsHandler=async()=>Response.json(rows);await click('다시 시도');assert.match(text(),/Beta/);assert.equal(facts().length,2)
@@ -602,7 +602,7 @@ test('source explanation failure preserves avoidance results and retries separat
  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken')
  assert.equal(document.querySelectorAll('.research-result-card').length,1)
  assert.match(text(),/원료표의 추가 안내를 불러오지 못했습니다/)
- assert.match(text(),/기존 원료 확인 결과과 후보 목록은 유지/)
+ assert.match(text(),/이미 불러온 원료 정보와 후보 목록은 그대로/)
  assert.match(text(),/확인한 원료표에 표기 없음/)
  assert.equal(document.querySelector('.ingredient-list-reason'),null,'failed fetch is not displayed as a missing source')
  const factReads=facts().length

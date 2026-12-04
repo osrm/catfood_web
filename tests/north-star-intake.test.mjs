@@ -119,6 +119,30 @@ test('blocked tab storage keeps local work usable without claiming durable persi
   } finally { globalThis.sessionStorage = storage }
 })
 
+test('readable old review data cannot replace a newer unsaved record or restore a removed record during navigation', () => {
+  const key = 'catfood.switch-review.v1'
+  const storage = globalThis.sessionStorage
+  const state = memo => ({ memo, retained: [], outcome: null })
+  assert.equal(api.writeJourneyRecords(state('기존 기록')), true)
+  try {
+    globalThis.sessionStorage = {
+      getItem: name => storage.getItem(name),
+      setItem() { throw new Error('quota'); },
+    }
+    assert.equal(api.writeJourneyRecords(state('새 기록')), false)
+    assert.equal(api.readJourneyRecords().memo, '새 기록')
+    assert.equal(api.journeyRecordsStorageAvailable(), false)
+    api.clearJourneyRecords()
+    assert.equal(api.hasJourneyWork(), false)
+    assert.equal(JSON.parse(storage.getItem(key)).memo, '기존 기록', 'an unsaved clear is not durable')
+  } finally {
+    globalThis.sessionStorage = storage
+    assert.equal(api.writeJourneyRecords(api.emptyJourneyRecords()), true)
+  }
+  assert.equal(api.readJourneyRecords().memo, '')
+  assert.equal(api.journeyRecordsStorageAvailable(), true)
+})
+
 test('malformed stored analytics shape fails closed without blocking local search', async () => {
   sessionStorage.setItem('catfood.decision-runs.v2', 'null')
   assert.ok(await api.createDecisionSearchRun(input()))

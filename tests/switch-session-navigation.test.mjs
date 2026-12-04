@@ -340,7 +340,7 @@ async function reachResultsWithConditions({ variantMode = 'variant', avoidIngred
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'results step')
 }
 
-test('ingredient read failure keeps change controls usable but does not fabricate candidate results', async () => {
+test('ingredient read failure leaves independent results usable and preserves filters', async () => {
   const original = globalThis.fetch
   globalThis.fetch = window.fetch = async (input, init) => {
     if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
@@ -355,14 +355,89 @@ test('ingredient read failure keeps change controls usable but does not fabricat
   assert.equal(document.querySelector('.switch-current-ingredients'), null)
   await click(exactButton('습식'))
   await click('후보 제품 보기')
-  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'candidate results wait for ingredient evidence')
-  assert.equal(document.querySelector('.switch-candidate-list'), null)
+  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'base results remain available')
+  assert.match(document.querySelector('.switch-results-stage').textContent, /원료 확인 정보를 불러오지 못했습니다/)
+  assert.doesNotMatch(document.querySelector('.switch-results-stage').textContent, /포함이 확인된 제품은 제외했어요/)
   assert.equal(session().change.feedType, '습식')
   assert.deepEqual(session().ingredientAvoidTerms, [])
   globalThis.fetch = window.fetch = original
   await click(document.querySelector('.catalog-inline-state .state-retry'))
   await waitForUi(() => document.querySelector('.switch-candidate-list'), 'candidate results after successful read')
   assert.equal(session().change.feedType, '습식')
+})
+
+test('ingredient read failure blocks only evidence-dependent results and lets the user edit', async () => {
+  const original = globalThis.fetch
+  await renderApp()
+  await reachResultsWithConditions()
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
+    return original(input, init)
+  }
+  await remountApp()
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'restored results report the failed evidence request')
+  assert.equal(document.querySelector('.switch-candidate-list'), null)
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다/)
+  await click(exactButton('조건 수정'))
+  assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  await click(exactButton('닭 ×'))
+  await click('후보 제품 보기')
+  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'independent criteria work without recovering the ingredient read')
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  globalThis.fetch = window.fetch = original
+})
+
+test('restoring a general result does not load all ingredient evidence until the editor needs it', async () => {
+  await renderApp()
+  await reachResultsWithConditions({ avoidIngredient: false })
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  const original = globalThis.fetch
+  let ingredientReads = 0
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) ingredientReads++
+    return original(input, init)
+  }
+  try {
+    await remountApp()
+    await waitForUi(() => document.querySelector('.switch-candidate-row'), 'general results restore')
+    assert.equal(ingredientReads, 0)
+    await click(exactButton('조건 수정'))
+    await waitForUi(() => document.querySelector('.switch-current-ingredients button'), 'editing loads ingredient evidence')
+    assert.equal(ingredientReads, 1)
+    assert.deepEqual(session().ingredientAvoidTerms, [])
+  } finally { globalThis.fetch = window.fetch = original }
+})
+
+test('already selected comparisons survive an ingredient outage without a new ingredient verdict', async () => {
+  const original = globalThis.fetch
+  await renderApp()
+  await reachResultsWithConditions()
+  await selectCandidate(candidateA.canonical_name)
+  await click('비교에 추가')
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
+    return original(input, init)
+  }
+  try {
+    await remountApp()
+    await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'failed ingredient evidence')
+    assert.equal(document.querySelector('.switch-candidate-list'), null)
+    await click(exactButton('담아둔 후보 영양 비교하기'))
+    await waitForUi(() => document.querySelector('.compare-stage'), 'saved comparison opens')
+    assert.equal(session().compareTab, 'nutrition')
+    assert.match(document.querySelector('.compare-stage').textContent, new RegExp(candidateA.canonical_name))
+    assert.equal(document.querySelector('.journey-retain'), null)
+    await remountApp()
+    await waitForUi(() => document.querySelector('.compare-stage'), 'open comparison restores after reload')
+    assert.equal(session().compareTab, 'nutrition')
+    assert.deepEqual(session().compareIds, [candidateA.product_id])
+    await click('후보 목록으로')
+    await waitForUi(() => exactButton('조건 수정') && !document.querySelector('.compare-stage'), 'return to truthful results fallback')
+  } finally { globalThis.fetch = window.fetch = original }
 })
 
 async function selectCandidate(name = candidateA.canonical_name) {
@@ -2014,7 +2089,7 @@ test('source lenses reuse visible candidate sources, cover all candidates and ke
 test('a later failed source batch leaves all candidates visible without partial counts and retries independently', async () => {
   const many=Array.from({length:81},(_,i)=>({...candidateA,product_id:`product_batch_${String(i).padStart(3,'0')}`,canonical_name:`묶음 ${String(i).padStart(3,'0')}`}))
   catalogProducts=[current,...many]
-  questionSources=many.map(p=>({product_id:p.product_id,raw_text:'Chicken',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}))
+  questionSources=many.map(p=>({product_id:p.product_id,raw_text:'Fish Oil',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}))
   await renderApp(); await reachSourceResults(); await click('원료표 상태로 살펴보기')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source status ready')
   await click(sourceButton('missing')); assert.equal(candidateIds().length,0)
@@ -2022,6 +2097,7 @@ test('a later failed source batch leaves all candidates visible without partial 
   await remountApp()
   await waitForUi(()=>document.querySelector('.ingredient-source-filter [role="alert"]'),'later source batch fails')
   assert.equal(candidateIds().length,40,'no source lens applied after failure')
+  assert.match(document.querySelector(`[data-product-id="${many[0].product_id}"] .candidate-explanation`).textContent,/Fish Oil.*어종 미표기/,'verified wording remains visible from a successful batch')
   assert.equal(sourceButton('missing').disabled,true)
   assert.equal(sourceButton('all').querySelector('strong'),null,'no counts from a successful partial batch')
   assert.match(document.querySelector('.ingredient-source-filter').textContent,/원료표 조건은 적용하지 않고/)
@@ -2034,9 +2110,11 @@ test('a later failed source batch leaves all candidates visible without partial 
   await waitForUi(()=>document.querySelector('.ingredient-source-filter [role="alert"]'),'return to failed source view')
   const facts=resourceRequests.filter(p=>p.endsWith('/catalog_ingredient_term_facts')).length
   sourceBatchFailureId=null
+  const readsBeforeRetry=sourceRequestIds.length
   await click('원료표 상태 다시 불러오기')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source-only retry completes')
   assert.equal(candidateIds().length,0)
+  assert.deepEqual(sourceRequestIds.slice(readsBeforeRetry),[[many[80].product_id]],'retry reads only the unresolved candidate')
   assert.equal(resourceRequests.filter(p=>p.endsWith('/catalog_ingredient_term_facts')).length,facts)
   await click('원료표 기준 모두 보기'); assert.equal(candidateIds().length,40)
   await click('원료표 보기 닫기')
@@ -2370,6 +2448,38 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   await click(exactButton('교체 기록 지우기')); await click(exactButton('실제 교체 기록 지우기'))
   assert.equal(journey().confirmedSwitch, undefined)
   assert.equal(decisions.length, 2)
+})
+
+test('failed tab writes keep a confirmed feeding change after returning to results and offer a usable copy', async () => {
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'shortlist reaches enabled test intake')
+  const proto = Object.getPrototypeOf(sessionStorage)
+  const original = proto.setItem
+  proto.setItem = function (key, value) {
+    if (key === 'catfood.switch-review.v1') throw new window.DOMException('quota', 'QuotaExceededError')
+    return original.call(this, key, value)
+  }
+  try {
+    await click(exactButton('이 사료로 바꿨다고 기록'))
+    await click(exactButton('실제 교체 기록하기'))
+    assert.match(document.body.textContent, /현재 화면에만 남았습니다/)
+    await click('돌아가기')
+    await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return after blocked storage')
+    await remountApp()
+    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
+    await click(exactButton('기록 복사'))
+    assert.match(document.querySelector('dialog').textContent, /브라우저에 저장되지 않았습니다/)
+    assert.match(document.querySelector('dialog textarea').value, /실제 교체 기록/)
+    await click(document.querySelector('dialog button[aria-label="닫기"]'))
+    await click(exactButton('교체 기록 지우기'))
+    await click(exactButton('실제 교체 기록 지우기'))
+    assert.match(document.body.textContent, /새로고침하면 이전 기록이 다시 보일 수 있습니다/)
+    assert.equal(app.readJourneyRecords().confirmedSwitch, undefined)
+    assert.equal(decisions.length, 1)
+  } finally {
+    proto.setItem = original
+    app.clearJourneyRecords()
+  }
 })
 
 test('five retained records expose a removal path instead of silently dropping one', async () => {

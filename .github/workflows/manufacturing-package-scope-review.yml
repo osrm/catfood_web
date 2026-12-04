@@ -6,6 +6,7 @@ on:
       - 'src/ProductDetail.tsx'
       - 'src/CompareView.tsx'
       - 'src/SwitchFlow.tsx'
+      - 'src/SwitchRoute.tsx'
       - 'src/IngredientComposition.tsx'
       - 'src/IngredientDisclosure.tsx'
       - 'src/ingredient-disclosure.ts'

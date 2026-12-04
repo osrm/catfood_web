@@ -5,6 +5,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH
 const BASE=process.env.CANDIDATE_URL||'http://127.0.0.1:4173/'
 const OUT=process.env.OUT_DIR||'selection-journeys-output'
 const injectedWidth=Number(process.env.QA_INJECT_SWITCH_ENERGY_FAILURE||0)
+const ingredientInjectedWidth=Number(process.env.QA_INJECT_EXPLORE_INGREDIENT_FAILURE||0)
 const energyUrl=url=>url.pathname.endsWith('/compare_product_nutrition')&&url.searchParams.has('offset')
 await mkdir(OUT,{recursive:true})
 const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,realPublicData:true,blocked:[],errors:[],apiFailures:[],views:{},observations:[]}
@@ -16,7 +17,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
   page=await context.newPage();page.on('pageerror',e=>report.errors.push(String(e)))
   const facts=new Map(),reads=[],energyReads=new Map()
-  let injectEnergy=false, injectedEnergy=false
+  let injectEnergy=false, injectedEnergy=false, injectIngredient=false, injectedIngredient=false
   page.on('request',request=>{
    const url=new URL(request.url())
    if(request.method()==='GET'&&energyUrl(url))energyReads.set(request,{offset:Number(url.searchParams.get('offset')),status:null})
@@ -48,6 +49,12 @@ try{
    if(injectEnergy&&!injectedEnergy&&req.method()==='GET'&&energyUrl(new URL(url))){
     injectedEnergy=true
     return route.fulfill({status:503,json:{code:'intentional_fixture_outage'},headers:{'access-control-allow-origin':'*'}})
+   }
+   const parsed=new URL(url)
+   if(injectIngredient&&!injectedIngredient&&req.method()==='GET'&&parsed.pathname.endsWith('/effective_product_catalog_summary')
+     &&parsed.searchParams.get('select')?.includes('ingredient_term_result_count')&&!parsed.searchParams.has('product_id')){
+    injectedIngredient=true
+    return route.fulfill({status:503,json:{code:'intentional_ingredient_fixture_outage'},headers:{'access-control-allow-origin':'*'}})
    }
    if(url.startsWith(BASE)||url.startsWith('https://gnosbstdatkytsyxuapt.supabase.co/rest/v1/')||url.startsWith('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/')||req.resourceType()==='image')return route.continue()
    return route.abort()
@@ -97,8 +104,22 @@ try{
   assert.equal(energyReads.size,beforeEnergyReads,'quick views reuse the current energy read')
   await capture('energy-unknown','.research-quick-view')
 
+  // Applying an avoidance condition requires the separate complete ingredient
+  // read. A healthy basic catalog can still show an ingredient-specific retry.
+  const retryExploreIngredients=page.locator('.research-results .catalog-inline-state[role="alert"]')
+    .filter({hasText:'원료 확인 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
+  injectIngredient=width===ingredientInjectedWidth
   await page.goto(BASE+'?view=workspace&mode=explore&applied=1&feed='+encodeURIComponent('건식')+'&age=adult&avoidIngredients=salmon',{waitUntil:'domcontentloaded'})
-  await waitForCatalog(firstExploreResult,retryExploreCatalog,'explore-avoidance-catalog')
+  for(let attempt=0;attempt<3;attempt++){
+   await firstExploreResult.or(retryExploreCatalog).or(retryExploreIngredients).first().waitFor({timeout:45000})
+   if(await firstExploreResult.isVisible()||attempt===2)break
+   const ingredientError=await retryExploreIngredients.isVisible()
+   report.retries??=[]
+   report.retries.push({width,case:ingredientError?'explore-avoidance-ingredients':'explore-avoidance-catalog'})
+   await (ingredientError?retryExploreIngredients:retryExploreCatalog).click()
+  }
+  await firstExploreResult.waitFor({timeout:45000})
+  if(injectIngredient)assert.ok(injectedIngredient&&report.retries?.some(retry=>retry.width===width&&retry.case==='explore-avoidance-ingredients'),'the visible ingredient retry recovers the injected outage')
   const reviewedId=await page.locator('.result-evidence-group:not(.is-unverified) .research-result-card').first().getAttribute('data-product-id')
   for(let i=0;i<25;i++){const more=page.getByRole('button',{name:/제품 더 보기/});if(!await more.count())break;await more.click()}
   await Promise.all(reads)
@@ -137,6 +158,21 @@ try{
   }
   await capture('salmon-comparison','.compare-stage')
   await page.getByRole('tab',{name:'원재료',exact:true}).click()
+  // Scoped ingredient declarations can time out independently of the catalog
+  // facts above. Retry through the visible comparison error, not via the API.
+  const sourceReading=page.locator('.compare-ingredient-reading')
+  const visibleSource=width===390
+    ? page.locator('.compare-mobile-aligned-ingredients details').filter({has:sourceReading}).locator('summary').filter({visible:true}).first()
+    : sourceReading.filter({visible:true}).first()
+  const retryComparisonIngredients=page.locator('.compare-stage .compare-state[role="alert"]')
+    .filter({hasText:'원재료 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
+  await visibleSource.or(retryComparisonIngredients).first().waitFor({timeout:45000})
+  if(!await visibleSource.isVisible()&&await retryComparisonIngredients.isVisible()){
+   report.retries??=[]
+   report.retries.push({width,case:'comparison-ingredient-declarations'})
+   await retryComparisonIngredients.click()
+  }
+  await visibleSource.waitFor({timeout:45000})
   if(width===390){
    const table=page.locator('.compare-mobile-aligned-ingredients table')
    for(const id of [unknownId,reviewedId]){

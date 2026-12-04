@@ -3,7 +3,7 @@ import {after,afterEach,before,test} from 'node:test'
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {build} from 'vite'
+import {build} from './vite-ssr-test-build.mjs'
 import {JSDOM} from 'jsdom'
 import {act,createElement} from 'react'
 const dom=new JSDOM('<div id="root"></div>',{url:'https://catfood.test/'})

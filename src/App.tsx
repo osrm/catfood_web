@@ -48,6 +48,7 @@ import {
   evaluateCatalog,
   evaluateComparisonCriteria,
   lookupCatalog,
+  lookupQueryWithoutPackage,
   matchingPackageLabels,
   matchesBrandQuery,
   toggleValue,
@@ -1064,6 +1065,15 @@ export default function App() {
     if (mode === 'explore' && editingConditions) return <div className="state-message"><strong>조건을 골라 주세요.</strong><span>조건을 선택한 뒤 ‘이 조건으로 찾기’를 눌러 주세요.</span></div>
     if (mode === 'explore' && energyPending) return <div className="state-message" role={energyError ? 'alert' : 'status'}><strong>{energyError ? '열량을 불러오지 못했습니다.' : '열량을 확인하고 있습니다.'}</strong><span>선택한 조건과 비교 목록은 유지됩니다.</span>{energyError ? <button className="state-retry" type="button" onClick={retryEnergy}>열량 다시 불러오기</button> : null}<button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button></div>
     if (mode === 'lookup' && !lookupQuery.trim()) return <div className="state-message"><strong>브랜드 또는 제품명을 입력해 주세요.</strong><span>일부만 입력해도 검색할 수 있습니다.</span></div>
+    if (mode === 'lookup' && !resultProducts.length) {
+      const nameQuery = lookupQueryWithoutPackage(lookupQuery)
+      if (nameQuery && lookupCatalog(products, nameQuery).length) return <div className="state-message">
+        <strong>입력한 판매 규격을 확인하지 못했습니다.</strong>
+        <span>제품명만으로 다시 찾아 확인된 판매 규격을 볼 수 있습니다.</span>
+        <button className="state-retry" type="button" onClick={() => { changeLookupQuery(nameQuery); focusLookupInput() }}>용량 빼고 검색</button>
+        <button className="state-retry" type="button" onClick={focusLookupInput}>검색어 수정</button>
+      </div>
+    }
     if (!resultProducts.length) return mode === 'lookup'
       ? <div className="state-message"><strong>검색 결과가 없습니다.</strong><span>검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요.</span><span>정보 확인 중인 일부 제품은 현재 검색 결과에서 제외되어 있어, 제품명을 정확히 입력해도 보이지 않을 수 있습니다.</span><button className="state-retry" type="button" onClick={focusLookupInput}>검색어 수정</button></div>
       : <div className="state-message"><strong>조건에 맞는 제품이 없습니다.</strong><span>조건을 바꾸어 다시 찾아보세요.</span>{energyMax != null ? <button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button> : null}{refine.brands?.length ? <button className="state-retry" type="button" onClick={() => changeBrandRefine([], true)}>브랜드 선택 지우기</button> : null}{refine.recipeDetails.length ? <button className="state-retry" type="button" onClick={() => changeRecipeRefine([], true)}>레시피 선택 지우기</button> : null}<button className="state-retry" type="button" onClick={editConditions}>조건 수정</button></div>

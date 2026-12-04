@@ -646,6 +646,16 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.deepEqual(emphasis(), ['500 g × 2'], 'existing representative bundle label is emphasized as one option')
   assert.deepEqual(await submitLookup('Other 현재 사료 1kg'), [], 'bundle total is not a matching size')
   assert.deepEqual(await submitLookup('AATU 연어 11kg'), [], 'product lookup rejects unlisted package')
+  assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
+  await click('용량 빼고 검색')
+  assert.equal(document.querySelector('.lookup-input').value, 'AATU 연어')
+  assert.equal(document.activeElement, document.querySelector('.lookup-input'))
+  assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [products[0].product_id])
+  assert.deepEqual(emphasis(), [])
+  assert.deepEqual(await submitLookup('없는 브랜드 연어 11kg'), [])
+  assert.doesNotMatch(document.querySelector('.state-message').textContent, /용량 빼고 검색/)
+  assert.deepEqual(await submitLookup('11kg'), [])
+  assert.doesNotMatch(document.querySelector('.state-message').textContent, /용량 빼고 검색/)
 
   const props = {
     products, loading: false, error: null,

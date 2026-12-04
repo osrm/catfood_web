@@ -51,7 +51,10 @@ type SavedRun = { key: string; body: RunBody; runId: string | null; createdAt: n
 let runs: SavedRun[] = [], memoryOperations: Record<string, Record<string, unknown>> = {}
 const pendingRuns = new Map<string, Promise<string | null>>()
 export function isDecisionCollectionEnabled(): boolean { return activeCollectionPermission() !== null }
-subscribeCollectionBoundary(() => {
+subscribeCollectionBoundary(kind => {
+  // On a reload, the same still-valid permission may authorize the original run.
+  // New consent, stop, deletion or expiry still clear delivery links.
+  if (kind === 'resume') return
   runs = []; pendingRuns.clear(); memoryOperations = {}
   for (const key of [RUN_KEY, OPERATIONS_KEY, 'catfood.decision-session.v1', 'catfood.decision-runs.v2', 'catfood.decision-operations.v2']) {
     try { sessionStorage.removeItem(key) } catch { /* no stored delivery queue can be used without the current permission */ }
@@ -123,4 +126,34 @@ export async function recordExplicitDecision(input: ExplicitDecisionInput): Prom
   try { sessionStorage.setItem(OPERATIONS_KEY, JSON.stringify(operations)) } catch { /* no reconnection promise after reload */ }
   const result = await sendCollectionEvent('decision', body)
   return (result?.status === 'recorded' || result?.status === 'existing') && result.record_id === input.recordId && result.revision === input.revision
+}
+
+export function feedingReportPreviewConfigured() {
+  const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host)
+  if (import.meta.env.VITE_FEEDING_REPORT_PREVIEW?.trim().toLowerCase() !== 'true') return false
+  try {
+    const endpoint = new URL(import.meta.env.VITE_SUPABASE_URL ?? '')
+    return loopback(window.location.hostname) && loopback(endpoint.hostname)
+      && ['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password
+  } catch { return false }
+}
+
+// The original SWITCH run is proof of context, not a way to recreate an old decision.
+export function feedingReportRun(searchRunId: string, currentProductId: string, currentVariantId: string | null): boolean {
+  return savedRuns().some(row => row.runId === searchRunId && row.body.mode === 'switch'
+    && row.body.current_product_id === currentProductId && row.body.current_variant_id === currentVariantId)
+}
+
+export async function sendFeedingReportRevision(input: {
+  recordId: string; operationId: string; searchRunId: string; productId: string; revision: 1 | 2
+}): Promise<boolean> {
+  if (!feedingReportPreviewConfigured()) return false
+  const result = await sendCollectionEvent('decision', {
+    operation_id: input.operationId, record_id: input.recordId,
+    revision: input.revision, expected_previous_revision: input.revision - 1,
+    search_run_id: input.searchRunId, product_id: input.productId,
+    kind: input.revision === 1 ? 'feeding_switch_reported' : 'feeding_switch_report_withdrawn',
+  })
+  return (result?.status === 'recorded' || result?.status === 'existing')
+    && result.record_id === input.recordId && result.revision === input.revision
 }

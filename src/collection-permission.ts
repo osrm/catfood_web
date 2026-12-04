@@ -18,7 +18,7 @@ const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x ===
 const purposes = (x: unknown): x is CollectionPurpose[] => Array.isArray(x) && x.length > 0 && x.length <= 2
   && new Set(x).size === x.length && x.every(i => i === 'service_improvement' || i === 'data_product_research')
 const timestamp = (x: unknown): x is string => typeof x === 'string' && Number.isFinite(Date.parse(x))
-const listeners = new Set<() => void>(), boundaries = new Set<() => void>(), controllers = new Set<AbortController>()
+const listeners = new Set<() => void>(), boundaries = new Set<(kind: 'resume' | 'reset') => void>(), controllers = new Set<AbortController>()
 let generation = 0, operation = 0, policyTask: Promise<void> | null = null
 let state: CollectionState = { policy: null, permission: null, status: 'off', message: '', storageAvailable: true, deletionPending: false }
 try {
@@ -46,13 +46,13 @@ function config() {
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
   return url && key ? { endpoint: `${url}/functions/v1/decision-collection`, key } : null
 }
-function update(next: Partial<CollectionState>, boundary = false) {
+function update(next: Partial<CollectionState>, boundary: boolean | 'resume' = false) {
   state = { ...state, ...next }
   if (boundary) {
     generation += 1
     for (const c of controllers) c.abort()
     controllers.clear()
-    for (const listener of boundaries) listener()
+    for (const listener of boundaries) listener(boundary === 'resume' ? 'resume' : 'reset')
   }
   for (const listener of listeners) listener()
 }
@@ -67,7 +67,7 @@ function persist(value = state) {
 export const readCollectionState = () => state
 export const collectionGeneration = () => generation
 export function subscribeCollectionState(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } }
-export function subscribeCollectionBoundary(listener: () => void) { boundaries.add(listener); return () => { boundaries.delete(listener) } }
+export function subscribeCollectionBoundary(listener: (kind: 'resume' | 'reset') => void) { boundaries.add(listener); return () => { boundaries.delete(listener) } }
 export function activeCollectionPermission(): CollectionPermission | null {
   const p = state.permission
   return collectionConfigured() && state.policy && !state.deletionPending && state.status === 'active' && p && p.permissionId && p.sessionId
@@ -114,7 +114,7 @@ export async function loadCollectionPolicy() {
     const wasActive = activeCollectionPermission()
     update({ policy })
     if (!policy && state.status === 'active') stopLocally('공유 설정을 확인할 수 없어 전송을 중지했습니다.')
-    else if (!wasActive && activeCollectionPermission()) update({}, true)
+    else if (!wasActive && activeCollectionPermission()) update({}, 'resume')
   })().finally(() => { policyTask = null })
   return policyTask
 }

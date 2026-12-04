@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { canShareFeedingChange, feedingReportPreviewConfigured, feedingReportStatus, retryFeedingReport, shareFeedingChange, subscribeFeedingReport, withdrawFeedingReport } from './feeding-report'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import type { ListIngredientSource } from './api'
 import { journeyCopyText, type JourneyRecords, type RetainedCandidate } from './journey-records'
 import { JourneyDialog } from './JourneyDialog'
@@ -58,13 +59,31 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   const [copy, setCopy] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [changeAction, setChangeAction] = useState<{ id: string | null } | null>(null)
+  const [reportNotice, setReportNotice] = useState('')
+  const reportStatus = useSyncExternalStore(subscribeFeedingReport, feedingReportStatus, () => 'none')
   const changeSummary = useRef<HTMLDivElement>(null)
+  const reportFeedback = useRef<HTMLParagraphElement>(null)
   const change = records.confirmedSwitch
   const pendingCandidate = records.retained.find(row => row.active && row.id === changeAction?.id)
   const changeInCurrentContext = change?.context.selectionKey === selectionKey
   const editing = records.retained.find((row) => row.id === editingId)
   const active = records.retained.filter((row) => row.active)
-  return <details className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change) || !storageAvailable}>
+  const offerShare = Boolean(pendingCandidate && canShareFeedingChange(pendingCandidate))
+  function finishChange(share = false) {
+    if (!changeAction) return
+    const action = changeAction
+    onConfirmSwitch(action.id)
+    setChangeAction(null)
+    requestAnimationFrame(() => (pendingCandidate ? changeSummary.current : document.querySelector<HTMLElement>('#journey-records > summary'))?.focus({ preventScroll: true }))
+    if (share && pendingCandidate) void shareFeedingChange(pendingCandidate).then(ok => setReportNotice(ok
+      ? '교체 보고를 보냈습니다.' : '교체를 이 탭에 기록했습니다. 서버로 보냈다는 확인은 받지 못했습니다.'))
+  }
+  function manageReport(action: () => Promise<boolean>, success: string) {
+    setReportNotice('요청을 처리하고 있습니다.')
+    requestAnimationFrame(() => reportFeedback.current?.focus({ preventScroll: true }))
+    void action().then(ok => setReportNotice(ok ? success : '요청을 확인하지 못했습니다. 공유 상태를 확인해 주세요.'))
+  }
+  return <details className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change || reportStatus !== 'none') || !storageAvailable}>
     <summary>남긴 후보와 이번 정리 <span>{active.length}/5</span></summary>
     <div className="journey-panel-heading"><button className="secondary-action" type="button" onClick={() => setCopy(true)}>기록 복사</button></div>
     <p className="journey-note">{storageAvailable ? '이 탭에서만 보관합니다. 탭을 닫기 전 필요하면 복사해 두세요.' : '브라우저 저장을 사용할 수 없어 새로고침하면 기록을 잃을 수 있습니다. 필요한 기록은 복사해 두세요.'}</p>
@@ -75,6 +94,17 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         <button className="secondary-action" type="button" onClick={() => setChangeAction({ id: null })}>교체 기록 지우기</button>
       </> : null}
     </div>
+    {reportStatus !== 'none' ? <div className="journey-switch-confirmation">
+      <strong>교체 보고 공유 상태</strong>
+      <p>이 탭의 교체 기록과 별개입니다. 이 탭에서 기록을 지우거나 바꿔도 보고는 철회되지 않습니다.</p>
+      {reportStatus === 'working' ? <p role="status">서버 응답을 확인하는 중입니다.</p> : null}
+      {reportStatus === 'shared' ? <button type="button" className="secondary-action" onClick={() => manageReport(withdrawFeedingReport, '보낸 교체 보고를 철회했습니다. 이 탭의 기록은 바뀌지 않았습니다.')}>보낸 교체 보고 철회</button> : null}
+      {reportStatus === 'retry-withdrawal' || reportStatus === 'retry-report' ? <><p>{reportStatus === 'retry-report' ? '전송을 확인하지 못했습니다. 재시도 대신 공유 설정에서 보낸 기록 전체를 삭제할 수도 있습니다.' : '철회를 확인하지 못했습니다. 같은 요청을 다시 시도할 수 있습니다.'}</p>
+        <button type="button" className="secondary-action" onClick={() => manageReport(retryFeedingReport, reportStatus === 'retry-report' ? '교체 보고를 보냈습니다.' : '보낸 교체 보고를 철회했습니다.')}>{reportStatus === 'retry-report' ? '같은 교체 보고 다시 보내기' : '철회 다시 시도'}</button>
+      </> : null}
+      {reportStatus === 'manage-sharing' ? <p>개별 철회 요청을 보낼 수 없습니다. 상단 공유 설정에서 보낸 탐색 기록 전체를 삭제할 수 있습니다.</p> : null}
+    </div> : null}
+    {reportNotice ? <p role="status" ref={reportFeedback} tabIndex={-1}>{reportNotice}</p> : null}
     {active.length ? <ul>{active.map((row) => {
       const evidence = savedIngredientEvidence(row)
       const purpose = row.context.purpose
@@ -118,12 +148,9 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         <p>이미 이 사료로 바꿨다면 기록하세요. 비교 목록과 탐색 기준은 그대로입니다.</p>
         {change ? <p>이 탭에 남아 있는 기존 교체 기록을 새 기록으로 바꿉니다.</p> : null}
       </> : <p>실제 교체 기록만 지웁니다. 남긴 후보와 메모는 그대로입니다.</p>}
-      <p className="journey-note">실제 교체 기록은 이 탭에만 보관하며 서버로 보내지 않습니다.</p>
-      <button className="primary-action" type="button" onClick={() => {
-        onConfirmSwitch(changeAction.id)
-        setChangeAction(null)
-        requestAnimationFrame(() => (pendingCandidate ? changeSummary.current : document.querySelector<HTMLElement>('#journey-records > summary'))?.focus({ preventScroll: true }))
-      }}>{pendingCandidate ? '실제 교체 기록하기' : '실제 교체 기록 지우기'}</button>
+      <p className="journey-note">{offerShare ? '서버에 보내기를 따로 눌러야 교체 전·후 사료의 제품 정보와 직접 바꿨다는 응답을 공유 설정에서 고른 용도로 보냅니다. 메모와 실제 교체 시각은 보내지 않습니다.' : feedingReportPreviewConfigured() && pendingCandidate ? '이 후보는 연결된 공유 기록이 없거나 공유 기간이 끝났습니다. 기존에 보낸 보고가 있다면 먼저 정리해 주세요. 새 교체 기록은 이 탭에만 보관합니다.' : '실제 교체 기록은 이 탭에만 보관하며 서버로 보내지 않습니다.'}</p>
+      <button className="primary-action" type="button" onClick={() => finishChange()}>{pendingCandidate ? offerShare ? '이 탭에만 기록하기' : '실제 교체 기록하기' : '실제 교체 기록 지우기'}</button>
+      {offerShare ? <button className="secondary-action" type="button" onClick={() => finishChange(true)}>기록하고 교체 보고 보내기</button> : null}
     </JourneyDialog> : null}{copy ? <JourneyCopy records={records} onClose={() => setCopy(false)} /> : null}{editing ? <JourneyMemo title="후보 메모" value={editing.note} onSave={(note) => onNote(editing.id, note)} onClose={() => setEditingId(null)} /> : null}
   </details>
 }

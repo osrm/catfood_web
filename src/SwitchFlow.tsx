@@ -710,6 +710,7 @@ export default function SwitchFlow({
   const [journey, setJourney] = useState<JourneyRecords>(readJourneyRecords)
   const purposeFocus = journey.purpose?.focus
   const sourceFocusAllowed = purposeFocus === 'disclosure' || purposeFocus === 'ingredients'
+  const previewCompareTab = sourceFocusAllowed || (purposeFocus !== 'energy' && ingredientAvoidTerms.length > 0) ? 'ingredients' : 'nutrition'
   const sourceReviewRequested = sourceFocusAllowed && candidateSource !== 'off'
   useEffect(() => {
     if (!sourceFocusAllowed && candidateSource !== 'off') setSessionField('candidateSource', 'off')
@@ -2172,7 +2173,7 @@ export default function SwitchFlow({
                   {noChangeIntent ? <button className="journey-inline-action" type="button" aria-pressed={compareIds.includes(selectedCandidate.product.product_id)} disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => toggleCompare(selectedCandidate.product.product_id)}>{compareIds.includes(selectedCandidate.product.product_id) ? '비교에서 제거' : '비교에 추가'}</button> : null}
                   <details><summary>가격이나 잘 먹는지가 고민이라면</summary><p>가격과 실제 먹는 반응은 현재 자료로 비교할 수 없습니다. 여기서는 원재료와 표시된 영양 정보의 차이를 살펴볼 수 있습니다.</p></details>
                 </section> : <div className="quick-view-actions switch-inspector-actions">
-                  <button className="switch-compare-action switch-current-nutrition-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id)}>현재 사료와 영양 비교 →</button>
+                  <button className="switch-compare-action switch-current-nutrition-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, previewCompareTab)}>{previewCompareTab === 'ingredients' ? '현재 사료와 원재료 비교 →' : '현재 사료와 영양 비교 →'}</button>
                   <button
                     className={compareIds.includes(selectedCandidate.product.product_id) ? 'switch-compare-action is-added' : 'switch-compare-action'}
                     aria-pressed={compareIds.includes(selectedCandidate.product.product_id)}

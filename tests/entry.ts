@@ -32,3 +32,5 @@ export { fetchListIngredientSources } from '../src/api'
 export * from '../src/ingredient-source-filter'
 export * from '../src/ingredient-questions'
 export { default as IngredientQuestionsButton } from '../src/IngredientQuestions'
+
+export { canShareFeedingChange, feedingReportStatus, retryFeedingReport, shareFeedingChange, withdrawFeedingReport } from '../src/feeding-report'

@@ -127,6 +127,12 @@ function separatePackageQuery(query: string): { nameQuery: string; amounts: Pack
   return { nameQuery, amounts }
 }
 
+// Offer name-only recovery only after an explicit package-size search.
+export function lookupQueryWithoutPackage(query: string): string | null {
+  const { nameQuery, amounts } = separatePackageQuery(query)
+  return amounts.length ? nameQuery.trim().replace(/\s+/g, ' ') || null : null
+}
+
 function packageLabelAmount(label: string): PackageAmount | null {
   const size = PACKAGE_LABEL_SIZE.exec(label.trim())
   return size ? packageAmount(size[1], size[2].toLowerCase()) : null

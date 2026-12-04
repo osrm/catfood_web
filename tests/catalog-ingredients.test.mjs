@@ -154,6 +154,26 @@ test('ingredient exclusion deep link waits, then excludes confirmed products wit
  const cards=[...document.querySelectorAll('[data-product-id]')];assert.ok(cards.some(x=>x.dataset.productId===rows[1].product_id));assert.ok(!cards.some(x=>x.dataset.productId===rows[0].product_id))
  assert.equal(facts().length,1)
 })
+test('an exclusion outage never relaxes a condition until the person requests it',async()=>{
+ const p=deferred();factsHandler=()=>p.promise
+ const shortlist=rows[1].product_id
+ await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken&compare='+shortlist)
+ assert.doesNotMatch(text(),/원료 조건만 빼고 보기/)
+ await act(async()=>p.resolve(Response.json({code:'fixture_outage'},{status:503})))
+ assert.equal(document.querySelectorAll('.research-result-card').length,0)
+ assert.match(text(),/피하려던 원료가 포함된 제품도 나올 수 있습니다/)
+ assert.match(window.location.search,/avoidIngredients=chicken/)
+ await click('원료 조건만 빼고 보기')
+ const conditions=new URLSearchParams(window.location.search)
+ assert.equal(conditions.has('avoidIngredients'),false)
+ assert.equal(conditions.get('feed'),'건식')
+ assert.equal(conditions.get('age'),'adult')
+ assert.equal(conditions.get('compare'),shortlist)
+ assert.equal(document.querySelectorAll('.research-result-card').length,2)
+ assert.equal(facts().length,1,'showing other conditions does not retry or rely on missing evidence')
+ assert.doesNotMatch(text(),/선택한 원료가 확인된 제품은 제외했습니다/)
+})
+
 test('detail summary retries only its product and does not mark catalog-wide facts loaded',async()=>{
  let p=deferred();factsHandler=()=>p.promise
  await mount('?view=workspace&mode=lookup&q=Alpha&detail='+rows[0].product_id)

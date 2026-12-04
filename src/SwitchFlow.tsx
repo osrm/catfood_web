@@ -1740,6 +1740,7 @@ export default function SwitchFlow({
             }}>유지할 점 고르기 ↓</button> : null}
           </div> : null}
           {keepConflictNotice ? <p className="switch-option-empty" role="status">{keepConflictNotice}</p> : null}
+          {ingredientFactsPending ? <CatalogIngredientNotice load={ingredientLoad} /> : null}
           <DecisionPurposeEditor
             value={journey.purpose}
             onChange={purpose => { updateJourney(value => ({ ...value, purpose })); if (purpose.focus !== 'disclosure' && purpose.focus !== 'ingredients') setSessionField('candidateSource', 'off') }}
@@ -2260,7 +2261,8 @@ export default function SwitchFlow({
     )
   }
 
-  if (!loading && !error && currentProduct && needsIngredientFacts && ingredientFactsPending) {
+  // A slow ingredient read must not block unrelated swap criteria.
+  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientFactsPending) {
     return <div className="research-shell switch-workflow-shell">{renderNavigation()}<main className="switch-find-stage"><CatalogIngredientNotice load={ingredientLoad} /></main></div>
   }
 

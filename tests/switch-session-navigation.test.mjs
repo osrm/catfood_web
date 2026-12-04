@@ -340,6 +340,31 @@ async function reachResultsWithConditions({ variantMode = 'variant', avoidIngred
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'results step')
 }
 
+test('ingredient read failure keeps change controls usable but does not fabricate candidate results', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
+    return original(input, init)
+  }
+  await renderApp()
+  await chooseCurrent()
+  await click(variantButton('1 kg'))
+  await click(exactButton('다음 →'))
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'ingredient error is visible in the edit step')
+  assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
+  assert.equal(document.querySelector('.switch-current-ingredients'), null)
+  await click(exactButton('습식'))
+  await click('후보 제품 보기')
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'candidate results wait for ingredient evidence')
+  assert.equal(document.querySelector('.switch-candidate-list'), null)
+  assert.equal(session().change.feedType, '습식')
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  globalThis.fetch = window.fetch = original
+  await click(document.querySelector('.catalog-inline-state .state-retry'))
+  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'candidate results after successful read')
+  assert.equal(session().change.feedType, '습식')
+})
+
 async function selectCandidate(name = candidateA.canonical_name) {
   const row = all('.switch-candidate-row').find((node) => node.textContent.includes(name))
   assert.ok(row, `missing candidate ${name}`)

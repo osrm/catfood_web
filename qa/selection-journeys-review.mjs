@@ -158,6 +158,21 @@ try{
   }
   await capture('salmon-comparison','.compare-stage')
   await page.getByRole('tab',{name:'원재료',exact:true}).click()
+  // Scoped ingredient declarations can time out independently of the catalog
+  // facts above. Retry through the visible comparison error, not via the API.
+  const sourceReading=page.locator('.compare-ingredient-reading')
+  const visibleSource=width===390
+    ? page.locator('.compare-mobile-aligned-ingredients details').filter({has:sourceReading}).locator('summary').filter({visible:true}).first()
+    : sourceReading.filter({visible:true}).first()
+  const retryComparisonIngredients=page.locator('.compare-stage .compare-state[role="alert"]')
+    .filter({hasText:'원재료 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
+  await visibleSource.or(retryComparisonIngredients).first().waitFor({timeout:45000})
+  if(!await visibleSource.isVisible()&&await retryComparisonIngredients.isVisible()){
+   report.retries??=[]
+   report.retries.push({width,case:'comparison-ingredient-declarations'})
+   await retryComparisonIngredients.click()
+  }
+  await visibleSource.waitFor({timeout:45000})
   if(width===390){
    const table=page.locator('.compare-mobile-aligned-ingredients table')
    for(const id of [unknownId,reviewedId]){

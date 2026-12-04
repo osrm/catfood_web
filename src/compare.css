@@ -1116,6 +1116,24 @@
 .compare-stage select {
   font: inherit
 }
+.compare-route-panel {
+  min-height: 45vh;
+  padding: 1rem;
+  color: var(--consumer-text);
+}
+.compare-route-panel .compare-state {
+  margin: 0 auto;
+  max-width: 38rem;
+  font-size: 1rem;
+}
+.compare-route-panel .compare-state a,
+.compare-route-panel .compare-state button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: .75rem;
+}
+
 .compare-stage {
   --research-line: var(--consumer-line);
   --research-text: var(--consumer-text);

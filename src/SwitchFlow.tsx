@@ -5,7 +5,8 @@ import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import CompareView, { type CompareItem } from './CompareView'
+import type { CompareItem } from './CompareView'
+import CompareRoute from './CompareRoute'
 import ProductDetail from './ProductDetail'
 import { useIngredientListReasons, IngredientListReason, IngredientReasonStatus } from './IngredientListReason'
 import { DecisionPurposeEditor, DecisionPurposeSummary } from './DecisionPurpose'
@@ -1930,7 +1931,7 @@ export default function SwitchFlow({
 
     if (compareOpen && compareItems.length > 0) {
       return (
-        <CompareView
+        <CompareRoute
           requestedCandidateId={compareCandidateId ?? selectedCandidateId}
           onCandidateChange={(productId) => { if (productId !== compareCandidateId) setSessionField('compareCandidateId', productId) }}
           detailContext={renderCandidateContext}

@@ -26,7 +26,14 @@ async function setup(page){
  }
  await page.locator('.switch-find-search input').fill('AATU')
  const row=page.locator('.switch-find-result').filter({hasText:/연어/}).first();await row.waitFor({state:'visible'});await row.click()
- const sku=page.locator('.switch-sku-option').filter({hasText:/1\s*kg|1[,.]?000\s*g/i}).first();await sku.waitFor({state:'visible'});await sku.click();await page.locator('.switch-step-actions .switch-primary-action').click()
+ const sku=page.locator('.switch-sku-option').filter({hasText:/1\s*kg|1[,.]?000\s*g/i}).first()
+ const packageRetry=page.locator('.switch-sku-list [role="alert"]').filter({hasText:'판매 규격을 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
+ await sku.or(packageRetry).first().waitFor({state:'visible',timeout:30000})
+ if(!await sku.isVisible()&&await packageRetry.isVisible()){
+  report.packageRetries??=[];report.packageRetries.push({viewport:page.viewportSize()})
+  await packageRetry.click()
+ }
+ await sku.waitFor({state:'visible',timeout:30000});await sku.click();await page.locator('.switch-step-actions .switch-primary-action').click()
  const changeHeading=page.getByRole('heading',{name:'무엇을 바꾸고 싶나요?',exact:true})
  const ingredientRetry=page.locator('.catalog-inline-state[role="alert"]').filter({hasText:'원료 확인 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
  async function waitThroughIngredientRetry(target,phase) {

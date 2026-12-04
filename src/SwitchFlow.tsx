@@ -3,7 +3,7 @@ import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy } from './JourneyReview'
-import { readJourneyRecords, writeJourneyRecords, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
+import { readJourneyRecords, writeJourneyRecords, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import CompareView, { type CompareItem } from './CompareView'
 import ProductDetail from './ProductDetail'
@@ -724,7 +724,7 @@ export default function SwitchFlow({
   const journeyRef = useRef(journey)
   const journeyMounted = useRef(true)
   useEffect(() => { journeyMounted.current = true; return () => { journeyMounted.current = false } }, [])
-  const [journeyStorageAvailable, setJourneyStorageAvailable] = useState(true)
+  const [journeyStorageAvailable, setJourneyStorageAvailable] = useState(journeyRecordsStorageAvailable)
   const [memoOpen, setMemoOpen] = useState(false)
   const [restartOpen, setRestartOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -734,7 +734,9 @@ export default function SwitchFlow({
     const next = updater(journeyRef.current)
     journeyRef.current = next
     setJourney(next)
-    setJourneyStorageAvailable(writeJourneyRecords(next))
+    const saved = writeJourneyRecords(next)
+    setJourneyStorageAvailable(saved)
+    return saved
   }
   const [variants, setVariants] = useState<ProductVariant[]>([])
   const [variantLoading, setVariantLoading] = useState(false)
@@ -1380,8 +1382,11 @@ export default function SwitchFlow({
   function confirmSwitch(retainedId: string | null) {
     const row = journeyRef.current.retained.find(item => item.active && item.id === retainedId)
     if (retainedId !== null && (!row || row.candidate.productId === row.context.current.productId)) return
-    updateJourney(value => ({ ...value, confirmedSwitch: row ? { retainedId: row.id, candidate: row.candidate, context: row.context } : undefined }))
-    setRetainNotice(row ? '실제 교체를 이 탭에 기록했습니다.' : '실제 교체 기록을 지웠습니다.')
+    const saved = updateJourney(value => ({ ...value, confirmedSwitch: row ? { retainedId: row.id, candidate: row.candidate, context: row.context } : undefined }))
+    setRetainNotice(saved
+      ? row ? '실제 교체를 이 탭에 기록했습니다.' : '실제 교체 기록을 지웠습니다.'
+      : row ? '교체 기록은 현재 화면에만 남았습니다. 새로고침 전에 복사해 두세요.'
+        : '현재 화면에서 교체 기록을 지웠습니다. 저장이 막혀 새로고침하면 이전 기록이 다시 보일 수 있습니다.')
   }
 
   function renderJourneyRecords() {

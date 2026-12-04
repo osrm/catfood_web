@@ -2447,6 +2447,38 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   assert.equal(decisions.length, 2)
 })
 
+test('failed tab writes keep a confirmed feeding change after returning to results and offer a usable copy', async () => {
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'shortlist reaches enabled test intake')
+  const proto = Object.getPrototypeOf(sessionStorage)
+  const original = proto.setItem
+  proto.setItem = function (key, value) {
+    if (key === 'catfood.switch-review.v1') throw new window.DOMException('quota', 'QuotaExceededError')
+    return original.call(this, key, value)
+  }
+  try {
+    await click(exactButton('이 사료로 바꿨다고 기록'))
+    await click(exactButton('실제 교체 기록하기'))
+    assert.match(document.body.textContent, /현재 화면에만 남았습니다/)
+    await click('돌아가기')
+    await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return after blocked storage')
+    await remountApp()
+    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
+    await click(exactButton('기록 복사'))
+    assert.match(document.querySelector('dialog').textContent, /브라우저에 저장되지 않았습니다/)
+    assert.match(document.querySelector('dialog textarea').value, /실제 교체 기록/)
+    await click(document.querySelector('dialog button[aria-label="닫기"]'))
+    await click(exactButton('교체 기록 지우기'))
+    await click(exactButton('실제 교체 기록 지우기'))
+    assert.match(document.body.textContent, /새로고침하면 이전 기록이 다시 보일 수 있습니다/)
+    assert.equal(app.readJourneyRecords().confirmedSwitch, undefined)
+    assert.equal(decisions.length, 1)
+  } finally {
+    proto.setItem = original
+    app.clearJourneyRecords()
+  }
+})
+
 test('five retained records expose a removal path instead of silently dropping one', async () => {
   await renderApp(); await reachResultsWithConditions()
   const context = { selectionKey: 'old', current: { productId: current.product_id, brand: current.brand, name: current.canonical_name }, variantId: null, variantLabel: '사용 규격 모름', criteria: [], labels: [] }

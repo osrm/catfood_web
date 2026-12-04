@@ -537,6 +537,21 @@ test('unfiltered two-product highlights align named columns with age and unknown
   assert.equal(requests.length, 0)
 })
 
+test('a representative package does not become a shared or confirmed complete size list', async () => {
+  const brand = '지위픽'
+  const first = product('first_fallback', brand, '하우라키', { variant_count: 2, representative_package_size_text: '85 g', available_package_labels: [] })
+  const second = product('second_fallback', brand, '치킨', { variant_count: 2, representative_package_size_text: '85 g', available_package_labels: [] })
+  const { baseProps } = await renderCompare({ currentProduct: null, criteriaLabels: [], items: [{ product: first }, { product: second }] })
+  const summary = () => document.querySelector('.compare-highlights-mobile .comparison-highlights')
+  assert.doesNotMatch(summary().textContent, /판매 규격/, 'do not call two representative sizes shared complete sizes')
+  const complete = { ...second, available_package_labels: ['85 g', '185 g'] }
+  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [{ product: first }, { product: complete }] })))
+  const row = [...summary().querySelectorAll('table[aria-label="한쪽 자료만 확인된 항목"] tbody tr')].find(r => r.querySelector('th')?.textContent === '판매 규격')
+  assert.ok(row, 'only the complete list has confirmed coverage')
+  assert.deepEqual([...row.querySelectorAll('td')].map(node => node.textContent), ['85 g (대표 규격)', '185 g · 85 g'])
+  assert.equal(summary().querySelector('table[aria-label="확인된 차이"]'), null)
+})
+
 test('paired highlight layout does not apply to applied conditions, avoidance, SWITCH or a mobile pair from three items', async () => {
   const simple = [{ product: candidateA }, { product: candidateB }]
   const base = { currentProduct: null, items: simple }

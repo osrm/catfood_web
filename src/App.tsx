@@ -48,6 +48,7 @@ import {
   evaluateCatalog,
   evaluateComparisonCriteria,
   lookupCatalog,
+  hasRepresentativePackageOnly,
   lookupQueryWithoutPackage,
   matchingPackageLabels,
   matchesBrandQuery,
@@ -140,7 +141,7 @@ function packageOptionLabels(product: CatalogProduct): string[] {
   return [units && units > 1 ? `${size} × ${units}` : size]
 }
 function catalogPackageHeading(product: CatalogProduct): string {
-  return product.variant_count > 1 && !product.available_package_labels?.length && product.representative_package_size_text
+  return hasRepresentativePackageOnly(product)
     ? '대표 판매 규격'
     : '판매 규격'
 }

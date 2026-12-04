@@ -379,7 +379,7 @@ test('ingredient read failure blocks only evidence-dependent results and lets th
   await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'restored results report the failed evidence request')
   assert.equal(document.querySelector('.switch-candidate-list'), null)
   assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-  assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 후보를 표시하지 않습니다/)
+  assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다/)
   await click(exactButton('조건 수정'))
   assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
   assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
@@ -388,6 +388,35 @@ test('ingredient read failure blocks only evidence-dependent results and lets th
   await waitForUi(() => document.querySelector('.switch-candidate-list'), 'independent criteria work without recovering the ingredient read')
   assert.deepEqual(session().ingredientAvoidTerms, [])
   globalThis.fetch = window.fetch = original
+})
+
+test('already selected comparisons survive an ingredient outage without a new ingredient verdict', async () => {
+  const original = globalThis.fetch
+  await renderApp()
+  await reachResultsWithConditions()
+  await selectCandidate(candidateA.canonical_name)
+  await click('비교에 추가')
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
+    return original(input, init)
+  }
+  try {
+    await remountApp()
+    await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'failed ingredient evidence')
+    assert.equal(document.querySelector('.switch-candidate-list'), null)
+    await click(exactButton('담아둔 후보 영양 비교하기'))
+    await waitForUi(() => document.querySelector('.compare-stage'), 'saved comparison opens')
+    assert.equal(session().compareTab, 'nutrition')
+    assert.match(document.querySelector('.compare-stage').textContent, new RegExp(candidateA.canonical_name))
+    assert.equal(document.querySelector('.journey-retain'), null)
+    await remountApp()
+    await waitForUi(() => document.querySelector('.compare-stage'), 'open comparison restores after reload')
+    assert.equal(session().compareTab, 'nutrition')
+    assert.deepEqual(session().compareIds, [candidateA.product_id])
+    await click('후보 목록으로')
+    await waitForUi(() => exactButton('조건 수정') && !document.querySelector('.compare-stage'), 'return to truthful results fallback')
+  } finally { globalThis.fetch = window.fetch = original }
 })
 
 async function selectCandidate(name = candidateA.canonical_name) {

@@ -801,7 +801,7 @@ export default function SwitchFlow({
     if (onHistoryBack) onHistoryBack(fallback, { compareIds: activeSession.compareIds })
     else updateSession(fallback)
   }
-  function openSwitchCompare() {
+  function openSwitchCompare(preferredTab?: 'nutrition') {
     if (!compareIds.length) return
     pendingCompareReturnFocus.current = true
     requestExplicitScroll('compare')
@@ -812,7 +812,7 @@ export default function SwitchFlow({
       return {
         ...current, compareOpen: true,
         compareCandidateId: resume ? current.compareCandidateId : fromInspector ? current.selectedCandidateId : current.compareIds[0] ?? null,
-        compareTab: resume ? current.compareTab : defaultTab,
+        compareTab: preferredTab ?? (resume ? current.compareTab : defaultTab),
         detailProductId: null, detailTab: 'overview',
       }
     }, 'push', 'compare')
@@ -1060,7 +1060,12 @@ export default function SwitchFlow({
     : [])
   const hasChange = changeBrand || criteriaCount(change) > 0 || ingredientAvoidTerms.length > 0
   const changeAdditionalLabels = additionalChangeLabels(change, ingredientAvoidTerms)
-  const compareItems = useMemo<CompareItem[]>(() => compareIds
+  const compareItems = useMemo<CompareItem[]>(() => ingredientResultsPending
+    ? compareIds.flatMap(productId => {
+      const product = products.find(item => item.product_id === productId)
+      return product && productId !== currentProductId ? [{ product, unknowns: ['선택한 원료 조건은 아직 판정하지 않았습니다.'] }] : []
+    })
+    : compareIds
     .map((productId) => candidates.find((item) => item.product.product_id === productId))
     .filter((item): item is SwitchEvaluation => Boolean(item))
     .map((item) => ({
@@ -1077,7 +1082,7 @@ export default function SwitchFlow({
           summary: [wording.summary, wording.state === 'reviewed-not-found' ? wording.detail : null].filter(Boolean).join(' · '),
         }
       }) : undefined,
-    })), [compareIds, candidates, ingredientAvoidTerms, listReasons.byProduct])
+    })), [compareIds, candidates, ingredientAvoidTerms, listReasons.byProduct, ingredientResultsPending, products, currentProductId])
   const compareDetailOpen = compareOpen && Boolean(detailProductId && (detailProductId === currentProductId || compareItems.some(item => item.product.product_id === detailProductId)))
 
   useLayoutEffect(() => {
@@ -1134,7 +1139,7 @@ export default function SwitchFlow({
 
   useLayoutEffect(() => {
     const pending = pendingExplicitScroll.current
-    if (!pending || ingredientResultsPending) return
+    if (!pending || (ingredientResultsPending && pending.intent.target === 'results')) return
     const renderedTarget: SwitchExplicitScrollTarget | null = detailProduct && !compareOpen
       ? null
       : step === 'results' && compareOpen && compareItems.length > 0
@@ -1922,11 +1927,12 @@ export default function SwitchFlow({
           requestedCandidateId={compareCandidateId ?? selectedCandidateId}
           onCandidateChange={(productId) => { if (productId !== compareCandidateId) setSessionField('compareCandidateId', productId) }}
           detailContext={renderCandidateContext}
-          reviewActions={renderRetainAction}
+          reviewActions={ingredientResultsPending ? undefined : renderRetainAction}
           reviewSummary={renderJourneyRecords()}
           reviewShortcut={reviewShortcut}
           onDisplayedCandidates={(ids) => ids.forEach((id) => recordSwitchConsideration(id, 'compare_view', ids))}
           items={compareItems}
+          ingredientConditionsPending={ingredientResultsPending}
           ingredientAvoidTerms={ingredientAvoidTerms}
           ingredientLoad={ingredientLoad}
           criteriaLabels={journeyContext()?.labels ?? []}
@@ -2267,7 +2273,7 @@ export default function SwitchFlow({
                 </div>
               </details>
             </div>
-            <button ref={compareDockButtonRef} type="button" onClick={openSwitchCompare}>현재 사료와 비교 →</button>
+            <button ref={compareDockButtonRef} type="button" onClick={() => openSwitchCompare()}>현재 사료와 비교 →</button>
           </div>
         ) : null}
       </main>
@@ -2275,9 +2281,10 @@ export default function SwitchFlow({
   }
 
   // A slow ingredient read must not block unrelated swap criteria.
-  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientResultsPending) {
+  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientResultsPending && !(compareOpen && compareItems.length)) {
     return <div className="research-shell switch-workflow-shell">{renderNavigation()}<main className="switch-find-stage"><CatalogIngredientNotice load={ingredientLoad} />
-      <p>선택한 원료 정보를 확인하기 전에는 후보를 표시하지 않습니다.</p>
+      <p>선택한 원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다.</p>
+      {compareItems.length ? <button ref={compareDockButtonRef} type="button" className="primary-action" onClick={() => openSwitchCompare('nutrition')}>담아둔 후보 영양 비교하기</button> : null}
       <button type="button" className="secondary-action" onClick={() => {
         requestExplicitScroll('change')
         updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step')

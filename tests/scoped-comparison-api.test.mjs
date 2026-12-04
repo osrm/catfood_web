@@ -3,7 +3,7 @@ import { before, after, test } from 'node:test'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from 'vite'
+import { build } from './vite-ssr-test-build.mjs'
 
 let api, temp
 const nativeFetch = globalThis.fetch

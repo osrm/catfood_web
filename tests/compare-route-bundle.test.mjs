@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'vite'
 
-test('production entry defers comparison and product detail on home or search', async () => {
+test('production entry defers comparison, product detail and SWITCH on home or search', async () => {
   const result = await build({ logLevel: 'silent', build: { write: false, reportCompressedSize: false } })
   const chunks = result.output.filter(item => item.type === 'chunk')
   const entry = chunks.find(item => item.isEntry)
   const compare = chunks.find(item => Object.keys(item.modules).some(id => id.endsWith('/src/CompareView.tsx')))
   const detail = chunks.find(item => Object.keys(item.modules).some(id => id.endsWith('/src/ProductDetail.tsx')))
-  assert.ok(entry && compare && detail)
+  const switchFlow = chunks.find(item => Object.keys(item.modules).some(id => id.endsWith('/src/SwitchFlow.tsx')))
+  assert.ok(entry && compare && detail && switchFlow)
   assert.notEqual(entry.fileName, compare.fileName)
   const initial = new Set()
   function visit(chunk) {
@@ -19,7 +20,7 @@ test('production entry defers comparison and product detail on home or search', 
   visit(entry)
   const html = result.output.find(item => item.fileName === 'index.html')
   assert.ok(html)
-  for (const route of [compare, detail]) {
+  for (const route of [compare, detail, switchFlow]) {
     assert.equal(initial.has(route.fileName), false)
     assert.ok(chunks.some(item => initial.has(item.fileName) && item.dynamicImports.includes(route.fileName)))
     assert.ok(!String(html.source).includes(route.fileName), 'the HTML does not preload route-only chunks')

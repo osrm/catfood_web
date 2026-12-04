@@ -709,6 +709,10 @@ export default function SwitchFlow({
   const setDetailProductId = (value: string | null) => setSessionField('detailProductId', value)
   const [journey, setJourney] = useState<JourneyRecords>(readJourneyRecords)
   const purposeFocus = journey.purpose?.focus
+  // These results need evidence before they can be shown. Base catalog
+  // criteria like brand, life stage or feed type do not.
+  const ingredientResultsPending = ingredientFactsPending
+    && (ingredientAvoidTerms.length > 0 || purposeFocus === 'ingredients' || purposeFocus === 'disclosure')
   const sourceFocusAllowed = purposeFocus === 'disclosure' || purposeFocus === 'ingredients'
   const previewCompareTab = sourceFocusAllowed || (purposeFocus !== 'energy' && ingredientAvoidTerms.length > 0) ? 'ingredients' : 'nutrition'
   const sourceReviewRequested = sourceFocusAllowed && candidateSource !== 'off'
@@ -962,17 +966,17 @@ export default function SwitchFlow({
     return null
   }
 
-  const conditions = useMemo(() => currentProduct && !ingredientFactsPending ? buildConditions({
+  const conditions = useMemo(() => currentProduct && !ingredientResultsPending ? buildConditions({
     change,
     keep,
     changeBrand,
     keepBrand,
     ingredientAvoidTerms,
     currentProduct,
-  }) : [], [change, keep, changeBrand, keepBrand, ingredientAvoidTerms, currentProduct, ingredientFactsPending])
+  }) : [], [change, keep, changeBrand, keepBrand, ingredientAvoidTerms, currentProduct, ingredientResultsPending])
 
   const candidates = useMemo(() => {
-    if (!currentProduct || ingredientFactsPending) return []
+    if (!currentProduct || ingredientResultsPending) return []
     const values: SwitchEvaluation[] = []
     for (const product of products) {
       if (product.product_id === currentProduct.product_id) continue
@@ -987,7 +991,7 @@ export default function SwitchFlow({
       if (brandOrder !== 0) return brandOrder
       return a.product.canonical_name.localeCompare(b.product.canonical_name, 'ko-KR')
     })
-  }, [products, currentProduct, conditions, includeAllLifeStages, ingredientFactsPending])
+  }, [products, currentProduct, conditions, includeAllLifeStages, ingredientResultsPending])
 
   const presentedCandidates = useMemo(() => ingredientAvoidTerms.length
     ? [...candidates.filter((item) => item.ingredientInsufficient.length === 0), ...candidates.filter((item) => item.ingredientInsufficient.length > 0)]
@@ -1081,7 +1085,7 @@ export default function SwitchFlow({
       detailReturnCandidateId.current = compareOpen ? null : detailProductId
       return
     }
-    if (ingredientFactsPending) return
+    if (ingredientResultsPending) return
     if (detailReturnCandidateId.current && detailReturnCandidateId.current === selectedCandidateId) {
       const action = candidateDetailActionRef.current
       action?.focus()
@@ -1097,7 +1101,7 @@ export default function SwitchFlow({
       })
     }
     detailReturnCandidateId.current = null
-  }, [detailProductId, compareOpen, selectedCandidateId, ingredientFactsPending])
+  }, [detailProductId, compareOpen, selectedCandidateId, ingredientResultsPending])
 
   useLayoutEffect(() => {
     const origin = candidateOrigin.current
@@ -1130,7 +1134,7 @@ export default function SwitchFlow({
 
   useLayoutEffect(() => {
     const pending = pendingExplicitScroll.current
-    if (!pending || ingredientFactsPending) return
+    if (!pending || ingredientResultsPending) return
     const renderedTarget: SwitchExplicitScrollTarget | null = detailProduct && !compareOpen
       ? null
       : step === 'results' && compareOpen && compareItems.length > 0
@@ -1157,7 +1161,7 @@ export default function SwitchFlow({
       return
     }
     if (renderedTarget !== pending.source) releasePendingExplicitScroll()
-  }, [step, compareOpen, detailProductId, compareItems.length, ingredientFactsPending])
+  }, [step, compareOpen, detailProductId, compareItems.length, ingredientResultsPending])
 
   function selectCurrentVariant(variantId: string | null) {
     setCurrentVariantId(variantId)
@@ -1641,14 +1645,15 @@ export default function SwitchFlow({
   }
 
   function renderIngredientAvoidance() {
-    if (!currentProduct || currentProduct.confirmed_present_ingredient_terms == null) return null
+    if (!currentProduct) return null
     const confirmedTerms = currentProduct.confirmed_present_ingredient_terms
-    const currentConfirmed = confirmedTerms
+    const ingredientEvidenceAvailable = confirmedTerms != null
+    const currentConfirmed = (confirmedTerms ?? [])
       .filter((term) => !ingredientAvoidTerms.includes(term))
       .sort((a, b) => ingredientLabel(a).localeCompare(ingredientLabel(b), 'ko-KR'))
 
     return (
-      <CriterionSection title="피하고 싶은 원료" hint="현재 확인된 원재료 기준">
+      <CriterionSection title="피하고 싶은 원료" hint={ingredientEvidenceAvailable ? "현재 확인된 원재료 기준" : "선택한 원료 관리"}>
         {ingredientAvoidTerms.length > 0 ? (
           <div className="switch-ingredient-selected">
             {ingredientAvoidTerms.map((term) => <button key={term} type="button" onClick={() => removeIngredientAvoid(term)}>{ingredientLabel(term)} ×</button>)}
@@ -1667,12 +1672,12 @@ export default function SwitchFlow({
               ))}
             </div>
           </div>
-        ) : confirmedTerms.length === 0 ? (
-          <p className="switch-option-empty">현재 사료에서 확인한 원료가 아직 없습니다. 이름으로 검색해 보세요.</p>
+        ) : !ingredientEvidenceAvailable || confirmedTerms.length === 0 ? (
+          <p className="switch-option-empty">{ingredientEvidenceAvailable ? '현재 사료에서 확인한 원료가 아직 없습니다. 이름으로 검색해 보세요.' : '현재 사료의 원료 확인 자료를 불러오기 전입니다. 이미 고른 원료를 지울 수 있어요.'}</p>
         ) : null}
 
-        <input className="switch-ingredient-search" type="search" value={ingredientSearch} placeholder="원료 검색 · 예: 닭, 연어" onChange={(event) => setIngredientSearch(event.target.value)} />
-        {ingredientSearch.trim() ? (
+        {ingredientEvidenceAvailable ? <input className="switch-ingredient-search" type="search" value={ingredientSearch} placeholder="원료 검색 · 예: 닭, 연어" onChange={(event) => setIngredientSearch(event.target.value)} /> : null}
+        {ingredientEvidenceAvailable && ingredientSearch.trim() ? (
           <div className="switch-ingredient-search-results">
             {ingredientSearchResults.length > 0 ? ingredientSearchResults.map((term) => (
               <button key={term} type="button" onClick={() => addIngredientAvoid(term)}><strong>{ingredientLabel(term)}</strong><small>{term}</small></button>
@@ -2076,6 +2081,7 @@ export default function SwitchFlow({
 
         <section className={selectedCandidate ? 'switch-results-workspace is-inspecting' : 'switch-results-workspace'}>
           <div className="switch-candidate-pane">
+            {ingredientLoad?.status === 'error' && !ingredientResultsPending ? <CatalogIngredientNotice load={ingredientLoad} /> : null}
             {canBrowseCandidates ? <details className="switch-focus-refine" open={!criteriaUndecided && (!purposeFocus || purposeFocus === 'other') || undefined}><summary>형태·레시피로 더 좁히기{browseLabels.length ? ` · ${browseLabels.join(', ')}` : ''}</summary><section className="switch-candidate-refinement" aria-label="후보 목록 좁히기">
               <fieldset><legend>사료 형태 {currentProduct.feed_type ? <small>지금은 {currentProduct.feed_type}</small> : null}</legend><ChoiceButtons options={FEED_TYPES} selected={candidateFeedTypes} onToggle={(value) => changeCandidateBrowse('candidateFeedTypes', value)} /></fieldset>
               <fieldset><legend>레시피 종류 {currentRecipeFamilies.length ? <small>지금은 {currentRecipeFamilies.map((value) => optionLabel(value, RECIPE_FAMILY_LABELS)).join(' · ')}</small> : null}</legend><ChoiceButtons options={RECIPE_FAMILIES} selected={candidateRecipeFamilies} onToggle={(value) => changeCandidateBrowse('candidateRecipeFamilies', value)} /></fieldset>
@@ -2269,8 +2275,14 @@ export default function SwitchFlow({
   }
 
   // A slow ingredient read must not block unrelated swap criteria.
-  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientFactsPending) {
-    return <div className="research-shell switch-workflow-shell">{renderNavigation()}<main className="switch-find-stage"><CatalogIngredientNotice load={ingredientLoad} /></main></div>
+  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientResultsPending) {
+    return <div className="research-shell switch-workflow-shell">{renderNavigation()}<main className="switch-find-stage"><CatalogIngredientNotice load={ingredientLoad} />
+      <p>선택한 원료 정보를 확인하기 전에는 후보를 표시하지 않습니다.</p>
+      <button type="button" className="secondary-action" onClick={() => {
+        requestExplicitScroll('change')
+        updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step')
+      }}>조건 수정</button>
+    </main></div>
   }
 
   if (detailProduct && !compareOpen) {

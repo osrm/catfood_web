@@ -340,7 +340,7 @@ async function reachResultsWithConditions({ variantMode = 'variant', avoidIngred
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'results step')
 }
 
-test('ingredient read failure keeps change controls usable but does not fabricate candidate results', async () => {
+test('ingredient read failure leaves independent results usable and preserves filters', async () => {
   const original = globalThis.fetch
   globalThis.fetch = window.fetch = async (input, init) => {
     if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
@@ -355,14 +355,39 @@ test('ingredient read failure keeps change controls usable but does not fabricat
   assert.equal(document.querySelector('.switch-current-ingredients'), null)
   await click(exactButton('습식'))
   await click('후보 제품 보기')
-  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'candidate results wait for ingredient evidence')
-  assert.equal(document.querySelector('.switch-candidate-list'), null)
+  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'base results remain available')
+  assert.match(document.querySelector('.switch-results-stage').textContent, /원료 확인 정보를 불러오지 못했습니다/)
+  assert.doesNotMatch(document.querySelector('.switch-results-stage').textContent, /포함이 확인된 제품은 제외했어요/)
   assert.equal(session().change.feedType, '습식')
   assert.deepEqual(session().ingredientAvoidTerms, [])
   globalThis.fetch = window.fetch = original
   await click(document.querySelector('.catalog-inline-state .state-retry'))
   await waitForUi(() => document.querySelector('.switch-candidate-list'), 'candidate results after successful read')
   assert.equal(session().change.feedType, '습식')
+})
+
+test('ingredient read failure blocks only evidence-dependent results and lets the user edit', async () => {
+  const original = globalThis.fetch
+  await renderApp()
+  await reachResultsWithConditions()
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
+    return original(input, init)
+  }
+  await remountApp()
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'restored results report the failed evidence request')
+  assert.equal(document.querySelector('.switch-candidate-list'), null)
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 후보를 표시하지 않습니다/)
+  await click(exactButton('조건 수정'))
+  assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+  await click(exactButton('닭 ×'))
+  await click('후보 제품 보기')
+  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'independent criteria work without recovering the ingredient read')
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  globalThis.fetch = window.fetch = original
 })
 
 async function selectCandidate(name = candidateA.canonical_name) {

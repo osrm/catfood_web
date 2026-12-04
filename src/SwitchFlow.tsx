@@ -1366,12 +1366,19 @@ export default function SwitchFlow({
     queueJourneyDecision(row.id, kind, null, async () => generation === switchRunGeneration.current ? pendingRun : null)
   }
 
+  function confirmSwitch(retainedId: string | null) {
+    const row = journeyRef.current.retained.find(item => item.active && item.id === retainedId)
+    if (retainedId !== null && (!row || row.candidate.productId === row.context.current.productId)) return
+    updateJourney(value => ({ ...value, confirmedSwitch: row ? { retainedId: row.id, candidate: row.candidate, context: row.context } : undefined }))
+    setRetainNotice(row ? '실제 교체를 이 탭에 기록했습니다.' : '실제 교체 기록을 지웠습니다.')
+  }
+
   function renderJourneyRecords() {
     return <>{retainNotice ? <p role="status">{retainNotice}</p> : null}<JourneyRecordsPanel records={journey} ingredientSources={listReasons.sources}
       selectionKey={journeySelectionKey()} storageAvailable={journeyStorageAvailable}
       onNote={(id, note) => updateJourney((value) => ({ ...value, retained: value.retained.map((row) => row.id === id ? { ...row, note } : row) }))}
       onQuestions={(id, checkQuestions) => updateJourney(value => ({ ...value, retained: value.retained.map(row => row.id === id ? { ...row, checkQuestions } : row) }))}
-      onRemove={removeRetained} onOutcome={setJourneyOutcome} /></>
+      onRemove={removeRetained} onOutcome={setJourneyOutcome} onConfirmSwitch={confirmSwitch} /></>
   }
   useEffect(() => {
     if (step !== 'results') return
@@ -1420,7 +1427,7 @@ export default function SwitchFlow({
   }
   function renderJourneyOverlays() {
     return <>{memoOpen ? <JourneyMemo value={journey.memo} onSave={(memo) => updateJourney((value) => ({ ...value, memo, context: journeyContext() }))} onClose={() => setMemoOpen(false)} /> : null}
-      {restartOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartOpen(false)}><p>탐색 메모와 남긴 후보가 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => { clearJourneyRecords(); updateJourney(() => readJourneyRecords()); setRestartOpen(false); updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null) }}>새로 찾기</button></JourneyDialog> : null}
+      {restartOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => { clearJourneyRecords(); updateJourney(() => readJourneyRecords()); setRestartOpen(false); updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null) }}>새로 찾기</button></JourneyDialog> : null}
       {copyOpen ? <JourneyCopy records={journey} onClose={() => setCopyOpen(false)} /> : null}</>
   }
 
@@ -1895,8 +1902,8 @@ export default function SwitchFlow({
     if (!currentProduct) return null
     const retainedCount = journey.retained.filter(row => row.active).length
     const deferred = journey.outcome?.kind === 'undecided' && journey.outcome.context.selectionKey === journeySelectionKey()
-    const reviewShortcut = retainedCount
-      ? <JourneyRecordsShortcut count={retainedCount} />
+    const reviewShortcut = retainedCount || journey.confirmedSwitch
+      ? <JourneyRecordsShortcut count={retainedCount} hasSwitch={Boolean(journey.confirmedSwitch)} />
       : <button
           className="journey-inline-action journey-defer-action"
           type="button"

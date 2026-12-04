@@ -36,7 +36,9 @@ export type JourneyOutcome = {
   id: string; revision: number; kind: 'keep_current' | 'undecided'
   context: JourneyContext; pendingIntake?: JourneyPendingIntake; intakeRevision?: number; searchRunId: string | null
 }
-export type JourneyRecords = { purpose?: DecisionPurpose; context?: JourneyContext | null; memo: string; retained: RetainedCandidate[]; outcome: JourneyOutcome | null }
+// A feeding change is self-reported, not a shortlist action or an intake event.
+export type ConfirmedSwitch = { retainedId: string; candidate: JourneyIdentity; context: JourneyContext }
+export type JourneyRecords = { confirmedSwitch?: ConfirmedSwitch; purpose?: DecisionPurpose; context?: JourneyContext | null; memo: string; retained: RetainedCandidate[]; outcome: JourneyOutcome | null }
 const KEY = 'catfood.switch-review.v1'
 let memory: JourneyRecords = { memo: '', retained: [], outcome: null }
 export function emptyJourneyRecords(): JourneyRecords { return { memo: '', retained: [], outcome: null } }
@@ -74,7 +76,11 @@ export function readJourneyRecords(): JourneyRecords {
     const intake = (row: { pendingIntake?: JourneyPendingIntake; intakeRevision?: number }) => ({
       pendingIntake: pending(row.pendingIntake), intakeRevision: Number.isInteger(row.intakeRevision) && row.intakeRevision! >= 0 ? row.intakeRevision : undefined,
     })
-    memory = { ...(validDecisionPurpose(value.purpose) ? { purpose: value.purpose } : {}), context: value.context && validContext(value.context) ? cleanContext(value.context) : null, memo: value.memo.slice(0, 200), retained: value.retained.filter((row) => row && text(row.id, 100)
+    const change = value.confirmedSwitch
+    const confirmedSwitch = change && text(change.retainedId, 100) && identity(change.candidate)
+      && validContext(change.context) && change.candidate.productId !== change.context.current.productId
+      ? { retainedId: change.retainedId, candidate: change.candidate, context: cleanContext(change.context) } : undefined
+    memory = { confirmedSwitch, ...(validDecisionPurpose(value.purpose) ? { purpose: value.purpose } : {}), context: value.context && validContext(value.context) ? cleanContext(value.context) : null, memo: value.memo.slice(0, 200), retained: value.retained.filter((row) => row && text(row.id, 100)
       && identity(row.candidate) && text(row.note, 200) && text(row.createdAt, 100)
       && typeof row.active === 'boolean' && Number.isInteger(row.revision) && row.revision > 0 && validContext(row.context)
       && (row.searchRunId === null || text(row.searchRunId, 100))).map((row) => {
@@ -93,7 +99,7 @@ export function writeJourneyRecords(value: JourneyRecords): boolean {
 }
 export function clearJourneyRecords(): void { writeJourneyRecords(emptyJourneyRecords()) }
 export function hasJourneyWork(value = readJourneyRecords()): boolean {
-  return Boolean(value.purpose?.focus || value.purpose?.reason || value.purpose?.positives || value.memo || value.retained.some((row) => row.active) || value.outcome)
+  return Boolean(value.purpose?.focus || value.purpose?.reason || value.purpose?.positives || value.memo || value.retained.some((row) => row.active) || value.outcome || value.confirmedSwitch)
 }
 export function journeyCopyText(value: JourneyRecords): string {
   const context = (row: JourneyContext) => [`현재 사료: ${row.current.brand} · ${row.current.name}`, `사용 규격: ${row.variantLabel}`,
@@ -106,6 +112,7 @@ export function journeyCopyText(value: JourneyRecords): string {
       ...(row.explanation.ingredientLabelExample ? [`원료표 표기 예시: ${row.explanation.ingredientLabelExample}`] : []),
       ...(['kept','differences','unknowns','references'] as const).flatMap(key => row.explanation![key].map(text => `${{kept:'유지되는 점',differences:'확인한 차이',unknowns:'아직 모르는 점',references:'자료 범위'}[key]}: ${text}`)),
     ].join('\n') : '', row.note ? `내 메모: ${row.note}` : '', row.checkQuestions ? [`확인하려고 남긴 질문`, `질문 작성 때 살펴본 자료: ${row.checkQuestions.source}`, ...row.checkQuestions.items.map((item,index) => `${index + 1}. ${item}`)].join('\n') : ''].filter(Boolean).join('\n')),
-    value.outcome ? [value.outcome.kind === 'keep_current' ? '이번 정리: 지금 사료 유지' : '이번 정리: 아직 못 고름', context(value.outcome.context)].join('\n') : '',
+    value.confirmedSwitch ? [`실제 교체 기록 (직접 입력): ${value.confirmedSwitch.candidate.brand} · ${value.confirmedSwitch.candidate.name}`, `교체 전 사료: ${value.confirmedSwitch.context.current.brand} · ${value.confirmedSwitch.context.current.name}`].join('\n') : '',
+    value.outcome ? [(value.confirmedSwitch?.context.selectionKey === value.outcome.context.selectionKey ? '기록했던 검토 판단: ' : '이번 정리: ') + (value.outcome.kind === 'keep_current' ? '지금 사료 유지' : '아직 못 고름'), context(value.outcome.context)].join('\n') : '',
     '검토 후보는 구매·급여 전환 기록이 아닙니다.'].filter(Boolean).join('\n\n')
 }

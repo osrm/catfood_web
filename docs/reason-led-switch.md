@@ -24,6 +24,10 @@ The consumer can change focus, edit criteria, inspect all source material and us
 
 Current reading focus, reason and observed positives carry into comparison and are snapshotted when explicitly retaining a candidate or recording an outcome. Later purpose edits do not rewrite saved snapshots. Copy includes the reason and separately identifies observed positives as a consumer experience. Retention is not a purchase or feeding transition. No collection flag is enabled.
 
+## Self-reported feeding change
+
+In saved candidates, the guardian can explicitly confirm that they have already switched to a candidate. This is a separate tab-local record, not a shortlist event, purchase, recommendation, or automatic change to the current-food baseline. The last confirmed record shows both products, is included in the copy, and survives same-tab reload and removal of the shortlist entry. Replacing or deleting the record requires confirmation; restarting clears it. Existing keep-current/undecided actions still describe the review. The record never enters history, URLs or decision intake.
+
 ## Candidate decision explanations
 
 With an explicit reading focus, candidate cards connect the current food and candidate through three groups: maintained facts, confirmed differences, and unanswered questions. They replace the separate condition block and focused source note. Quick view shows the complete explanation before actions; detail/comparison retention actions show it once. Compact cards mark additional items for quick view instead of silently dropping them.

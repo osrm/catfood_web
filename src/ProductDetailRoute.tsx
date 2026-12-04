@@ -1,3 +1,4 @@
+import { useRouteFailureFocus } from './route-failure-focus'
 import { Component, lazy, Suspense, type ComponentProps, type ReactNode } from 'react'
 import type ProductDetail from './ProductDetail'
 
@@ -5,10 +6,11 @@ import type ProductDetail from './ProductDetail'
 const LazyProductDetail = lazy(() => import('./ProductDetail'))
 
 function ProductDetailRoutePanel({ failed, onClose }: { failed?: boolean; onClose: () => void }) {
+  const reload = useRouteFailureFocus(failed)
   return <section className="compare-route-panel" aria-label="제품 상세">
     <div className={'compare-state' + (failed ? ' is-error' : '')} role={failed ? 'alert' : 'status'}>
       <p>{failed ? '제품 상세 화면을 불러오지 못했습니다.' : '제품 상세 화면을 여는 중입니다.'}</p>
-      {failed ? <a href={window.location.href}>이 화면 다시 불러오기</a> : null}
+      {failed ? <a ref={reload} href={window.location.href}>이 화면 다시 불러오기</a> : null}
       <button type="button" className="secondary-action" onClick={onClose}>← 이전 화면으로 돌아가기</button>
     </div>
   </section>

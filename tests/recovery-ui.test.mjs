@@ -496,3 +496,28 @@ test('SWITCH empty search explains temporarily unavailable products without infe
   assert.doesNotMatch(empty.textContent, /해당 제품이 검토 중입니다/)
   assert.equal(document.querySelectorAll('.switch-find-result').length, 0)
 })
+
+test('route recovery focuses reload only on failure and never steals focus from another control', async () => {
+  function Recovery({ failed }) {
+    const ref = app.useRouteFailureFocus(failed)
+    return failed ? createElement('a', { ref, href: '/saved-route' }, 'Reload') : null
+  }
+  const other = document.createElement('button')
+  document.body.appendChild(other)
+  try {
+    await act(async () => root.render(createElement(Recovery, { failed: false })))
+    assert.equal(document.activeElement, document.body)
+    await act(async () => root.render(createElement(Recovery, { failed: true })))
+    assert.equal(document.activeElement.textContent, 'Reload')
+    other.focus()
+    await act(async () => root.render(createElement(Recovery, { failed: false })))
+    await act(async () => root.render(createElement(Recovery, { failed: true })))
+    assert.equal(document.activeElement, other)
+    other.blur()
+    other.setAttribute('role', 'dialog')
+    other.setAttribute('aria-modal', 'true')
+    await act(async () => root.render(createElement(Recovery, { failed: false })))
+    await act(async () => root.render(createElement(Recovery, { failed: true })))
+    assert.equal(document.activeElement, document.body)
+  } finally { other.remove() }
+})

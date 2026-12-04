@@ -2361,6 +2361,12 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   await click(exactButton('남긴 후보에서 제거'))
   await waitForUi(() => decisions.length === 2, 'only explicit shortlist removal reaches test intake')
   assert.deepEqual(journey().confirmedSwitch, recorded)
+  const recordsPanel = document.getElementById('journey-records')
+  recordsPanel.scrollIntoView = () => {}
+  recordsPanel.open = false
+  await click(exactButton('교체 기록 보기'))
+  assert.equal(recordsPanel.open, true)
+  assert.equal(document.activeElement, recordsPanel)
   await click(exactButton('교체 기록 지우기')); await click(exactButton('실제 교체 기록 지우기'))
   assert.equal(journey().confirmedSwitch, undefined)
   assert.equal(decisions.length, 2)

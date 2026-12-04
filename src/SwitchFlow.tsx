@@ -1902,8 +1902,8 @@ export default function SwitchFlow({
     if (!currentProduct) return null
     const retainedCount = journey.retained.filter(row => row.active).length
     const deferred = journey.outcome?.kind === 'undecided' && journey.outcome.context.selectionKey === journeySelectionKey()
-    const reviewShortcut = retainedCount
-      ? <JourneyRecordsShortcut count={retainedCount} />
+    const reviewShortcut = retainedCount || journey.confirmedSwitch
+      ? <JourneyRecordsShortcut count={retainedCount} hasSwitch={Boolean(journey.confirmedSwitch)} />
       : <button
           className="journey-inline-action journey-defer-action"
           type="button"

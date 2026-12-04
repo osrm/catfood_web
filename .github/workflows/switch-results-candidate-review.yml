@@ -95,6 +95,8 @@ jobs:
       - name: Narrow real-data interaction QA
         run: OUT_DIR="$GITHUB_WORKSPACE/switch-results-candidate-output" node /tmp/switch-candidate-review/switch-results-candidate-review.mjs
       - name: Selection journey interaction QA
+        env:
+          QA_INJECT_SWITCH_ENERGY_FAILURE: "390"
         run: OUT_DIR="$GITHUB_WORKSPACE/selection-journeys-output" node /tmp/switch-candidate-review/selection-journeys-review.mjs
       - name: Startup recovery and ingredient reasons QA
         run: OUT_DIR="$GITHUB_WORKSPACE/startup-ingredient-output" node /tmp/switch-candidate-review/startup-and-ingredient-reasons.mjs
@@ -103,6 +105,8 @@ jobs:
       - name: Reason-led switching journey QA
         run: OUT_DIR="$GITHUB_WORKSPACE/reason-led-switch-output" node /tmp/switch-candidate-review/reason-led-switch-review.mjs
       - name: Selected ingredient verdict priority QA
+        env:
+          QA_INJECT_INGREDIENT_FAILURE: "390"
         run: OUT_DIR="$GITHUB_WORKSPACE/ingredient-verdict-priority-output" node /tmp/switch-candidate-review/ingredient-verdict-priority-review.mjs
       - name: Upload ingredient verdict evidence
         if: always()

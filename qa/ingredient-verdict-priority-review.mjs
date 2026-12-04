@@ -5,7 +5,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_
 const BASE = process.env.CANDIDATE_URL || 'http://127.0.0.1:4173/'
 const OUT = process.env.OUT_DIR || 'ingredient-verdict-priority-output'
 const reviewedProduct = 'product_2bd53155d56271cf', unresolved = 'product_e7eb6b131871033e'
-const report = { sourceSha: process.env.CANDIDATE_SHA, base: BASE, realPublicData: true, views: [], errors: [], failedRequests: [], blockedWrites: [] }
+const report = { sourceSha: process.env.CANDIDATE_SHA, base: BASE, realPublicData: true, views: [], errors: [], failedRequests: [], failedResponses: [], ingredientRetries: [], blockedWrites: [] }
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
 let page
@@ -17,6 +17,16 @@ try {
    window.fetch=(input,options)=>{ const method=String(options?.method??(input instanceof Request?input.method:'GET')).toUpperCase(); if(!['GET','HEAD','OPTIONS'].includes(method)){window.__blockedWrites.push({method,url:String(input)});return Promise.reject(new Error('Read-only review blocked write'))}return original(input,options) }
   })
   page=await context.newPage()
+  page.on('response',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/rest/v1/')&&r.status()>=400)report.failedResponses.push({width,path,status:r.status()})})
+  let injected=false
+  if(width===Number(process.env.QA_INJECT_INGREDIENT_FAILURE||0))await page.route('**/rest/v1/effective_product_catalog_summary?*',async route=>{
+   const url=new URL(route.request().url())
+   if(!injected&&route.request().method()==='GET'&&url.searchParams.get('select')?.includes('ingredient_term_result_count')){
+    injected=true
+    return route.fulfill({status:503,json:{code:'intentional_fixture_outage'},headers:{'access-control-allow-origin':'*'}})
+   }
+   return route.continue()
+  })
   page.on('pageerror',e=>report.errors.push({width,error:String(e)}))
   page.on('requestfailed',r=>{if(r.failure()?.errorText!=='net::ERR_ABORTED')report.failedRequests.push({width,url:r.url(),error:r.failure()?.errorText})})
   const button=name=>page.getByRole('button',{name,exact:true}).filter({visible:true}).first()
@@ -42,7 +52,17 @@ try {
   await page.locator('.switch-step-actions .switch-primary-action').click()
   await page.getByRole('heading',{name:'무엇을 바꾸고 싶나요?',exact:true}).waitFor()
   await page.getByRole('button',{name:/피하고 싶은 원료가 들어/}).click()
-  await page.locator('.switch-current-ingredients button').filter({hasText:'연어'}).filter({visible:true}).first().click({timeout:45000})
+  const salmon=page.locator('.switch-current-ingredients button').filter({hasText:'연어'}).filter({visible:true}).first()
+  const retryIngredients=page.locator('.catalog-inline-state[role="alert"]').filter({hasText:'원료 확인 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true}).first()
+  await salmon.or(retryIngredients).first().waitFor({timeout:45000})
+  if(!await salmon.isVisible()&&await retryIngredients.isVisible()){
+   report.ingredientRetries.push({width,phase:'current-food'})
+   await retryIngredients.click()
+  }
+  await salmon.click({timeout:45000})
+  if(width===Number(process.env.QA_INJECT_INGREDIENT_FAILURE||0)){
+   assert.ok(injected&&report.ingredientRetries.some(retry=>retry.width===width),'the existing retry button recovers the injected ingredient failure')
+  }
   await button('건식 유지').click(); await page.locator('.switch-step-actions .switch-primary-action').click()
   const search=page.getByRole('searchbox',{name:'후보 제품 검색'})
   await search.fill('Equilibrium Indoor')
@@ -91,4 +111,4 @@ try {
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.blockedWrites,[])
 }catch(error){report.failure=String(error);if(page&&!page.isClosed()){report.failureText=await page.locator('body').innerText();await page.screenshot({path:`${OUT}/failure.png`,fullPage:true})}throw error}
 finally{await browser.close();await writeFile(`${OUT}/report.json`,JSON.stringify(report,null,2))}
-console.log(JSON.stringify({views:report.views.length,errors:report.errors,failedRequests:report.failedRequests,blockedWrites:report.blockedWrites}))
+console.log(JSON.stringify({views:report.views.length,errors:report.errors,failedRequests:report.failedRequests,failedResponses:report.failedResponses,ingredientRetries:report.ingredientRetries,blockedWrites:report.blockedWrites}))

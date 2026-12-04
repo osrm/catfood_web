@@ -35,3 +35,8 @@
 @media(max-width:760px){.journey-panel-heading { align-items:flex-start; }.journey-panel-heading button { flex-shrink:0; max-width:145px; }.journey-records { margin-top:24px; }.journey-dialog { padding:20px; }}
 
 .detail-review { min-width:0; }.journey-related-facts { font-size:13px;line-height:1.7; }.journey-related-facts>div { margin:8px 0; }.journey-related-facts dt { color:var(--atlas-muted,#59636c); }.journey-related-facts dd { margin:0; }.journey-records button,.journey-retain button,.journey-dialog button { font:inherit; }.journey-panel-heading strong { line-height:1.6; }
+
+.journey-switch-confirmation:not(:empty) { margin: 14px 0; padding: 14px; border: 1px solid var(--atlas-line,#e1e5e8); border-radius: 10px; overflow-wrap: anywhere; }
+.journey-switch-confirmation p { margin: 6px 0 10px; }
+.journey-switch-confirmation button,.journey-switch-action { min-height: 44px; white-space: normal; }
+.journey-switch-action { margin-top: 12px; }

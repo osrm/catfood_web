@@ -690,8 +690,6 @@ export default function SwitchFlow({
     selectedCandidateId, visibleCandidateCount, compareIds, compareCandidateId, compareOpen, compareTab, detailProductId, detailTab, variantSelection, candidateEnergy = 'off', candidateSource = 'off',
   } = activeSession
   const ingredientFactsPending = Boolean(ingredientLoad && ingredientLoad.status !== 'loaded')
-  const needsIngredientFacts = !detailProductId && step !== 'current' && step !== 'sku'
-  useCatalogIngredients(ingredientLoad, !loading && !error && needsIngredientFacts)
   const currentVariantId = variantSelection.kind === 'variant' ? variantSelection.variantId : null
   const setStep = (value: SwitchStep, action: SwitchHistoryAction = 'replace', entry?: SwitchHistoryEntry | null) => setSessionField('step', value, action, entry)
   const setQuery = (value: string) => setSessionField('query', value)
@@ -711,8 +709,12 @@ export default function SwitchFlow({
   const purposeFocus = journey.purpose?.focus
   // These results need evidence before they can be shown. Base catalog
   // criteria like brand, life stage or feed type do not.
-  const ingredientResultsPending = ingredientFactsPending
-    && (ingredientAvoidTerms.length > 0 || purposeFocus === 'ingredients' || purposeFocus === 'disclosure')
+  const needsIngredientResults = ingredientAvoidTerms.length > 0 || purposeFocus === 'ingredients' || purposeFocus === 'disclosure'
+  const ingredientResultsPending = ingredientFactsPending && needsIngredientResults
+  // Restoring a plain list need not queue a catalog-wide evidence read. The
+  // editor and the comparison's ingredient tab can still load it when opened.
+  useCatalogIngredients(ingredientLoad, !loading && !error && !detailProductId
+    && (step === 'change' || step === 'keep' || (step === 'results' && needsIngredientResults)))
   const sourceFocusAllowed = purposeFocus === 'disclosure' || purposeFocus === 'ingredients'
   const previewCompareTab = sourceFocusAllowed || (purposeFocus !== 'energy' && ingredientAvoidTerms.length > 0) ? 'ingredients' : 'nutrition'
   const sourceReviewRequested = sourceFocusAllowed && candidateSource !== 'off'
@@ -2281,7 +2283,7 @@ export default function SwitchFlow({
   }
 
   // A slow ingredient read must not block unrelated swap criteria.
-  if (!loading && !error && currentProduct && step === 'results' && needsIngredientFacts && ingredientResultsPending && !(compareOpen && compareItems.length)) {
+  if (!loading && !error && currentProduct && step === 'results' && !detailProductId && ingredientResultsPending && !(compareOpen && compareItems.length)) {
     return <div className="research-shell switch-workflow-shell">{renderNavigation()}<main className="switch-find-stage"><CatalogIngredientNotice load={ingredientLoad} />
       <p>선택한 원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다.</p>
       {compareItems.length ? <button ref={compareDockButtonRef} type="button" className="primary-action" onClick={() => openSwitchCompare('nutrition')}>담아둔 후보 영양 비교하기</button> : null}

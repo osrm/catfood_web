@@ -390,6 +390,27 @@ test('ingredient read failure blocks only evidence-dependent results and lets th
   globalThis.fetch = window.fetch = original
 })
 
+test('restoring a general result does not load all ingredient evidence until the editor needs it', async () => {
+  await renderApp()
+  await reachResultsWithConditions({ avoidIngredient: false })
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  const original = globalThis.fetch
+  let ingredientReads = 0
+  globalThis.fetch = window.fetch = async (input, init) => {
+    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) ingredientReads++
+    return original(input, init)
+  }
+  try {
+    await remountApp()
+    await waitForUi(() => document.querySelector('.switch-candidate-row'), 'general results restore')
+    assert.equal(ingredientReads, 0)
+    await click(exactButton('조건 수정'))
+    await waitForUi(() => document.querySelector('.switch-current-ingredients button'), 'editing loads ingredient evidence')
+    assert.equal(ingredientReads, 1)
+    assert.deepEqual(session().ingredientAvoidTerms, [])
+  } finally { globalThis.fetch = window.fetch = original }
+})
+
 test('already selected comparisons survive an ingredient outage without a new ingredient verdict', async () => {
   const original = globalThis.fetch
   await renderApp()

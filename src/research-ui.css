@@ -1019,6 +1019,10 @@
   margin-top: 4px
 }
 
+.research-shell .catalog-inline-state .avoidance-fallback-action {
+  min-height: 44px
+}
+
 .quick-view-actions button {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease
 }

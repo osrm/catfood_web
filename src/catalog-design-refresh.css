@@ -3177,34 +3177,46 @@ summary:focus-visible,
 }
 
 
-/* Unfiltered EXPLORE catalog only: give product names the available row width. */
+/* Unfiltered EXPLORE only: keep product identity and both actions together.
+   Like mobile LOOKUP, the independent compare button occupies the reserved
+   end of the card's action line, never its identity or product-view label. */
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row {
-  grid-template-columns: minmax(0, 1fr) 132px;
-  justify-content: stretch;
-  gap: 16px;
-  align-items: center;
+  --catalog-photo: 92px;
+  --catalog-photo-height: 108px;
+  --catalog-gap: 16px;
+  --catalog-compare: 110px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  gap: 0;
+  align-items: stretch;
 }
 
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-card {
+  grid-area: 1 / 1;
   width: 100%;
   min-width: 0;
-  grid-template-columns: 72px minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  gap: 6px 18px;
+  min-height: 0;
+  grid-template-columns: var(--catalog-photo) minmax(0, 1fr) var(--catalog-compare);
+  grid-template-rows: minmax(calc(var(--catalog-photo-height) - 48px), auto) 44px;
+  gap: 4px var(--catalog-gap);
+  padding: 12px 0 8px;
 }
 
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .research-result-image,
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .image-placeholder {
   grid-column: 1;
   grid-row: 1 / 3;
-  width: 72px;
-  height: 96px;
+  width: var(--catalog-photo);
+  height: var(--catalog-photo-height);
+  align-self: center;
 }
 
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .research-result-identity {
-  grid-column: 2;
+  grid-column: 2 / -1;
   grid-row: 1;
   min-width: 0;
+  align-self: start;
 }
 
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .research-result-packages {
@@ -3219,15 +3231,25 @@ summary:focus-visible,
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
-  align-self: start;
+  align-self: stretch;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
 }
 
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-compare {
-  width: 100%;
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: start;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--catalog-compare);
   min-width: 0;
+  height: 44px;
   min-height: 44px;
-  margin: 0;
-  justify-self: end;
+  margin: 0 0 8px calc(var(--catalog-photo) + var(--catalog-gap) + 94px);
+  padding: 0 8px;
   flex-direction: row;
   gap: 4px;
   white-space: nowrap;
@@ -3236,54 +3258,22 @@ summary:focus-visible,
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-compare > span,
 .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-compare > strong {
   color: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 650;
   line-height: 1.5;
 }
 
 @media (max-width: 760px) {
-  /* Separate real buttons into their own grid rows; no overlapping tap targets. */
   .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: 0;
-  }
-
-  .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-card {
-    grid-column: 1;
-    grid-row: 1;
-    grid-template-columns: 60px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    column-gap: 12px;
-    row-gap: 4px;
-    min-height: 0;
-    padding: 14px 0 0;
-  }
-
-  .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .research-result-image,
-  .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .image-placeholder {
-    width: 60px;
-    height: 78px;
-  }
-
-  .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row .research-result-link {
-    min-height: 44px;
-    padding: 6px 0;
-    margin: 0;
+    --catalog-photo: 68px;
+    --catalog-photo-height: 90px;
+    --catalog-gap: 10px;
+    --catalog-compare: 104px;
   }
 
   .research-shell[data-catalog-mode="explore"].is-browsing .research-results-list > .research-result-row > .research-result-compare {
-    grid-column: 1;
-    grid-row: 2;
-    width: auto;
-    min-width: 132px;
-    min-height: 44px;
     justify-self: end;
-    align-self: start;
-    flex-direction: row;
-    gap: 6px;
-    padding: 8px 12px;
-    margin: 0 0 10px;
+    margin-left: 0;
   }
 }
 

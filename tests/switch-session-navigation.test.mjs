@@ -2089,7 +2089,7 @@ test('source lenses reuse visible candidate sources, cover all candidates and ke
 test('a later failed source batch leaves all candidates visible without partial counts and retries independently', async () => {
   const many=Array.from({length:81},(_,i)=>({...candidateA,product_id:`product_batch_${String(i).padStart(3,'0')}`,canonical_name:`묶음 ${String(i).padStart(3,'0')}`}))
   catalogProducts=[current,...many]
-  questionSources=many.map(p=>({product_id:p.product_id,raw_text:'Chicken',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}))
+  questionSources=many.map(p=>({product_id:p.product_id,raw_text:'Fish Oil',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}))
   await renderApp(); await reachSourceResults(); await click('원료표 상태로 살펴보기')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source status ready')
   await click(sourceButton('missing')); assert.equal(candidateIds().length,0)
@@ -2097,6 +2097,7 @@ test('a later failed source batch leaves all candidates visible without partial 
   await remountApp()
   await waitForUi(()=>document.querySelector('.ingredient-source-filter [role="alert"]'),'later source batch fails')
   assert.equal(candidateIds().length,40,'no source lens applied after failure')
+  assert.match(document.querySelector(`[data-product-id="${many[0].product_id}"] .candidate-explanation`).textContent,/Fish Oil.*어종 미표기/,'verified wording remains visible from a successful batch')
   assert.equal(sourceButton('missing').disabled,true)
   assert.equal(sourceButton('all').querySelector('strong'),null,'no counts from a successful partial batch')
   assert.match(document.querySelector('.ingredient-source-filter').textContent,/원료표 조건은 적용하지 않고/)
@@ -2109,9 +2110,11 @@ test('a later failed source batch leaves all candidates visible without partial 
   await waitForUi(()=>document.querySelector('.ingredient-source-filter [role="alert"]'),'return to failed source view')
   const facts=resourceRequests.filter(p=>p.endsWith('/catalog_ingredient_term_facts')).length
   sourceBatchFailureId=null
+  const readsBeforeRetry=sourceRequestIds.length
   await click('원료표 상태 다시 불러오기')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source-only retry completes')
   assert.equal(candidateIds().length,0)
+  assert.deepEqual(sourceRequestIds.slice(readsBeforeRetry),[[many[80].product_id]],'retry reads only the unresolved candidate')
   assert.equal(resourceRequests.filter(p=>p.endsWith('/catalog_ingredient_term_facts')).length,facts)
   await click('원료표 기준 모두 보기'); assert.equal(candidateIds().length,40)
   await click('원료표 보기 닫기')

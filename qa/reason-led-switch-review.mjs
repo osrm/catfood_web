@@ -29,6 +29,16 @@ try {
     page.on('requestfailed', r => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') report.failedRequests.push({ width, url: r.url(), error: r.failure()?.errorText }) })
     page.on('request', r => assert.doesNotMatch(r.url() + (r.postData() || ''), /QA_PRIVATE_/))
     const button = name => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
+    async function waitThroughRetry(target, retryName, phase) {
+      const retry = button(retryName)
+      await target.or(retry).first().waitFor({ timeout: 45000 })
+      if (!await target.isVisible() && await retry.isVisible()) {
+        report.recoveries ??= []
+        report.recoveries.push({ width, phase })
+        await retry.click()
+      }
+      await target.waitFor({ timeout: 45000 })
+    }
     async function capture(key, selector = 'body') {
       await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 3000))]))
       await page.evaluate(() => scrollTo(0, 0))
@@ -102,7 +112,9 @@ try {
     await (await button('먹이던 사료와 비교하기 →')).click()
     await page.locator('.switch-find-search input').fill('AATU')
     await page.locator('.switch-find-result').filter({ hasText: /연어/ }).first().click({ timeout: 45000 })
-    await page.locator('.switch-sku-option').filter({ hasText: /1\s*kg|1[,.]?000\s*g/i }).first().click()
+    const sku = page.locator('.switch-sku-option').filter({ hasText: /1\s*kg|1[,.]?000\s*g/i }).first()
+    await waitThroughRetry(sku, '다시 시도', 'package')
+    await sku.click()
     await page.locator('.switch-step-actions .switch-primary-action').click()
     await page.getByRole('heading', { name: '이번에는 무엇을 확인하고 싶나요?' }).waitFor({ timeout: 45000 })
     await page.getByRole('button', { name: /원료가 얼마나 구체적으로/ }).click()
@@ -118,14 +130,14 @@ try {
     await page.getByRole('searchbox', { name: '후보 제품 검색' }).fill('노르웨이 숲')
     const royalRow = page.locator(`.switch-candidate-row[data-product-id="${royal}"]`)
     const royalSummary = royalRow.locator('.candidate-explanation.is-card-summary')
-    await royalSummary.getByText('어유 · 어종 미표기', { exact: true }).waitFor({ timeout: 45000 })
+    await waitThroughRetry(royalSummary.getByText('어유 · 어종 미표기', { exact: true }), '추가 확인 사항 다시 불러오기', 'royal-wording')
     assert.match(await page.locator('.switch-session-bar').textContent(), /유지할 점 · 건식/)
     assert.match(await royalRow.getAttribute('aria-describedby'), /candidate-explanation-/)
     assert.doesNotMatch(await royalSummary.textContent(), /전체 원료표 확인|유지 조건|확인한 차이/)
     await capture('royal-source', '.switch-results-stage')
     await (await button('원료표 상태로 살펴보기')).click()
     const sourceOptions = page.locator('.source-filter-options button')
-    await sourceOptions.first().locator('strong').waitFor({ timeout: 45000 })
+    await waitThroughRetry(sourceOptions.first().locator('strong'), '원료표 상태 다시 불러오기', 'source-counts')
     const sourceCounts = await sourceOptions.locator('strong').allTextContents()
     assert.ok(Number(sourceCounts[0].replace(/[^0-9]/g, '')) > 1, 'source counts cover the universe before name search')
     await sourceOptions.nth(4).click()
@@ -137,7 +149,7 @@ try {
     assert.deepEqual(await sourceOptions.locator('strong').allTextContents(), sourceCounts, 'typing a name does not redefine source counts')
     await (await button('원료표 기준 모두 보기')).click()
     const allevaRow = page.locator(`.switch-candidate-row[data-product-id="${alleva}"]`)
-    await allevaRow.locator('.candidate-explanation.is-card-summary').getByText('청어유 표기', { exact: true }).waitFor({ timeout: 45000 })
+    await waitThroughRetry(allevaRow.locator('.candidate-explanation.is-card-summary').getByText('청어유 표기', { exact: true }), '추가 확인 사항 다시 불러오기', 'alleva-wording')
     await capture('alleva-source', '.switch-results-stage')
     await page.locator(`[data-switch-compare-product-id="${alleva}"]`).click()
     await page.locator('.switch-compare-dock button').click()

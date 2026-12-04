@@ -709,7 +709,11 @@ export async function fetchEnergyPackages(variantIds: string[], signal?: AbortSi
 }
 
 // Selected-source wording and scope only; variant identity prevents package equivalence claims.
-export async function fetchListIngredientSources(productIds: string[], signal?: AbortSignal): Promise<ListIngredientSource[]> {
+export async function fetchListIngredientSources(
+  productIds: string[],
+  signal?: AbortSignal,
+  onBatch?: (ids: readonly string[], rows: readonly ListIngredientSource[]) => void,
+): Promise<ListIngredientSource[]> {
   const ids = [...new Set(productIds)].filter(id => !hiddenProductIds.has(id))
   if (!ids.length) return []
   const { baseUrl, publishableKey } = apiConfig()
@@ -741,6 +745,8 @@ export async function fetchListIngredientSources(productIds: string[], signal?: 
       page = await fetchRows<ListIngredientSource>('compare_product_ingredients', fields, `in.(${encodedIds})`, signal, 'product_id.asc', limit)
     }
     if (page.some(row => !batch.includes(row.product_id)) || new Set(page.map(row => row.product_id)).size !== page.length) throw new Error('Ambiguous ingredient sources')
+    signal?.throwIfAborted()
+    onBatch?.(batch, page)
     rows.push(...page)
   }
   return rows

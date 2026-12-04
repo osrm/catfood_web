@@ -602,7 +602,7 @@ test('source explanation failure preserves avoidance results and retries separat
  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken')
  assert.equal(document.querySelectorAll('.research-result-card').length,1)
  assert.match(text(),/원료표의 추가 안내를 불러오지 못했습니다/)
- assert.match(text(),/기존 원료 확인 결과과 후보 목록은 유지/)
+ assert.match(text(),/이미 불러온 원료 정보와 후보 목록은 그대로/)
  assert.match(text(),/확인한 원료표에 표기 없음/)
  assert.equal(document.querySelector('.ingredient-list-reason'),null,'failed fetch is not displayed as a missing source')
  const factReads=facts().length

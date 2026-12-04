@@ -127,6 +127,19 @@ test('list sources scope GET batches to eighty products and use the view only wh
   await assert.rejects(api.fetchListIngredientSources(ids), /Data API 404.*PGRST205/)
 })
 
+test('only completed, validated ingredient source batches can be retained after a later failure', async () => {
+  const ids = Array.from({ length: 81 }, (_, i) => 'product_' + i)
+  const complete = []
+  const run = () => api.fetchListIngredientSources(ids, undefined, (batch, rows) => complete.push([batch, rows]))
+  const base = { product_id: ids[0], raw_text: 'Fish Oil', market_code: 'KR', variant_id: null }
+  for (const badResponse of [() => new Response('', { status: 503 }), () => Response.json([base])]) {
+    complete.length = 0
+    globalThis.fetch = async input => new URL(input).searchParams.get('limit') === '80' ? Response.json([base]) : badResponse()
+    await assert.rejects(run(), /Data API 503|Ambiguous ingredient sources/)
+    assert.deepEqual(complete, [[ids.slice(0, 80), [base]]])
+  }
+})
+
 const statementTimeout = () => Response.json({
   code: '57014', message: 'canceling statement due to statement timeout',
 }, { status: 500 })

@@ -699,7 +699,7 @@ function AppliedCriteriaSummary({ labels }: { labels: string[] }) {
   return <div className="compare-applied-criteria" aria-label="현재 적용한 조건"><strong>적용 조건</strong><div>{labels.map((label) => <span key={label}>{label}</span>)}</div></div>
 }
 
-export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates }: {
+export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates, mobileOverviewRef }: {
   decisionPurpose?: DecisionPurpose
   sourceViewLabel?: string
   requestedCandidateId?: string | null
@@ -710,6 +710,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   reviewSummary?: ReactNode
   reviewShortcut?: ReactNode
   onDisplayedCandidates?: (ids: string[]) => void
+  mobileOverviewRef?: (overview: HTMLDivElement | null) => void
   ingredientConditionsPending?: boolean
   ingredientLoad?: CatalogIngredientLoad
   ingredientAvoidTerms?: string[]
@@ -1607,7 +1608,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
 
     {showOverviewSummary ? <section {...panelProps}>
       <div className="compare-highlights-desktop">{renderHighlights(items, currentProduct ?? undefined)}</div>
-      <div className="compare-highlights-mobile">
+      <div className="compare-highlights-mobile" ref={mobileOverviewRef}>
         {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
         {renderHighlights(currentProduct ? mobileCandidate ? [mobileCandidate] : [] : mobilePairItems, currentProduct ?? undefined)}
       </div>

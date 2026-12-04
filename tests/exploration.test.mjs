@@ -246,8 +246,10 @@ test('detail distinguishes a timeout from missing facts and retries successfully
 test('comparison hides server diagnostics and retries nutrition', async () => {
   const fallbackFetch = globalThis.fetch
   let failing = true
+  let scopedReads = 0
   globalThis.fetch = window.fetch = async (input, init) => {
     if (new URL(String(input)).pathname.endsWith('/compare_product_nutrition_scoped')) {
+      scopedReads++
       if (failing) return Response.json({ code: '57014', message: 'canceling statement due to statement timeout' }, { status: 500 })
       return Response.json([{ product_id: products[0].product_id, protein_pct: 38, protein_qualifier: 'reported', additional_nutrients: [] }])
     }
@@ -255,12 +257,15 @@ test('comparison hides server diagnostics and retries nutrition', async () => {
   }
   await act(async () => root.render(createElement(app.CompareView, { items: [{ product: products[0] }], onClose() {}, onRemove() {} })))
   await click('영양')
+  await waitForUi(() => document.querySelector('[role="alert"]'), 'persistent nutrition timeout offers an explicit retry')
+  assert.equal(scopedReads, 2)
   assert.match(document.querySelector('[role="alert"]').textContent, /다시 시도/)
   assert.doesNotMatch(document.body.textContent, /57014|Data API|statement timeout/)
   failing = false
   await click('다시 시도')
   assert.equal(document.querySelector('[role="alert"]'), null)
   assert.match(document.body.textContent, /38%/)
+  assert.equal(scopedReads, 3)
 })
 async function explore() {
   await act(async () => root.render(createElement(app.App)))

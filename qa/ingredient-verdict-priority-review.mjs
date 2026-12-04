@@ -81,9 +81,17 @@ try {
   await page.locator(`[data-switch-compare-product-id="${unresolved}"]`).click(); await page.locator('.switch-compare-dock button').click()
   const retain=page.locator('.journey-retain').filter({has:page.locator('> strong').filter({hasText:'Equilibrium Indoor'})})
   const picker=page.locator('.compare-mobile-candidate-toggle')
+  // The comparison loads asynchronously. Resolve the visible candidate UI
+  // before choosing a candidate, then wait for the actual verdict and evidence.
+  await retain.filter({visible:true}).or(picker.filter({visible:true})).first().waitFor({timeout:45000})
   if(await picker.isVisible() && !await retain.isVisible()){await picker.click();await page.locator(`.compare-mobile-candidate-options [data-product-id="${reviewedProduct}"]`).click()}
-  const lines=await retain.locator('.is-differences > div > span').allTextContents()
-  assert.match(lines[0],/^연어 포함 여부.*연어 표기 없음.*포함 여부를 알기 어려워요/);assert.ok(lines.some(line=>/확인한 원료표.*fish oil.*herring/i.test(line)))
+  const differences=retain.locator('.is-differences > div > span')
+  const expectedVerdict=/^연어 포함 여부.*연어 표기 없음.*포함 여부를 알기 어려워요/
+  const expectedEvidence=/확인한 원료표.*fish oil.*herring/i
+  await differences.first().filter({hasText:expectedVerdict}).waitFor({timeout:45000})
+  await differences.filter({hasText:expectedEvidence}).first().waitFor({timeout:45000})
+  const lines=await differences.allTextContents()
+  assert.match(lines[0],expectedVerdict);assert.ok(lines.some(line=>expectedEvidence.test(line)))
   await page.locator('.compare-ingredient-reading').getByText(/fish oil.*herring/i).filter({visible:true}).first().waitFor({timeout:45000})
   await capture('comparison')
   if(width===390){

@@ -250,7 +250,15 @@ try{
   }
   assert.match(await difference.innerText(),/낮음/)
   assert.equal(await page.locator('.comparison-highlights').count(),0,'nutrition has one primary comparison')
-  await page.getByText(/이 값은 3 kg 포장에서 확인/).filter({visible:true}).first().waitFor({timeout:45000})
+  const exactPackage = page.getByText(/이 값은 3 kg 포장에서 확인/).filter({visible:true}).first()
+  const retryPackage = page.getByRole('button',{name:'현재 사료 포장 용량 다시 불러오기',exact:true})
+  await exactPackage.or(retryPackage).first().waitFor({timeout:45000})
+  if (!await exactPackage.isVisible() && await retryPackage.isVisible()) {
+    report.retries ??= []
+    report.retries.push({width, case:'current-nutrition-package'})
+    await retryPackage.click()
+  }
+  await exactPackage.waitFor({timeout:45000})
   assert.match(await page.locator('.compare-stage').innerText(),/이 값은 3 kg 포장에서 확인/)
   await capture('switch-nutrition','.compare-stage')
   report.observations.push({width,case:'current-food',energyDifference:await difference.innerText()})

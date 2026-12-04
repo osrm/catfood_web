@@ -464,6 +464,22 @@ test('current variant lookup failure affects only known mismatching representati
   assert.equal(protein.querySelector('small'), null)
   assert.equal(protein.textContent.includes('조회 실패'), false)
   assert.equal(protein.textContent.includes('다른 포장'), false)
+  const requests = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    requests.push(new URL(input).pathname)
+    return originalFetch(input, init)
+  }
+  failCurrentVariants = false
+  try {
+    const retry = [...document.querySelectorAll('button')].find(button => button.textContent === '현재 사료 포장 용량 다시 불러오기')
+    assert.ok(retry)
+    await act(async () => retry.click())
+    assert.deepEqual(requests, ['/rest/v1/switch_current_variant_options'])
+    assert.match(energy.textContent, /370 kcal\/100g.*이 값은 3 kg 포장에서 확인/s)
+    assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent,/사용 규격 · 1 kg/)
+    assert.equal(document.querySelector('.compare-switch-nutrition-notices [role="alert"]'),null)
+  } finally { globalThis.fetch = originalFetch }
 })
 
 test('product-scope representative nutrition keeps scope in folded record rather than every value', async () => {

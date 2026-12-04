@@ -179,18 +179,16 @@ try{
   // A transient HTTP failure plus user retry is not a duplicate successful read.
   // Preserve the stronger check that no new request (successful or not) starts after the list is ready.
   const setupReads=[...energyReads.values()].slice(switchEnergyReadsBefore)
-  const attempts=[]
-  for(const read of setupReads){
-   if(read.offset===0)attempts.push([])
-   assert.ok(attempts.length,'an energy read must start at offset zero')
-   attempts.at(-1).push(read)
+  let expectedOffset=0, failed=false
+  for(const {offset,status,error} of setupReads){
+   // A visible retry can restart paging; a typed automatic retry repeats
+   // only the page that failed. No retry is valid after success at that offset.
+   if(offset===0&&expectedOffset>0&&failed)expectedOffset=0
+   assert.equal(offset,expectedOffset,'energy paging proceeds in order within each successful attempt')
+   failed=Boolean(error||status<200||status>=300)
+   if(!failed)expectedOffset+=1000
   }
-  assert.ok(attempts.length,'energy list must perform at least one read')
-  for(const [index,attempt] of attempts.entries()){
-   assert.deepEqual(attempt.map(({offset})=>offset),attempt.map((_,page)=>page*1000),'an attempt must page in order with no duplicates')
-   const failed=attempt.some(({status,error})=>error||status<200||status>=300)
-   assert.equal(Boolean(failed),index<attempts.length-1,'retry is allowed only after a failed attempt; last read must succeed')
-  }
+  assert.ok(!failed&&expectedOffset>0,'the last energy read must succeed')
   if(width===injectedWidth){
    assert.ok(injectedEnergy&&setupReads.some(({status})=>status===503),'fault fixture must fail a real energy request')
    assert.ok(report.energyRetries?.some(retry=>retry.width===width),'the existing retry button recovers the injected failure')

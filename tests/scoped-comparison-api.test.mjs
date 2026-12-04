@@ -292,3 +292,49 @@ test('catalog-wide energy filtering retains its full-view read', async () => {
   const rows = await api.fetchExploreEnergy()
   assert.equal(rows[0].kcal_per_100g, 350)
 })
+
+test('full-view energy retries only a timed-out page and keeps its request scope', async () => {
+  const controller = new AbortController()
+  const urls = []
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input)
+    assert.equal(url.pathname, '/rest/v1/compare_product_nutrition')
+    assert.equal(init.signal, controller.signal)
+    urls.push(url.href)
+    if (urls.length === 1) {
+      return Response.json(Array.from({length: 1000}, (_, i) => ({ product_id: 'test-' + i, kcal_per_100g: 350 })))
+    }
+    if (urls.length === 2) return statementTimeout()
+    return Response.json([{ product_id: 'last', kcal_per_100g: 250 }])
+  }
+  const rows = await api.fetchExploreEnergy(controller.signal)
+  assert.equal(rows.length, 1001)
+  assert.equal(rows.at(-1).product_id, 'last')
+  assert.deepEqual(urls.map(url => new URL(url).searchParams.get('offset')), ['0', '1000', '1000'])
+  assert.equal(urls[1], urls[2])
+})
+
+test('full-view energy gives up after one timeout retry, and never retries a different failure', async () => {
+  for (const [reply, expected] of [
+    [statementTimeout, 2],
+    [() => Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 }), 1],
+    [() => new Response('Temporarily unavailable', { status: 503 }), 1],
+  ]) {
+    let requests = 0
+    globalThis.fetch = async () => { requests++; return reply() }
+    await assert.rejects(api.fetchExploreEnergy(), /Energy API (500|503)/)
+    assert.equal(requests, expected)
+  }
+})
+
+test('leaving the energy screen before a timeout retry prevents its second request', async () => {
+  const controller = new AbortController()
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests++
+    controller.abort()
+    return statementTimeout()
+  }
+  await assert.rejects(api.fetchExploreEnergy(controller.signal), { name: 'AbortError' })
+  assert.equal(requests, 1)
+})

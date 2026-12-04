@@ -258,9 +258,7 @@ test(resource + ': other errors stay errors and retry is a new explicit call', a
   let calls = 0
   globalThis.fetch = async () => {
     calls++
-    const error = resource === 'nutrition'
-      ? statementTimeout()
-      : Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
+    const error = Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
     return calls === 1 ? error : Response.json([])
   }
   await assert.rejects(api[method](['product_a']), /Data API 500/)
@@ -336,5 +334,54 @@ test('leaving the energy screen before a timeout retry prevents its second reque
     return statementTimeout()
   }
   await assert.rejects(api.fetchExploreEnergy(controller.signal), { name: 'AbortError' })
+  assert.equal(requests, 1)
+})
+
+
+test('scoped nutrition retries a typed timeout on only the failed side and retains observation provenance', async () => {
+  const controller = new AbortController()
+  const seen = new Map()
+  const a = 'product_current', b = 'product_candidate'
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input)
+    assert.equal(url.pathname, '/rest/v1/rpc/compare_product_nutrition_scoped')
+    assert.equal(init.signal, controller.signal)
+    const key = url.searchParams.get('p_product_ids')
+    const calls = seen.get(key) ?? []
+    calls.push(url.href); seen.set(key, calls)
+    const id = JSON.parse('[' + key.slice(1,-1) + ']')[0]
+    if (id === a && calls.length === 1) return statementTimeout()
+    return Response.json([{ product_id: id, variant_id: id + '_sku', market_code: id === a ? 'KR' : 'US',
+      observation_scope: 'variant', is_current_resolved_formula: true, kcal_per_100g: id === a ? 370 : 350 }])
+  }
+  const [[current],[candidate]] = await Promise.all([
+    api.fetchCompareNutrition([a], controller.signal),
+    api.fetchCompareNutrition([b], controller.signal),
+  ])
+  assert.deepEqual([current.product_id, current.variant_id, current.market_code, current.observation_scope, current.kcal_per_100g], [a,a+'_sku','KR','variant',370])
+  assert.deepEqual([candidate.product_id, candidate.variant_id, candidate.market_code, candidate.observation_scope, candidate.kcal_per_100g], [b,b+'_sku','US','variant',350])
+  const [request, retry] = seen.get('{"product_current"}')
+  assert.equal(request, retry)
+  assert.equal(seen.get('{"product_candidate"}').length, 1)
+})
+
+test('scoped nutrition does not hide a second timeout or retry an unavailable gateway', async () => {
+  for (const [reply, expected] of [[statementTimeout, 2], [() => new Response('Unavailable', {status:503}), 1]]) {
+    let requests = 0
+    globalThis.fetch = async () => { requests++; return reply() }
+    await assert.rejects(api.fetchCompareNutrition(['product_a']), /Data API (500|503)/)
+    assert.equal(requests, expected)
+  }
+})
+
+test('leaving scoped nutrition before retry aborts without starting a second read', async () => {
+  const controller = new AbortController()
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests++
+    setTimeout(() => controller.abort(), 20)
+    return statementTimeout()
+  }
+  await assert.rejects(api.fetchCompareNutrition(['product_a'], controller.signal), {name: 'AbortError'})
   assert.equal(requests, 1)
 })

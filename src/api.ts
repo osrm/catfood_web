@@ -488,8 +488,7 @@ async function fetchCompareRows<T>(
   url.searchParams.set('p_product_ids', `{${productIds.map((id) => JSON.stringify(id)).join(',')}}`)
   url.searchParams.set('limit', '5')
 
-  const read = view === 'compare_product_ingredients_scoped' ? fetchAfterStatementTimeout : fetchRead
-  const response = await read(url, {
+  const response = await fetchAfterStatementTimeout(url, {
     signal,
     headers: requestHeaders(publishableKey),
   })

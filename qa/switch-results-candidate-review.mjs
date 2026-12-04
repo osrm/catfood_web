@@ -29,13 +29,15 @@ async function setup(page){
  const sku=page.locator('.switch-sku-option').filter({hasText:/1\s*kg|1[,.]?000\s*g/i}).first();await sku.waitFor({state:'visible'});await sku.click();await page.locator('.switch-step-actions .switch-primary-action').click()
  const changeHeading=page.getByRole('heading',{name:'무엇을 바꾸고 싶나요?',exact:true})
  const ingredientRetry=page.locator('.catalog-inline-state[role="alert"]').filter({hasText:'원료 확인 정보를 불러오지 못했습니다.'}).getByRole('button',{name:'다시 시도',exact:true})
- for(let attempt=0;attempt<2;attempt++){
-  await changeHeading.or(ingredientRetry).first().waitFor({state:'visible',timeout:30000})
-  if(await changeHeading.isVisible())break
-  report.ingredientRetries??=[];report.ingredientRetries.push({viewport:page.viewportSize(),attempt:attempt+1})
-  await ingredientRetry.click()
+ async function waitThroughIngredientRetry(target,phase) {
+  await target.or(ingredientRetry).first().waitFor({state:'visible',timeout:30000})
+  if(!await target.isVisible()&&await ingredientRetry.isVisible()){
+   report.ingredientRetries??=[];report.ingredientRetries.push({viewport:page.viewportSize(),phase})
+   await ingredientRetry.click()
+  }
+  await target.waitFor({state:'visible',timeout:30000})
  }
- await changeHeading.waitFor({state:'visible',timeout:30000})
+ await waitThroughIngredientRetry(changeHeading,'conditions')
  if(page.viewportSize().width===390){
   const browse=page.locator('.switch-step-header').getByRole('button',{name:'후보부터 보기 →',exact:true})
   const onFirstScreen=await browse.evaluate(el=>{
@@ -44,7 +46,7 @@ async function setup(page){
   })
   assert.ok(onFirstScreen,'browsing without criteria is reachable on the first mobile screen')
   await browse.click()
-  await page.locator('.switch-candidate-row').first().waitFor({timeout:30000})
+  await waitThroughIngredientRetry(page.locator('.switch-candidate-row').first(),'browse-results')
   const session=page.locator('.switch-session-bar')
   assert.match(await session.innerText(),/AATU.*연어[\s\S]*1 kg[\s\S]*후보를 보며 정하기/)
   const defer=session.getByRole('button',{name:'아직 못 고름',exact:true})
@@ -66,7 +68,7 @@ async function setup(page){
  await (await visibleButton(page,'시니어')).click()
  await page.getByRole('heading',{name:'그대로 두고 싶은 점'}).waitFor()
  await (await visibleButton(page,'건식 유지')).click();await (await visibleButton(page,'생선 레시피 유지')).click()
- await page.locator('.switch-step-actions .switch-primary-action').click();await page.locator('.switch-candidate-row').first().waitFor({state:'visible',timeout:30000})
+ await page.locator('.switch-step-actions .switch-primary-action').click();await waitThroughIngredientRetry(page.locator('.switch-candidate-row').first(),'applied-results')
  } catch (error) {
   report.setupFailure={viewport:page.viewportSize(),url:page.url(),body:await page.locator('body').innerText(),conditions:await page.locator('.switch-other-conditions').evaluateAll(nodes=>nodes.map(node=>({open:node.open,display:getComputedStyle(node).display}))),session:await page.evaluate(()=>sessionStorage.getItem('catfood.switch-session.v1'))}
   await page.screenshot({path:`${OUT}/setup-failure.png`,fullPage:true});await writeFile(`${OUT}/report.json`,JSON.stringify(report,null,2));throw error

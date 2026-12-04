@@ -678,7 +678,7 @@ export async function fetchExploreEnergy(signal?: AbortSignal): Promise<ExploreE
   const ids = new Set<string>()
   for (let offset = 0; ; offset += 1000) {
     url.searchParams.set('offset', String(offset))
-    const response = await fetch(url, { signal, headers: requestHeaders(publishableKey) })
+    const response = await fetchAfterStatementTimeout(url, { signal, headers: requestHeaders(publishableKey) })
     if (!response.ok) throw new Error('Energy API ' + response.status)
     const page = await response.json() as ExploreEnergy[]
     for (const row of page) {

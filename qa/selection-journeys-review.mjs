@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH||'playwright-core')
 const BASE=process.env.CANDIDATE_URL||'http://127.0.0.1:4173/'
 const OUT=process.env.OUT_DIR||'selection-journeys-output'
+const injectedWidth=Number(process.env.QA_INJECT_SWITCH_ENERGY_FAILURE||0)
+const energyUrl=url=>url.pathname.endsWith('/compare_product_nutrition')&&url.searchParams.has('offset')
 await mkdir(OUT,{recursive:true})
 const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,realPublicData:true,blocked:[],errors:[],apiFailures:[],views:{},observations:[]}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome'})
@@ -12,21 +14,33 @@ try{
  for(const width of [390,1440]){
   const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'})
   page=await context.newPage();page.on('pageerror',e=>report.errors.push(String(e)))
-  const facts=new Map(),reads=[];let energyReads=0
+  const facts=new Map(),reads=[],energyReads=new Map()
+  let injectEnergy=false, injectedEnergy=false
+  page.on('request',request=>{
+   const url=new URL(request.url())
+   if(request.method()==='GET'&&energyUrl(url))energyReads.set(request,{offset:Number(url.searchParams.get('offset')),status:null})
+  })
   page.on('response',response=>{
    const path=new URL(response.url()).pathname
+   const energyRead=energyReads.get(response.request())
+   if(energyRead)energyRead.status=response.status()
    if(path.startsWith('/rest/v1/')&&response.status()>=400)report.apiFailures.push({width,path,status:response.status()})
-   if(path.endsWith('/compare_product_nutrition'))energyReads++
    if(path.endsWith('/effective_product_catalog_summary'))reads.push(response.json().then(rows=>{for(const row of rows)facts.set(row.product_id,{...facts.get(row.product_id),...row})}).catch(()=>{}))
   })
   page.on('requestfailed',request=>{
    const path=new URL(request.url()).pathname
    const error=request.failure()?.errorText
+   const energyRead=energyReads.get(request)
+   if(energyRead)energyRead.error=error
    if(path.startsWith('/rest/v1/')&&error!=='net::ERR_ABORTED')report.apiFailures.push({width,path,error})
   })
   await page.route('**/*',async route=>{
    const req=route.request(),url=req.url()
    if(!['GET','HEAD','OPTIONS'].includes(req.method())||/functions\/v1|analytics|telemetry|search-runs|considerations/.test(url)){report.blocked.push(url);return route.abort()}
+   if(injectEnergy&&!injectedEnergy&&req.method()==='GET'&&energyUrl(new URL(url))){
+    injectedEnergy=true
+    return route.fulfill({status:503,json:{code:'intentional_fixture_outage'},headers:{'access-control-allow-origin':'*'}})
+   }
    if(url.startsWith(BASE)||url.startsWith('https://gnosbstdatkytsyxuapt.supabase.co/rest/v1/')||url.startsWith('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/')||req.resourceType()==='image')return route.continue()
    return route.abort()
   })
@@ -58,7 +72,7 @@ try{
   const knownText=await known.innerText()
   const knownAmount=await known.locator('.explore-energy-result > strong').innerText()
   const lowerCandidateName=await known.locator('.research-result-identity > strong').innerText()
-  const beforeEnergyReads=energyReads
+  const beforeEnergyReads=energyReads.size
   await known.locator('.research-result-card').click();await page.locator('.research-quick-view').waitFor()
   await capture('energy-quick-view','.research-quick-view')
   const quick=page.locator('.research-quick-view')
@@ -72,7 +86,7 @@ try{
   await unknownEnergy.locator('.research-result-card').click();await quick.waitFor()
   assert.match(await quick.innerText(),/선택한 최대 열량.*350 kcal\/100g 이하/)
   assert.match(await quick.innerText(),/이 열량 이하인지 확인하지 못했습니다/)
-  assert.equal(energyReads,beforeEnergyReads,'quick views reuse the current energy read')
+  assert.equal(energyReads.size,beforeEnergyReads,'quick views reuse the current energy read')
   await capture('energy-unknown','.research-quick-view')
 
   await page.goto(BASE+'?view=workspace&mode=explore&applied=1&feed='+encodeURIComponent('건식')+'&age=adult&avoidIngredients=salmon',{waitUntil:'domcontentloaded'})
@@ -144,7 +158,8 @@ try{
   await page.getByRole('heading',{name:'그대로 두고 싶은 점'}).waitFor()
   await (await button('건식 유지')).click();await page.locator('.switch-step-actions .switch-primary-action').click()
   await page.locator('.switch-candidate-row').first().waitFor({timeout:45000})
-  const switchEnergyReadsBefore=energyReads
+  const switchEnergyReadsBefore=energyReads.size
+  injectEnergy=width===injectedWidth
   await (await button('후보 열량 살펴보기')).click()
   for(let attempt=0;attempt<2;attempt++){
    await page.waitForFunction(()=>document.querySelector('.switch-energy-baseline')?.textContent.includes('370')
@@ -161,6 +176,26 @@ try{
   await page.waitForFunction(()=>document.querySelector('.switch-energy-baseline')?.textContent.includes('370'),null,{timeout:45000})
   await page.waitForFunction(()=>document.querySelector('.switch-energy-refinement')?.textContent.includes('열량 확인 포장 · 3 kg'),null,{timeout:45000})
   assert.match(await page.locator('.switch-energy-refinement').innerText(),/사용 규격과 다른 포장에서 확인/)
+  // A transient HTTP failure plus user retry is not a duplicate successful read.
+  // Preserve the stronger check that no new request (successful or not) starts after the list is ready.
+  const setupReads=[...energyReads.values()].slice(switchEnergyReadsBefore)
+  let expectedOffset=0, failed=false
+  for(const {offset,status,error} of setupReads){
+   // A visible retry can restart paging; a typed automatic retry repeats
+   // only the page that failed. No retry is valid after success at that offset.
+   if(offset===0&&expectedOffset>0&&failed)expectedOffset=0
+   assert.equal(offset,expectedOffset,'energy paging proceeds in order within each successful attempt')
+   failed=Boolean(error||status<200||status>=300)
+   if(!failed)expectedOffset+=1000
+  }
+  assert.ok(!failed&&expectedOffset>0,'the last energy read must succeed')
+  if(width===injectedWidth){
+   assert.ok(injectedEnergy&&setupReads.some(({status})=>status===503),'fault fixture must fail a real energy request')
+   assert.ok(report.energyRetries?.some(retry=>retry.width===width),'the existing retry button recovers the injected failure')
+  }
+  report.energyRequests??=[]
+  report.energyRequests.push({width,setupReads,injectedEnergy})
+  const switchEnergyReadyReads=energyReads.size
   await page.locator('.switch-energy-lower input').check()
   await page.locator('.switch-energy-refinement').scrollIntoViewIfNeeded()
   await capture('switch-energy-controls','.switch-energy-refinement')
@@ -214,7 +249,7 @@ try{
   await page.getByRole('button',{name:'← 후보 목록으로',exact:true}).click();await page.locator('.switch-candidate-inspector').waitFor()
   assert.match(await page.locator('.switch-candidate-inspector').innerText(),/AATU/)
   assert.equal(await page.locator('.switch-energy-lower input').isChecked(),true)
-  assert.equal(energyReads,switchEnergyReadsBefore+1,'energy list and inspector share a single energy-only read')
+  assert.equal(energyReads.size,switchEnergyReadyReads,'filter, inspector, comparison and return must reuse the completed energy read')
   await capture('switch-energy-return','.switch-candidate-inspector')
   report.observations.push({width,case:'switch-energy-list',lowerCount,unknownCount,sourcePackageMismatchVisible:true,lowerFilterPreserved:true})
   await context.close()

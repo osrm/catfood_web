@@ -7,7 +7,7 @@ import { readJourneyRecords, writeJourneyRecords, journeyRecordsStorageAvailable
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
-import ProductDetail from './ProductDetail'
+import ProductDetailRoute from './ProductDetailRoute'
 import { useIngredientListReasons, IngredientListReason, IngredientReasonStatus } from './IngredientListReason'
 import { DecisionPurposeEditor, DecisionPurposeSummary } from './DecisionPurpose'
 import IngredientSourceFilterPanel from './IngredientSourceFilter'
@@ -2301,7 +2301,7 @@ export default function SwitchFlow({
   }
 
   if (detailProduct && !compareOpen) {
-    return <ProductDetail product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={detailProduct.product_id !== currentProduct?.product_id ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={detailProduct.product_id !== currentProduct?.product_id ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
+    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={detailProduct.product_id !== currentProduct?.product_id ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={detailProduct.product_id !== currentProduct?.product_id ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
   }
 
   if (currentProductId && !currentProduct) {

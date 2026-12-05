@@ -581,6 +581,8 @@ export default function App() {
     const validIds = new Set(products.map((product) => product.product_id))
     if (products.length) {
       const current = snapshot(), clean = sanitizeProductNavigation(current, validIds, new Set(products.map((product) => product.brand)))
+      // Shared detail links need a recoverable unavailable state instead of silently becoming search.
+      if (detailWithoutReturnList) clean.detailProductId = current.detailProductId
       if (navigationSearch(clean) !== navigationSearch(current)) { applyNavigation(clean); replaceHistory(clean, (window.history.state ?? {}) as HistoryPayload) }
     }
     const cleanSwitch = sanitizeSwitchSessionForCatalog(switchSessionRef.current, validIds)
@@ -706,10 +708,11 @@ export default function App() {
   const detailProduct = detailProductId ? products.find((product) => product.product_id === detailProductId) ?? null : null
   // External /foods/ entries load a detail-only LOOKUP URL without an actual list to return to.
   // Internal detail history and explicit search/condition context retain their normal back path.
-  const detailWithoutReturnList = Boolean(detailProduct) && mode === 'lookup'
+  const detailWithoutReturnList = Boolean(detailProductId) && screen === 'workspace' && mode === 'lookup'
     && !(window.history.state as HistoryPayload | null)?.catfoodDetailEntry
     && !lookupQuery.trim() && !comparisonCriteriaApplied && !selectedId && !compareOpen
     && countActiveConditions(search, refine) === 0
+  const unavailableSharedDetail = detailWithoutReturnList && !detailProduct && !loading && !error
 
   // The comparison lives in a deferred chunk. Focus only after its actual
   // overview node is mounted, not when the navigation state first changes.
@@ -1005,7 +1008,13 @@ export default function App() {
     pushHistory(snapshot({ screen: 'workspace', mode: nextMode, lookupQuery: nextMode === 'lookup' ? query : '', search: INITIAL_SEARCH, refine: INITIAL_REFINE, comparisonCriteriaApplied: false, editingConditions: nextEditingConditions, selectedId: null, visibleCount: count, compareIds: [], compareOpen: false, compareTab: 'overview', detailProductId: null, detailTab: 'overview' }))
   }
   function goHome() { pendingCompareReturnIds.current = null; setScreen('home'); setSelectedId(null); setCompareOpen(false); setDetailProductId(null); pushHistory(snapshot({ screen: 'home', selectedId: null, compareOpen: false, detailProductId: null, detailTab: 'overview' })) }
-  function changeLookupQuery(value: string) { pendingRestore.current = null; setLookupQuery(value); setVisibleCount(120); setSelectedId(null); replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null })) }
+  function changeLookupQuery(value: string) {
+    pendingRestore.current = null
+    setLookupQuery(value); setVisibleCount(120); setSelectedId(null)
+    const detailReset = unavailableSharedDetail ? { detailProductId: null, detailTab: 'overview' as const } : {}
+    if (unavailableSharedDetail) { setDetailProductId(null); setDetailTab('overview') }
+    replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null, ...detailReset }))
+  }
   function loadMore() { const nextCount = visibleCount + (mode === 'explore' ? 40 : 120); setVisibleCount(nextCount); replaceHistory(snapshot({ visibleCount: nextCount })) }
   function focusLookupInput() { document.querySelector<HTMLInputElement>('.lookup-input')?.focus() }
 
@@ -1122,6 +1131,11 @@ export default function App() {
     if (loading) return <div className="state-message"><strong>제품 데이터를 불러오는 중입니다.</strong></div>
     if (mode === 'explore' && editingConditions) return <div className="state-message"><strong>조건을 골라 주세요.</strong><span>조건을 선택한 뒤 ‘이 조건으로 찾기’를 눌러 주세요.</span></div>
     if (mode === 'explore' && energyPending) return <div className="state-message" role={energyError ? 'alert' : 'status'}><strong>{energyError ? '열량을 불러오지 못했습니다.' : '열량을 확인하고 있습니다.'}</strong><span>선택한 조건과 비교 목록은 유지됩니다.</span>{energyError ? <button className="state-retry" type="button" onClick={retryEnergy}>열량 다시 불러오기</button> : null}<button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button></div>
+    if (unavailableSharedDetail) return <div className="state-message" role="status">
+      <strong>링크의 제품을 찾을 수 없습니다.</strong>
+      <span>현재 공개 제품 목록에서 확인할 수 없는 링크입니다.</span>
+      <button className="state-retry" type="button" onClick={focusLookupInput}>제품명으로 다시 찾기</button>
+    </div>
     if (mode === 'lookup' && !lookupQuery.trim()) return <div className="state-message"><strong>브랜드 또는 제품명을 입력해 주세요.</strong><span>일부만 입력해도 검색할 수 있습니다.</span></div>
     if (lookupPackageIncomplete && lookupNameOnly) return <div className="state-message">
         <strong>{packageStatus === 'error' ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>

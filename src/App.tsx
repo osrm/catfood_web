@@ -1348,7 +1348,7 @@ export default function App() {
     ? resumableCurrent ? resumableCurrent.brand + ' · ' + resumableCurrent.canonical_name : '이전 작업'
     : switchSession.query ? '현재 사료 검색 중' : null
   if (screen === 'home') return <>{journeyOverlays}<Home products={products} productCount={products.length} loading={loading} error={Boolean(error)} onRetryCatalog={loadCatalog} onStart={startFromHome} switchProgress={switchProgress} onRestartSwitch={() => restartSwitch()} /></>
-  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading || (!error && packageStatus === 'loading')} error={error} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
+  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading} error={error} packageStatus={packageStatus} onRetryPackages={loadPackageLabels} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
 
   const paneTitle = mode === 'explore' ? '조건으로 찾기' : '제품 찾기'
   const paneDescription = mode === 'explore' ? '필요한 항목만 골라주세요. 선택하지 않아도 전체 제품을 볼 수 있습니다.' : null

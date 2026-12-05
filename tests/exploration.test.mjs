@@ -627,6 +627,50 @@ test('package-qualified lookup matches confirmed individual sizes, retains numer
   assert.deepEqual(ids('Test 습식 1kg'), [], 'volume is not equivalent to weight')
 })
 
+test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
+  products = catalog(2)
+  const first = products[0].product_id
+  let resolvePackages
+  const blockedPackages = new Promise(resolve => { resolvePackages = resolve })
+  const fetchFixture = globalThis.fetch
+  let packageReads = 0
+  globalThis.fetch = async (input, init) => {
+    if (new URL(input).pathname.endsWith('/catalog_package_options') && ++packageReads === 1) return blockedPackages
+    return fetchFixture(input, init)
+  }
+  const query = async value => {
+    const input = document.querySelector('.lookup-input')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+  }
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000')
+  await act(async () => root.render(createElement(app.App)))
+  assert.equal(packageReads, 1, 'the package request is still held')
+  assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
+  assert.match(document.querySelector('.research-result-packages').textContent, /판매 규격 확인 중/)
+  await click(rows('button.research-result-compare[aria-pressed]')[0])
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
+  await query('Product 000 2kg')
+  assert.match(document.querySelector('.state-message').textContent, /판매 규격을 확인하고 있습니다/)
+  assert.equal(rows('.research-result-card').length, 0)
+  await act(async () => resolvePackages(new Response('', { status: 503 })))
+  assert.match(document.querySelector('.state-message').textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.doesNotMatch(document.querySelector('.state-message').textContent, /검색 결과가 없습니다/)
+  assert.equal(document.querySelector('.lookup-input').value, 'Product 000 2kg')
+  packageOptions = [{ product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 }]
+  await click('판매 규격 다시 불러오기')
+  assert.equal(document.activeElement.id, 'research-results-title')
+  assert.equal(packageReads, 2)
+  assert.equal(requests.filter(request => request.path.endsWith('/effective_product_catalog_summary')).length, 1, 'retry does not reload the catalog')
+  assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
+  assert.equal(document.querySelector('.research-package-match').textContent, '2 kg')
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
+  await query('Product 000 3kg')
+  assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
+})
+
 test('LOOKUP and both SWITCH search surfaces share confirmed package matching', async () => {
   products = catalog(2)
   Object.assign(products[0], {
@@ -830,12 +874,14 @@ test('catalog loads all package options despite the API 1000-row cap', async () 
   const loaded = await app.fetchCatalog()
   assert.equal(packageOptions.length, 1198)
   assert.equal(loaded.length, 599)
-  assert.ok(loaded.every((product) => product.available_package_labels.length === 2))
+  const allPackageLabels = await app.fetchCatalogPackageLabels()
+  assert.ok(loaded.every((product) => allPackageLabels.get(product.product_id)?.length === 2))
   const queries = requests.filter((request) => request.path.endsWith('/catalog_package_options'))
   assert.deepEqual(queries.map((request) => new URLSearchParams(request.query).get('offset')), ['0', '1000'])
   assert.ok(queries.every((request) => new URLSearchParams(request.query).get('select') === 'product_id,variant_id,package_size_text,package_weight_g,units_per_sale,sale_total_weight_g,display_rank'))
   assert.equal(requests.some((request) => request.path.endsWith('/switch_current_variant_options')), false, 'catalog packaging must not use the full SWITCH view')
   packageFailureOffset = 1000
+  await assert.rejects(app.fetchCatalogPackageLabels(), /Package API/)
   const fallback = await app.fetchCatalog()
   assert.equal(fallback.length, 599, 'package failure must not hide the catalog')
   assert.ok(fallback.every((product) => product.available_package_labels.length === 0), 'partial pages must not appear to be a complete package list')

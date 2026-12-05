@@ -127,6 +127,7 @@ test('catalog does not retry a schema error or hide products when package option
    init.signal?.throwIfAborted()
    return fallback(input,init)
  }
+ await assert.rejects(app.fetchCatalogPackageLabels(), { name: 'TimeoutError' })
  const products=await app.fetchCatalog()
  assert.equal(products.length,rows.length)
  assert.ok(products.every(row=>row.available_package_labels.length===0))

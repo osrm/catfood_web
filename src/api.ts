@@ -588,17 +588,7 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogProduct
   url.searchParams.set('order', 'brand.asc,canonical_name.asc')
   url.searchParams.set('limit', '1000')
 
-  const catalogRequest = readCatalogSummary(url, requestHeaders(publishableKey), signal)
-  const packageTimeout = AbortSignal.timeout(6000)
-  const packageSignal = signal ? AbortSignal.any([signal, packageTimeout]) : packageTimeout
-  const packageRequest = fetchCatalogPackageOptions(packageSignal).catch((error: unknown) => {
-    signal?.throwIfAborted()
-    if (error instanceof DOMException && error.name === 'AbortError') throw error
-    return []
-  })
-  const [rawProducts, packageRows] = await Promise.all([catalogRequest, packageRequest])
-  const packages = packageLabelsByProduct(packageRows)
-
+  const rawProducts = await readCatalogSummary(url, requestHeaders(publishableKey), signal)
   return rawProducts.filter(value => !hiddenProductIds.has(value.product_id)).map((value) => normalizeProduct({
     ...value,
     ingredient_term_result_count: null,
@@ -607,8 +597,18 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogProduct
     flavor_associated_ingredient_terms: null,
     reviewed_not_found_ingredient_terms: null,
     insufficient_evidence_ingredient_terms: null,
-    available_package_labels: packages.get(value.product_id) ?? [],
+    available_package_labels: [],
   }))
+}
+
+// Keep this optional enrichment separate so it cannot delay product names or
+// publish a partial set after a later page fails.
+export async function fetchCatalogPackageLabels(signal?: AbortSignal): Promise<Map<string, string[]>> {
+  const timeout = AbortSignal.timeout(6000)
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const rows = await fetchCatalogPackageOptions(requestSignal)
+  requestSignal.throwIfAborted()
+  return packageLabelsByProduct(rows)
 }
 
 // Shared validation keeps incomplete reads distinct from loaded empty facts.

@@ -205,6 +205,31 @@ test('detail preserves supplemental raw ingredients without parsed names', async
   assert.match(document.body.textContent, /Primary declaration/)
 })
 
+test('an unavailable shared detail link explains the problem without losing the saved comparison', async () => {
+  products = catalog(2)
+  const unavailable = 'product_unavailable_shared', kept = products[0].product_id
+  catalogFailure = true
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&detail=' + unavailable + '&compare=' + kept)
+  await act(async () => root.render(createElement(app.App)))
+  assert.match(document.querySelector('.state-message').textContent, /제품 데이터를 불러오지 못했습니다/)
+  assert.doesNotMatch(document.querySelector('.state-message').textContent, /링크의 제품을 찾을 수 없습니다/)
+  catalogFailure = false
+  await click('다시 시도')
+  assert.match(document.querySelector('.state-message').textContent, /링크의 제품을 찾을 수 없습니다/)
+  assert.equal(new URL(window.location.href).searchParams.get('detail'), unavailable)
+  assert.equal(requests.some(r => r.path.endsWith('/switch_current_variant_options')), false, 'do not fetch details for an unavailable product')
+  await click('제품명으로 다시 찾기')
+  const input = document.querySelector('.lookup-input')
+  assert.equal(document.activeElement,input)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'Product 000')
+    input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  })
+  assert.deepEqual(rows('.research-result-card').map(row=>row.dataset.productId),[kept])
+  assert.equal(new URL(window.location.href).searchParams.has('detail'),false)
+  assert.equal(new URL(window.location.href).searchParams.get('compare'),kept)
+})
+
 test('detail distinguishes a timeout from missing facts and retries successfully', async () => {
   const fallbackFetch = globalThis.fetch
   let failing = true

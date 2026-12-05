@@ -1647,3 +1647,18 @@ test('LOOKUP quick view shows actual animal sources even when an advertised reci
   assert.match(inspector.textContent, /계란·유제품.*계란/s)
   assert.equal(requests.filter(r => r.path.endsWith('/compare_product_ingredients_scoped')).length, 1, 'only opened product loads ingredient source')
 })
+
+test('exact product names and brand aliases stay above partial results even past the picker display cap',()=>{
+  const partial=Array.from({length:81},(_,i)=>({
+    product_id:'product_partial_'+i,brand:'로얄캐닌',canonical_name:'연어 레시피 성묘 '+i,
+    available_package_labels:['2 kg'],
+  }))
+  const wrongSize={product_id:'product_wrong_size',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg']}
+  const exact={product_id:'product_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg']}
+  const fixture=[wrongSize,...partial,exact]
+  const ids=query=>app.lookupCatalog(fixture,query).map(p=>p.product_id)
+  assert.deepEqual(ids('연어 레시피').slice(0,4),[wrongSize.product_id,exact.product_id,partial[0].product_id,partial[1].product_id])
+  assert.deepEqual(ids('Royal Canin 연어 레시피 2킬로'),[exact.product_id,...partial.map(p=>p.product_id)])
+  assert.deepEqual(ids('로얄캐닌'),fixture.map(p=>p.product_id),'brand-only ordering stays unchanged')
+  assert.deepEqual(ids('연어 레시피 12kg'),[],'exact name cannot bypass package evidence')
+})

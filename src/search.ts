@@ -283,16 +283,21 @@ export function lookupCatalog(products: CatalogProduct[], query: string): Catalo
   if (!lookupNeedle) return []
   const terms = [...new Set(nameQuery.trim().split(/\s+/u).map(normalizedLookupText).filter(Boolean))]
 
-  return products.filter((product) => {
+  // Only move exact identities ahead of partial matches. Keep the original
+  // catalog order in both groups; this is not a quality ranking.
+  const exact: CatalogProduct[] = []
+  const partial = products.filter((product) => {
     if (!matchesConfirmedPackages(product, amounts)) return false
     const brandLabels = [product.brand, ...confirmedBrandAliases(product.brand)]
-    const values = [
-      `${product.brand} ${product.canonical_name}`,
-      ...confirmedBrandAliases(product.brand).map((alias) => `${alias} ${product.canonical_name}`),
-    ]
-    if (values.some((value) => normalizedText(value).includes(originalNeedle) || normalizedLookupText(value).includes(lookupNeedle))) return true
-    if (terms.length < 2) return false
     const name = normalizedLookupText(product.canonical_name)
+    const values = brandLabels.map(brand => `${brand} ${product.canonical_name}`)
+    const normalizedLabels = values.map(normalizedLookupText)
+    if (name === lookupNeedle || normalizedLabels.includes(lookupNeedle)) {
+      exact.push(product)
+      return false
+    }
+    if (values.some((value, index) => normalizedText(value).includes(originalNeedle) || normalizedLabels[index].includes(lookupNeedle))) return true
+    if (terms.length < 2) return false
     if (terms.every((term) => name.includes(term))) return true
     // A recognized brand label must not satisfy a missing product-name term.
     return brandLabels.some((label) => {
@@ -304,6 +309,7 @@ export function lookupCatalog(products: CatalogProduct[], query: string): Catalo
       return false
     })
   })
+  return [...exact, ...partial]
 }
 
 export type ComparisonCriteriaDifference = {

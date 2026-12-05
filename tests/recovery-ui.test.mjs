@@ -561,3 +561,44 @@ test('comparison retries only missing evidence package labels without reloading 
   assert.equal(nutritionReads, 1)
   assert.deepEqual(reads, [ids[0], ids[1], ids[0]])
 })
+
+test('SWITCH current name lookup is independent of package reads and retries an exact size without a false zero', async () => {
+  window.history.replaceState(null, '', '/?view=workspace&mode=switch')
+  const current = product('product_000000000131', 'Alpha Recipe')
+  const first = deferred(), retry = deferred()
+  let catalogCalls = 0, packageCalls = 0
+  requestHandler = async (url) => {
+    if (url.pathname.endsWith('/effective_product_catalog_summary')) {
+      catalogCalls++
+      return Response.json([current])
+    }
+    if (url.pathname.endsWith('/catalog_package_options')) {
+      packageCalls++
+      return (packageCalls === 1 ? first : retry).promise
+    }
+    return Response.json([])
+  }
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => document.body.textContent.includes('제품 1개'), 'catalog names ready independently of package labels')
+  const input = document.querySelector('.switch-find-search input')
+  await setInput(input, 'Alpha Recipe')
+  assert.equal(all('.switch-find-result').length, 1)
+  await setInput(input, 'Alpha Recipe (2kg)')
+  assert.match(document.body.textContent, /판매 규격을 확인하고 있습니다/)
+  assert.doesNotMatch(document.body.textContent, /0개 표시|검색 결과가 없습니다/)
+  await resolveInAct(first, new Response('unavailable', { status: 503 }))
+  await waitForUi(() => document.body.textContent.includes('판매 규격을 불러오지 못했습니다'), 'package read error')
+  await click('용량 빼고 검색')
+  assert.equal(input.value, 'Alpha Recipe')
+  assert.ok(document.activeElement === input)
+  assert.equal(all('.switch-find-result').length, 1)
+  await setInput(input, 'Alpha Recipe (2kg)')
+  await click('판매 규격 다시 불러오기')
+  assert.equal(input.value, 'Alpha Recipe (2kg)')
+  assert.ok(document.activeElement === input)
+  assert.equal(catalogCalls, 1)
+  assert.equal(packageCalls, 2)
+  await resolveInAct(retry, Response.json([{ ...variant(current.product_id, 'exact-2kg', '2 kg'), package_weight_g: 2000, sale_total_weight_g: 2000 }]))
+  await waitForUi(() => all('.switch-find-result').length === 1, 'confirmed size match after retry')
+  assert.match(all('.switch-find-result')[0].textContent, /2 kg/)
+})

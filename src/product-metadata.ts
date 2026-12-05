@@ -1,12 +1,16 @@
 import entries from '../data/entry-products.json'
 import type { CatalogProduct } from './api'
 
-// Entry pages boot the same App at the project root. Metadata must follow
-// actual navigation instead of retaining a previous product's canonical.
-export function setProductMetadata(product: CatalogProduct) {
+// Entry pages boot the same App at the project root. Build public links from
+// identity alone; do not copy the user's query, comparison, tab or fragment.
+export function publicProductUrl(productId: string): URL {
   const base = new URL(window.location.pathname, window.location.origin)
-  const entry = entries.products.find(row => row.productId === product.product_id)
-  const canonical = entry ? new URL(`foods/${entry.slug}/`, base) : new URL(`?view=workspace&mode=lookup&detail=${encodeURIComponent(product.product_id)}`, base)
+  const entry = entries.products.find(row => row.productId === productId)
+  return entry ? new URL(`foods/${entry.slug}/`, base) : new URL(`?view=workspace&mode=lookup&detail=${encodeURIComponent(productId)}`, base)
+}
+
+export function setProductMetadata(product: CatalogProduct) {
+  const canonical = publicProductUrl(product.product_id)
   const title = `${product.brand} ${product.canonical_name} — 제품 정보 | CATFOOD`
   const description = `${product.brand} ${product.canonical_name}의 원재료와 영양 정보를 확인하세요.`
   const meta = (selector: string, attributes: Record<string, string>) => {

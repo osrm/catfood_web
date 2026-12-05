@@ -1309,6 +1309,33 @@ test('energy units, scope and URL parsing do not turn unknown or a different for
  assert.equal(app.navigationSearch({...valid,mode:'switch'}).includes('energyMax'),false)
 })
 
+test('keyboard returns from comparison to the dock or list after removing the final product', async () => {
+  products = catalog(2)
+  const id = products[0].product_id
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product&compare=' + id)
+  await act(async () => root.render(createElement(app.App)))
+  const dock = () => document.querySelector('.switch-compare-dock button')
+  dock().focus()
+  await click(dock())
+  const back = button('제품 목록으로')
+  back.focus()
+  await act(async () => {
+    back.click()
+    await waitForUi(() => Boolean(dock()), 'compare dock returns')
+  })
+  assert.equal(document.activeElement, dock())
+  await click(dock())
+  const remove = document.querySelector('.compare-stage .compare-remove') ?? button('비교에서 제거')
+  assert.ok(remove)
+  remove.focus()
+  await act(async () => {
+    remove.click()
+    await waitForUi(() => Boolean(document.getElementById('research-results-title')), 'catalog returns')
+  })
+  assert.equal(dock(), null)
+  assert.equal(document.activeElement.id, 'research-results-title')
+})
+
 test('energy is lazy, keeps unknowns and unofficial weight features, preserves basket, and reuses the read',async()=>{
  products=catalog(4);products[0].features=['weight_management']
  energyData=[energyFixture(0,400,{kcal_per_kg:3485}),energyFixture(1,422),energyFixture(2,null),energyFixture(3,500,{observation_scope:'formula',is_current_resolved_formula:false})]

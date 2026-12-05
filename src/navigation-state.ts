@@ -44,7 +44,8 @@ export function parseNavigationState(searchString: string): NavigationState {
   const rawMode = params.get('mode') as AppMode | null
   const mode = rawMode && MODES.has(rawMode) ? rawMode : 'explore'
   const requestedWorkspace = params.get('view') === 'workspace' || params.has('detail') || params.has('compare') || params.has('q') || params.has('applied') || params.has('criteria')
-  const visible = Number.parseInt(params.get('visible') ?? '', 10)
+  const rawVisible = params.get('visible') ?? ''
+  const visible = /^\d+$/.test(rawVisible) ? Number(rawVisible) : 0
   const compareIds = unique(csv(params.get('compare')), 5)
   const rawDetailTab = params.get('detailTab') as DetailTab | null
   const rawCompareTab = params.get('compareTab') as CompareTab | null
@@ -66,7 +67,8 @@ export function parseNavigationState(searchString: string): NavigationState {
     comparisonCriteriaApplied: params.get('criteria') === '1' || params.get('applied') === '1',
     editingConditions: mode === 'explore' ? params.get('applied') !== '1' : false,
     selectedId: params.get('selected') || null,
-    visibleCount: Number.isFinite(visible) && visible > 0 ? Math.min(visible, 1000) : mode === 'lookup' ? 120 : 40,
+    // The result list slices actual catalog rows; the requested count does not allocate rows.
+    visibleCount: Number.isSafeInteger(visible) && visible > 0 ? visible : mode === 'lookup' ? 120 : 40,
     compareIds,
     compareOpen: params.get('compareOpen') === '1' && compareIds.length > 0,
     compareTab: rawCompareTab && COMPARE_TABS.has(rawCompareTab) ? rawCompareTab : 'overview',

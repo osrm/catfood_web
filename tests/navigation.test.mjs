@@ -1779,3 +1779,18 @@ test('unavailable shared comparison recovers to focused search with the remainin
   assert.equal(app.parseNavigationState(window.location.search).compareOpen, false)
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
 })
+
+test('expanded results round-trip through navigation beyond the catalog page size', () => {
+  for (const mode of ['explore', 'lookup']) {
+    const search = '?view=workspace&mode=' + mode + '&applied=1'
+    const fallback = mode === 'lookup' ? 120 : 40
+    for (const count of [1000, 1040, 1120, Number.MAX_SAFE_INTEGER]) {
+      const state = app.parseNavigationState(search + '&visible=' + count)
+      assert.equal(state.visibleCount, count)
+      assert.equal(app.parseNavigationState(app.navigationSearch(state)).visibleCount, count)
+    }
+    for (const count of ['', '0', '-100', '1.5', '1000x', '1e4', '9007199254740992']) {
+      assert.equal(app.parseNavigationState(search + '&visible=' + count).visibleCount, fallback)
+    }
+  }
+})

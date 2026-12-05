@@ -930,7 +930,9 @@ test('SWITCH candidate nutrition manual retry clears the failed request key and 
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 2)
   const retry = [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === '후보 다시 시도')
   assert.ok(retry)
+  retry.focus()
   await click(retry)
+  assert.equal(document.activeElement.id, 'compare-tab-nutrition', 'focus returns to the selected tab after the retry disappears')
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 3)
   assert.match(document.body.textContent, /422 kcal\/100g/)
 })
@@ -1021,8 +1023,11 @@ test('SWITCH unknown recipes read a five-product composition batch plus current 
   assert.match(document.querySelector('.compare-stage').textContent, /Candidate ingredient original/)
   assert.doesNotMatch(document.querySelector('.compare-stage').textContent, /Current ingredient original/)
   failCurrent = false
-  await click([...document.querySelectorAll('button')].find((node) => node.textContent === '현재 사료 다시 시도'))
+  const retry = [...document.querySelectorAll('button')].find((node) => node.textContent === '현재 사료 다시 시도')
+  retry.focus()
+  await click(retry)
   await settle()
+  assert.equal(document.activeElement.id, 'compare-tab-ingredients')
   assert.match(document.querySelector('.compare-stage').textContent, /Current ingredient original/)
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 3, 'manual current retry leaves successful candidate batch intact')
   const after = requests.length

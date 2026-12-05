@@ -558,7 +558,7 @@ async function fetchCatalogPackageOptions(signal?: AbortSignal): Promise<Catalog
   }
 }
 
-async function readCatalogSummary(url: URL, headers: HeadersInit, signal?: AbortSignal): Promise<CatalogProduct[]> {
+async function readCatalogSummary(url: URL, headers: HeadersInit, signal?: AbortSignal): Promise<unknown> {
   const retryDelays = [750, 1500]
   for (let attempt = 0; ; attempt += 1) {
     signal?.throwIfAborted()
@@ -567,7 +567,7 @@ async function readCatalogSummary(url: URL, headers: HeadersInit, signal?: Abort
     const delay = retryDelays[attempt]
     try {
       const response = await fetch(url, { headers, signal: attemptSignal })
-      if (response.ok) return (await response.json()) as CatalogProduct[]
+      if (response.ok) return response.json()
       if (delay === undefined || !await isStatementTimeout(response)) {
         const detail = (await response.text()).slice(0, 240)
         throw new Error(`Catalog API ${response.status}: ${detail || response.statusText}`)
@@ -585,10 +585,27 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogProduct
   const { baseUrl, publishableKey } = apiConfig()
   const url = new URL(`${baseUrl}/rest/v1/effective_product_catalog_summary`)
   url.searchParams.set('select', CATALOG_FIELDS)
-  url.searchParams.set('order', 'brand.asc,canonical_name.asc')
-  url.searchParams.set('limit', '1000')
+  url.searchParams.set('order', 'brand.asc,canonical_name.asc,product_id.asc')
+  const pageSize = 1000
+  url.searchParams.set('limit', String(pageSize))
 
-  const rawProducts = await readCatalogSummary(url, requestHeaders(publishableKey), signal)
+  const headers = requestHeaders(publishableKey)
+  const rawProducts: CatalogProduct[] = []
+  const seen = new Set<string>()
+  for (let offset = 0; ; offset += pageSize) {
+    url.searchParams.set('offset', String(offset))
+    const page = await readCatalogSummary(url, headers, signal)
+    signal?.throwIfAborted()
+    if (!Array.isArray(page) || page.length > pageSize) throw new Error('Invalid catalog response')
+    for (const row of page) {
+      if (!row || typeof row.product_id !== 'string' || !row.product_id || seen.has(row.product_id)) {
+        throw new Error('Incomplete catalog response')
+      }
+      seen.add(row.product_id)
+      rawProducts.push(row)
+    }
+    if (page.length < pageSize) break
+  }
   return rawProducts.filter(value => !hiddenProductIds.has(value.product_id)).map((value) => normalizeProduct({
     ...value,
     ingredient_term_result_count: null,
@@ -617,24 +634,33 @@ async function fetchIngredientFacts(productIds: string[], signal?: AbortSignal, 
   const url = new URL(`${baseUrl}/rest/v1/effective_product_catalog_summary`)
   url.searchParams.set('select', ['product_id', ...CATALOG_INGREDIENT_FIELDS].join(','))
   url.searchParams.set('order', 'product_id.asc')
-  url.searchParams.set('limit', productId ? '1' : '1000')
+  const pageSize = productId ? 1 : 1000
+  url.searchParams.set('limit', String(pageSize))
   if (productId) url.searchParams.set('product_id', `eq.${productId}`)
-  const response = await fetchAfterStatementTimeout(url, { signal, headers: requestHeaders(publishableKey) })
-  if (!response.ok) throw new Error(`Ingredient facts API ${response.status}`)
-  const payload: unknown = await response.json()
+  const headers = requestHeaders(publishableKey)
   const expected = new Set(productIds)
   const seen = new Set<string>()
-  if (!Array.isArray(payload)) throw new Error('Invalid ingredient facts response')
-  // The shared API still contains hidden products. Ignore only those identities;
-  // missing, unexpected or malformed visible-product facts must still fail validation.
-  const rows = payload.filter(row => !hiddenProductIds.has(row?.product_id))
-  for (const row of rows) {
-    if (!row || typeof row !== 'object' || !expected.has(row.product_id) || seen.has(row.product_id)
-      || !Number.isInteger(row.ingredient_term_result_count) || row.ingredient_term_result_count < 0
-      || CATALOG_INGREDIENT_FIELDS.slice(1).some(field => !Array.isArray(row[field]) || row[field].some((value: unknown) => typeof value !== 'string'))) {
-      throw new Error('Incomplete ingredient facts response')
+  const rows: Array<Record<string, unknown>> = []
+  for (let offset = 0; ; offset += pageSize) {
+    signal?.throwIfAborted()
+    if (!productId) url.searchParams.set('offset', String(offset))
+    const response = await fetchAfterStatementTimeout(url, { signal, headers })
+    if (!response.ok) throw new Error(`Ingredient facts API ${response.status}`)
+    const page: unknown = await response.json()
+    signal?.throwIfAborted()
+    if (!Array.isArray(page) || page.length > pageSize) throw new Error('Invalid ingredient facts response')
+    for (const row of page) {
+      // Ignore only known hidden identities; no visible row may be missing or repeated.
+      if (hiddenProductIds.has(row?.product_id)) continue
+      if (!row || typeof row !== 'object' || !expected.has(row.product_id) || seen.has(row.product_id)
+        || !Number.isInteger(row.ingredient_term_result_count) || row.ingredient_term_result_count < 0
+        || CATALOG_INGREDIENT_FIELDS.slice(1).some(field => !Array.isArray(row[field]) || row[field].some((value: unknown) => typeof value !== 'string'))) {
+        throw new Error('Incomplete ingredient facts response')
+      }
+      seen.add(row.product_id)
+      rows.push(row)
     }
-    seen.add(row.product_id)
+    if (productId || page.length < pageSize) break
   }
   if (seen.size !== expected.size) throw new Error('Catalog changed or ingredient facts are incomplete')
   return rows.map(row => Object.fromEntries(['product_id', ...CATALOG_INGREDIENT_FIELDS].map(field => [field, row[field]])) as CatalogIngredientFacts)

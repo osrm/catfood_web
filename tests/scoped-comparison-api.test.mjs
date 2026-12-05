@@ -398,3 +398,49 @@ test('leaving scoped nutrition before retry aborts without starting a second rea
   await assert.rejects(api.fetchCompareNutrition(['product_a'], controller.signal), {name: 'AbortError'})
   assert.equal(requests, 1)
 })
+
+test('catalog and ingredient verification keep products beyond the public 1000-row response limit', async () => {
+  const ids = Array.from({ length: 1003 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
+  const pages = []
+  globalThis.fetch = async input => {
+    const url = new URL(input)
+    const facts = url.searchParams.get('select').includes('ingredient_term_result_count')
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    pages.push([facts, offset, url.searchParams.get('order')])
+    return Response.json(ids.slice(offset, offset + 1000).map(product_id => facts ? {
+      product_id, ingredient_term_result_count: 1, confirmed_present_ingredient_terms: ['chicken'],
+      direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
+      reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
+    } : { product_id, brand: 'Same Brand', canonical_name: 'Same Name' }))
+  }
+  const products = await api.fetchCatalog()
+  assert.deepEqual(products.map(p => p.product_id), ids)
+  const rows = await api.fetchCatalogIngredientFacts(ids)
+  assert.deepEqual(rows.map(r => r.product_id), ids)
+  assert.deepEqual(rows.at(-1).confirmed_present_ingredient_terms, ['chicken'])
+  assert.deepEqual(pages, [
+    [false, 0, 'brand.asc,canonical_name.asc,product_id.asc'], [false, 1000, 'brand.asc,canonical_name.asc,product_id.asc'],
+    [true, 0, 'product_id.asc'], [true, 1000, 'product_id.asc'],
+  ])
+})
+
+test('a failed or overlapping later page is never published as a complete catalog or ingredient verification', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
+  const fact = product_id => ({
+    product_id, ingredient_term_result_count: 0, confirmed_present_ingredient_terms: [],
+    direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
+    reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
+  })
+  for (const duplicate of [false, true]) {
+    globalThis.fetch = async input => {
+      const search = new URL(input).searchParams
+      const facts = search.get('select').includes('ingredient_term_result_count')
+      const make = facts ? fact : (product_id => ({ product_id }))
+      if (search.get('offset') === '1000') return duplicate
+        ? Response.json([make(ids[0])]) : new Response('unavailable', { status: 503 })
+      return Response.json(ids.map(make))
+    }
+    await assert.rejects(api.fetchCatalog(), /Catalog API 503|Incomplete catalog response/)
+    await assert.rejects(api.fetchCatalogIngredientFacts(ids), /Ingredient facts API 503|Incomplete ingredient facts response/)
+  }
+})

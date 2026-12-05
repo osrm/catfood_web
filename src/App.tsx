@@ -1,7 +1,7 @@
 import { JourneyDialog, JourneyCopy } from './JourneyReview'
 import { clearJourneyRecords, hasJourneyWork, readJourneyRecords } from './journey-records'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
 import Home from './Home'
@@ -295,6 +295,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [packageStatus, setPackageStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
   const packageRequest = useRef<AbortController | null>(null)
+  const moreResultsFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const pendingRestore = useRef<ListRestore | null>(null)
   const quickViewListRestore = useRef<ListRestore | null>(initialNavigation.selectedId
     ? ((typeof window !== 'undefined' ? window.history.state : null) as HistoryPayload | null)?.catfoodList ?? null : null)
@@ -726,6 +727,17 @@ export default function App() {
     // Start at the pair picker when there are more than two products.
     overview.scrollIntoView({ block: 'start', behavior: 'instant' })
   }, [])
+  useLayoutEffect(() => {
+    const pending = moreResultsFocus.current
+    if (!pending) return
+    moreResultsFocus.current = null
+    if (document.activeElement !== pending.trigger && document.activeElement !== document.body) return
+    // Use rendered order because condition evidence can group results.
+    const result = Array.from(document.querySelectorAll<HTMLElement>('.research-result-card[data-product-id]'))
+      .find(item => pending.added.has(item.dataset.productId ?? ''))
+    result?.focus()
+  }, [visibleCount])
+
   useEffect(() => { if (!compareOpen) pendingAvoidanceOverview.current = false }, [compareOpen])
   useEffect(() => {
     if (compareOpen || !returnToCompareDock.current) return
@@ -1015,7 +1027,17 @@ export default function App() {
     if (unavailableSharedDetail) { setDetailProductId(null); setDetailTab('overview') }
     replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null, ...detailReset }))
   }
-  function loadMore() { const nextCount = visibleCount + (mode === 'explore' ? 40 : 120); setVisibleCount(nextCount); replaceHistory(snapshot({ visibleCount: nextCount })) }
+  function loadMore(event: MouseEvent<HTMLButtonElement>) {
+    const nextCount = visibleCount + (mode === 'explore' ? 40 : 120)
+    // The newly shown cards are before the trigger in tab order. Only a
+    // non-pointer activation should advance focus into that new segment.
+    if (event.detail === 0) moreResultsFocus.current = {
+      trigger: event.currentTarget,
+      added: new Set(resultProducts.slice(visibleCount, nextCount).map(product => product.product_id)),
+    }
+    setVisibleCount(nextCount)
+    replaceHistory(snapshot({ visibleCount: nextCount }))
+  }
   function focusLookupInput() { document.querySelector<HTMLInputElement>('.lookup-input')?.focus() }
 
   function activeCriteria() {

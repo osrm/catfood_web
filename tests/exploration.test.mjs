@@ -308,6 +308,26 @@ async function switchResults() {
   await click('후보 제품 보기')
 }
 
+test('keyboard load more reaches the first new card and retains the comparison', async () => {
+  products = catalog(85)
+  const kept = products[0].product_id
+  window.history.replaceState(null, '', '/?view=workspace&mode=explore&applied=1&compare=' + kept)
+  await act(async () => root.render(createElement(app.App)))
+  assert.equal(rows('.research-result-card').length,40)
+  const firstMore=button('제품 더 보기')
+  firstMore.focus()
+  await click(firstMore)
+  assert.equal(rows('.research-result-card').length,80)
+  assert.equal(document.activeElement.dataset.productId,products[40].product_id)
+  const finalMore=button('제품 더 보기')
+  finalMore.focus()
+  await click(finalMore)
+  assert.equal(rows('.research-result-card').length,85)
+  assert.equal(button('제품 더 보기'),undefined)
+  assert.equal(document.activeElement.dataset.productId,products[80].product_id)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[kept])
+})
+
 for (const mode of ['explore', 'switch']) {
   test(`${mode}: reach every candidate, compare later products, preserve unchanged reapply, and report bounded V2 interaction context beyond 40`, async () => {
     if (mode === 'switch') products = catalog(86) // one current product + 85 candidates

@@ -3,7 +3,7 @@ import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
-import { readJourneyRecords, writeJourneyRecords, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
+import { readJourneyRecords, writeJourneyRecords, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
@@ -1381,14 +1381,23 @@ export default function SwitchFlow({
     queueJourneyDecision(row.id, kind, null, async () => generation === switchRunGeneration.current ? pendingRun : null)
   }
 
-  function confirmSwitch(retainedId: string | null) {
+  function confirmSwitch(retainedId: string | null): boolean {
+    if (!journeyMounted.current) return false
+    if (retainedId === null) {
+      const result = removeConfirmedSwitch(journeyRef.current)
+      if (result === 'blocked') return false
+      const next = { ...journeyRef.current, confirmedSwitch: undefined }
+      journeyRef.current = next
+      setJourney(next)
+      setJourneyStorageAvailable(result === 'stored')
+      setRetainNotice(result === 'stored' ? '실제 교체 기록을 지웠습니다.' : '현재 화면에만 있었던 실제 교체 기록을 지웠습니다.')
+      return true
+    }
     const row = journeyRef.current.retained.find(item => item.active && item.id === retainedId)
-    if (retainedId !== null && (!row || row.candidate.productId === row.context.current.productId)) return
-    const saved = updateJourney(value => ({ ...value, confirmedSwitch: row ? { retainedId: row.id, candidate: row.candidate, context: row.context } : undefined }))
-    setRetainNotice(saved
-      ? row ? '실제 교체를 이 탭에 기록했습니다.' : '실제 교체 기록을 지웠습니다.'
-      : row ? '교체 기록은 현재 화면에만 남았습니다. 새로고침 전에 복사해 두세요.'
-        : '현재 화면에서 교체 기록을 지웠습니다. 저장이 막혀 새로고침하면 이전 기록이 다시 보일 수 있습니다.')
+    if (!row || row.candidate.productId === row.context.current.productId) return false
+    const saved = updateJourney(value => ({ ...value, confirmedSwitch: { retainedId: row.id, candidate: row.candidate, context: row.context } }))
+    setRetainNotice(saved ? '실제 교체를 이 탭에 기록했습니다.' : '교체 기록은 현재 화면에만 남았습니다. 새로고침 전에 복사해 두세요.')
+    return true
   }
 
   function renderJourneyRecords() {

@@ -220,6 +220,37 @@ async function click(text) {
   })
 }
 
+test('ingredient question copy keeps the sourced draft selected when the clipboard is blocked or missing', async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  t.after(() => {
+    if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
+    else delete window.navigator.clipboard
+  })
+  await render({ initialTab: 'ingredients' })
+  await click('확인할 질문 정리하기')
+  const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
+  const copy = [...document.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+  const draft = field.value
+  assert.match(draft, /질문 작성 때 살펴본 자료: .+/)
+  assert.match(draft, /답변이나 원료가 없음을 확인한 기록은 아닙니다/)
+  for (const clipboard of [{ async writeText() { throw new Error('blocked') } }, undefined]) {
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: clipboard })
+    copy.focus()
+    field.setSelectionRange(0, 0)
+    await click('질문 복사')
+    assert.ok(document.activeElement === field, 'focus moves to the draft for manual copying')
+    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), draft)
+    assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /직접 복사/)
+  }
+  let copied
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { async writeText(text) { copied = text } } })
+  copy.focus()
+  await click('질문 복사')
+  assert.equal(copied, draft)
+  assert.ok(document.activeElement === copy)
+  assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /질문을 복사했습니다/)
+})
+
 test('product link copies only public identity and offers a selected manual fallback', async () => {
   window.history.replaceState(null, '', '/catfood_web/?view=workspace&mode=explore&compare=private&avoidIngredients=fish&q=personal&detailTab=nutrition#session')
   const copied = []

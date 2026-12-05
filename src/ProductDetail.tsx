@@ -386,8 +386,22 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     variant: variantId ? variants.find((item) => item.variant_id === variantId) ?? null : null,
     countries: Array.from(new Set(manufacturingVariantRows.filter((row) => row.variant_id === variantId).map((row) => row.country_code).filter((code): code is string => Boolean(code)))),
   }))
-  const manufacturingCountryValue = Array.from(new Set(manufacturingCountryRows.map((row) => row.country_code).filter((code): code is string => Boolean(code)))).map(countryLabel).join(' · ') || countryLabel(manufacturing?.country_code ?? null)
+  // The primary detail row must not decide how other observations are scoped.
+  const primaryCountry = manufacturing?.country_code ?? null
+  const primaryScope = manufacturing?.observation_scope
+  const productCountries = new Set(manufacturingCountryRows.filter(row => row.observation_scope === 'product').map(row => row.country_code))
+  const otherCountries = new Set(manufacturingCountryRows.filter(row => row.observation_scope !== 'product' && row.observation_scope !== 'variant').map(row => row.country_code))
+  if (primaryCountry && primaryScope === 'product') productCountries.add(primaryCountry)
+  if (primaryCountry && primaryScope !== 'product' && primaryScope !== 'variant') otherCountries.add(primaryCountry)
+  if (primaryCountry && primaryScope === 'variant' && !manufacturingVariantGroups.some(group => group.countries.includes(primaryCountry))) {
+    const unlinked = manufacturingVariantGroups.find(group => group.variantId === null)
+    if (unlinked) unlinked.countries.push(primaryCountry)
+    else manufacturingVariantGroups.push({ variantId: null, variant: null, countries: [primaryCountry] })
+  }
+  const hasVariantCountries = manufacturingVariantGroups.length > 0 || primaryScope === 'variant'
+  const mixedCountryScopes = Number(productCountries.size > 0) + Number(hasVariantCountries) + Number(otherCountries.size > 0) > 1
   const manufacturingHasUnmatchedVariant = manufacturingVariantGroups.some(({ variant }) => !variant)
+  const hasManufacturing = Boolean(manufacturing || manufacturingCountryRows.length)
   const hasAdditionalManufacturing = Boolean(manufacturing?.manufacturer?.trim() || manufacturing?.plant?.trim())
 
   const nutritionStructured = hasStructuredNutrition(nutrition)
@@ -430,7 +444,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     || variant.sale_total_weight_g == null
     || variant.package_weight_g !== variant.sale_total_weight_g
   )
-  const contextStatus = loading.manufacturing || loading.markets ? '불러오는 중' : errors.manufacturing && errors.markets ? '조회 실패' : errors.manufacturing || errors.markets ? '일부 조회 실패' : manufacturing || markets.length ? '확인된 정보 있음' : '확인된 정보 없음'
+  const contextStatus = loading.manufacturing || loading.markets ? '불러오는 중' : errors.manufacturing && errors.markets ? '조회 실패' : errors.manufacturing || errors.markets ? '일부 조회 실패' : hasManufacturing || markets.length ? '확인된 정보 있음' : '확인된 정보 없음'
   const standardRows = [
     ['조단백질', 'protein', nutrition?.protein_pct ?? null, nutrition?.protein_qualifier ?? null],
     ['조지방', 'fat', nutrition?.fat_pct ?? null, nutrition?.fat_qualifier ?? null],
@@ -594,31 +608,34 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
               <div className="detail-section-heading"><h2>제조 정보</h2></div>
               {loading.manufacturing ? <div className="detail-state">제조 정보를 불러오는 중입니다.</div> : null}
               {errors.manufacturing ? <LoadError message={errors.manufacturing} onRetry={() => loadResource('manufacturing')} /> : null}
-              {!loading.manufacturing && !errors.manufacturing && manufacturing ? <>
+              {!loading.manufacturing && !errors.manufacturing && hasManufacturing ? <>
                 <div className="detail-fact-lines">
-                  {manufacturing.observation_scope === 'variant' ? <div className="detail-fact detail-manufacturing-country-fact">
-                    <span>제조국</span>
+                  {productCountries.size ? <Fact label={mixedCountryScopes ? '제조국 · 제품 자료' : '제조국'} value={Array.from(productCountries, countryLabel).join(' · ')} /> : null}
+                  {hasVariantCountries ? <div className="detail-fact detail-manufacturing-country-fact">
+                    <span>{mixedCountryScopes ? '제조국 · 포장 자료' : '제조국'}</span>
                     <div className="detail-manufacturing-country-values">
-                      {manufacturingVariantGroups.length ? manufacturingVariantGroups.map(({ variantId, variant, countries }) => <div className="detail-manufacturing-country-value" key={variantId ?? countries.join('-')}>
+                      {manufacturingVariantGroups.length ? manufacturingVariantGroups.map(({ variantId, variant, countries }) => <div className="detail-manufacturing-country-value" key={variantId ?? 'unlinked'}>
                         <strong>{countries.map(countryLabel).join(' · ')}</strong>
                         <small>{variant ? `${variantSizeLabel(variant) ?? '확인한 포장'} 포장에서 확인` : loading.variants ? '포장 규격 확인 중' : errors.variants ? '포장 규격 조회 실패' : '연결된 포장 규격을 확인하지 못했습니다'}</small>
                       </div>) : <div className="detail-manufacturing-country-value">
-                        <strong>{manufacturingCountryValue}</strong>
+                        <strong>미확인</strong>
                         <small>{loading.variants ? '포장 규격 확인 중' : errors.variants ? '포장 규격 조회 실패' : '확인한 포장 기준'}</small>
                       </div>}
                     </div>
-                  </div> : <Fact label="제조국" value={manufacturingCountryValue} />}
+                  </div> : null}
+                  {otherCountries.size ? <Fact label="제조국 · 제품·포장 적용 범위 미확인" value={Array.from(otherCountries, countryLabel).join(' · ')} /> : null}
+                  {!productCountries.size && !hasVariantCountries && !otherCountries.size ? <Fact label="제조국" value="미확인" /> : null}
                 </div>
-                {manufacturing.observation_scope === 'variant' ? <p className="detail-note">확인되지 않은 다른 규격에는 적용하지 않습니다.{manufacturingHasUnmatchedVariant ? ' 일부 포장 규격은 연결 정보를 확인하지 못했습니다.' : ''}</p> : null}
+                {hasVariantCountries ? <p className="detail-note">확인되지 않은 다른 규격에는 적용하지 않습니다.{manufacturingHasUnmatchedVariant ? ' 일부 포장 규격은 연결 정보를 확인하지 못했습니다.' : ''}</p> : null}
                 {hasAdditionalManufacturing ? <details className="detail-disclosure detail-manufacturing-disclosure">
                   <summary>추가 제조 정보 보기</summary>
                   <div className="detail-fact-lines detail-fact-lines-compact">
-                    {manufacturing.manufacturer?.trim() ? <Fact label="제조 업체" value={manufacturing.manufacturer} /> : null}
-                    {manufacturing.plant?.trim() ? <Fact label="제조 공장" value={manufacturing.plant} /> : null}
+                    {manufacturing?.manufacturer?.trim() ? <Fact label="제조 업체" value={manufacturing.manufacturer} /> : null}
+                    {manufacturing?.plant?.trim() ? <Fact label="제조 공장" value={manufacturing.plant} /> : null}
                   </div>
                 </details> : null}
               </> : null}
-              {!loading.manufacturing && !errors.manufacturing && !manufacturing ? <div className="detail-empty">확인된 제조 정보가 없습니다.</div> : null}
+              {!loading.manufacturing && !errors.manufacturing && !hasManufacturing ? <div className="detail-empty">확인된 제조 정보가 없습니다.</div> : null}
             </section>
             <section className="detail-section">
               {loading.markets || errors.markets || markets.length === 0 ? <div className="detail-section-heading"><h2>해외 판매 · 배합</h2></div> : null}

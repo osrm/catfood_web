@@ -204,3 +204,23 @@ test('overseas market rows stay intact behind disclosure while empty and error s
   assert.match(document.querySelector('[role="alert"]')?.textContent??'',/유통 정보를 불러오지 못했습니다/)
   assert.match(document.querySelector('[role="alert"]')?.textContent??'',/다시 시도/)
 })
+
+for (const lead of ['product', 'variant', 'no-primary']) {
+  test(`detail separates mixed manufacturing scopes with ${lead} summary`, async () => {
+    const p = product('product_mixed_scope_fixture')
+    handler = routes({
+      variants: [variant(p.product_id, 'v15', '1.5 kg'), variant(p.product_id, 'v35', '3.5 kg', 2)],
+      primaryRow: lead === 'no-primary' ? null : primary(p.product_id, lead === 'product' ? 'US' : 'TH', lead),
+      scopeRows: [
+        scope(p.product_id, null, 'US', 1, 'product'), scope(p.product_id, 'v35', 'TH', 2),
+        scope(p.product_id, 'unlinked', 'CA', 3), scope(p.product_id, null, 'KR', 4, 'unknown'),
+      ],
+    })
+    await renderDetail(p)
+    const text = detailManufacturingText()
+    assert.match(text, /제조국 · 제품 자료미국/)
+    assert.match(text, /제조국 · 포장 자료태국3\.5 kg 포장에서 확인캐나다연결된 포장 규격을 확인하지 못했습니다/)
+    assert.match(text, /제조국 · 제품·포장 적용 범위 미확인한국/)
+    assert.doesNotMatch(text, /미국 · 태국|1\.5 kg 포장에서 확인|제조 정보가 없습니다/)
+  })
+}

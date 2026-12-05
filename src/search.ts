@@ -108,7 +108,14 @@ function normalizedLookupText(value: string): string {
 type PackageAmount = { kind: 'mass' | 'volume'; amount: number }
 
 // A package expression must be an independent token, not digits embedded in a product name.
-const PACKAGE_QUERY_SIZE = /(^|[^\p{L}\p{N}])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|ml|l)(?=$|[^\p{L}\p{N}])/giu
+// These aliases are accepted only in the query. Official catalog labels and
+// package-vs-bundle semantics remain unchanged.
+const QUERY_UNIT_ALIASES: Record<string, string> = {
+  킬로그램: 'kg', 키로그램: 'kg', 킬로: 'kg', 키로: 'kg', '㎏': 'kg',
+  그램: 'g', 그람: 'g',
+  밀리리터: 'ml', '㎖': 'ml', 리터: 'l', 'ℓ': 'l',
+}
+const PACKAGE_QUERY_SIZE = /(^|[^\p{L}\p{N}])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)(?=$|[^\p{L}\p{N}])/giu
 const PACKAGE_LABEL_SIZE = /^(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|ml|l)(?=$|[^\p{L}\p{N}])/iu
 
 function packageAmount(quantity: string, unit: string): PackageAmount | null {
@@ -123,7 +130,7 @@ function packageAmount(quantity: string, unit: string): PackageAmount | null {
 function separatePackageQuery(query: string): { nameQuery: string; amounts: PackageAmount[] } {
   const amounts: PackageAmount[] = []
   const nameQuery = query.replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) => {
-    const amount = packageAmount(quantity, unit.toLowerCase())
+    const amount = packageAmount(quantity, QUERY_UNIT_ALIASES[unit] ?? unit.toLowerCase())
     if (!amount) return match
     amounts.push(amount)
     return separator

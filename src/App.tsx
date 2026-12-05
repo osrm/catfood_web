@@ -113,6 +113,12 @@ type HistoryPayload = {
   catfoodSwitchParentStep?: SwitchStep
 }
 
+function invalidSwitchHistoryEntry(entry: SwitchHistoryEntry | null, before: SwitchSessionState, after: SwitchSessionState) {
+  return entry === 'detail' && !after.detailProductId
+    || entry === 'compare' && !after.compareOpen
+    || entry === 'step' && before.step !== after.step
+}
+
 function optionLabel(value: string, labels: Record<string, string>) { return labels[value] ?? value.replaceAll('_', ' ') }
 function compactList(values: string[], labels: Record<string, string>, max = 3) {
   if (!values.length) return ''
@@ -324,6 +330,9 @@ export default function App() {
   const quickViewCloseRef = useRef<HTMLButtonElement | null>(null)
   const quickViewReturnId = useRef<string | null>(null)
   const quickViewFocusReturnPending = useRef(false)
+  // The long-lived history listener must use the last successful catalog,
+  // not the loading state captured when the listener was registered.
+  const restoredSwitchCatalogIds = useRef<Set<string> | null>(null)
   const catalogRequestId = useRef(0)
   const catalogRequest = useRef<{ id: number; controller: AbortController } | null>(null)
 
@@ -353,9 +362,8 @@ export default function App() {
     && Boolean(search.ingredientAvoidTerms?.length) && (mode === 'explore' && !editingConditions || compareOpen && comparisonCriteriaApplied))
 
   function restoreSwitchSession(next: SwitchSessionState) {
-    const resolved = !loading && !error
-      ? sanitizeSwitchSessionForCatalog(next, new Set(products.map((product) => product.product_id)))
-      : next
+    const validIds = restoredSwitchCatalogIds.current
+    const resolved = validIds ? sanitizeSwitchSessionForCatalog(next, validIds) : next
     switchSessionRef.current = resolved
     setSwitchSession(resolved)
     writeSwitchSession(resolved)
@@ -454,6 +462,7 @@ export default function App() {
   }
   function loadCatalog() {
     if (catalogRequest.current) return
+    restoredSwitchCatalogIds.current = null
     ingredientRequest.current?.abort(); ingredientRequest.current = null
     ingredientStatusRef.current = 'idle'; setIngredientStatus('idle')
     packageRequest.current?.abort(); packageRequest.current = null
@@ -465,6 +474,7 @@ export default function App() {
     setError(null)
     void fetchCatalog(controller.signal).then((data) => {
       if (catalogRequest.current?.id !== id || controller.signal.aborted) return
+      restoredSwitchCatalogIds.current = new Set(data.map(product => product.product_id))
       setEnergyRows(null)
       setCatalogProducts(data)
       setError(null)
@@ -496,13 +506,13 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
-      const payload = (event.state ?? {}) as HistoryPayload
+      let payload = (event.state ?? {}) as HistoryPayload
       const incoming = parseSwitchSessionSnapshot(payload.catfoodSwitch)
       const sameWork = !incoming || incoming.restartId === switchSessionRef.current.restartId
       const restored = sameWork ? incoming : switchSessionRef.current
       if (typeof payload.catfoodGeneral === 'string') generalNavigationRef.current = parseNavigationState(payload.catfoodGeneral)
       const previousSwitchEntry = switchHistoryEntryRef.current
-      const incomingSwitchEntry = sameWork ? payload.catfoodSwitchEntry ?? null : null
+      let incomingSwitchEntry = sameWork ? payload.catfoodSwitchEntry ?? null : null
       let patch = sameWork ? pendingSwitchPopPatch.current : null
       pendingSwitchPopPatch.current = null
       if (
@@ -516,10 +526,17 @@ export default function App() {
         patch = { compareIds, compareCandidateId, compareTab }
       }
       if (restored || patch) {
-        const next = restoreSwitchSession(patch ? { ...(restored ?? switchSessionRef.current), ...patch } : restored ?? switchSessionRef.current)
-        if (patch || !sameWork) {
-          if (!sameWork) { delete payload.catfoodSwitchEntry; delete payload.catfoodSwitchParentStep }
-          window.history.replaceState({ ...payload, catfoodSwitch: createSwitchSessionSnapshot(next) }, '', window.location.href)
+        const snapshot = patch ? { ...(restored ?? switchSessionRef.current), ...patch } : restored ?? switchSessionRef.current
+        const next = restoreSwitchSession(snapshot)
+        const repaired = next !== snapshot
+        if (patch || !sameWork || repaired) {
+          payload = { ...payload, catfoodSwitch: createSwitchSessionSnapshot(next) }
+          if (!sameWork || repaired && invalidSwitchHistoryEntry(incomingSwitchEntry, snapshot, next)) {
+            delete payload.catfoodSwitchEntry
+            delete payload.catfoodSwitchParentStep
+            incomingSwitchEntry = null
+          }
+          window.history.replaceState(payload, '', window.location.href)
         }
       }
       switchHistoryEntryRef.current = incomingSwitchEntry
@@ -534,7 +551,7 @@ export default function App() {
         }
         pendingCompareReturnIds.current = null
         applyNavigation(next, restore)
-        replaceHistory(next, (event.state as HistoryPayload | null) ?? {})
+        replaceHistory(next, payload)
         return
       }
       applyNavigation(parsed, restore)
@@ -573,6 +590,7 @@ export default function App() {
     return () => {
       const request = catalogRequest.current
       catalogRequest.current = null
+      restoredSwitchCatalogIds.current = null
       catalogRequestId.current += 1
       request?.controller.abort()
       packageRequest.current?.abort(); packageRequest.current = null
@@ -592,8 +610,12 @@ export default function App() {
       }
       if (navigationSearch(clean) !== navigationSearch(current)) { applyNavigation(clean); replaceHistory(clean, (window.history.state ?? {}) as HistoryPayload) }
     }
-    const cleanSwitch = sanitizeSwitchSessionForCatalog(switchSessionRef.current, validIds)
-    if (cleanSwitch !== switchSessionRef.current) commitSwitchSession(cleanSwitch)
+    const currentSwitch = switchSessionRef.current
+    const cleanSwitch = sanitizeSwitchSessionForCatalog(currentSwitch, validIds)
+    if (cleanSwitch !== currentSwitch) {
+      const invalidEntry = invalidSwitchHistoryEntry(switchHistoryEntryRef.current, currentSwitch, cleanSwitch)
+      commitSwitchSession(cleanSwitch, 'replace', invalidEntry ? null : undefined)
+    }
   }, [products, loading, error])
   useEffect(() => {
     if (ingredientConditionsPending || !products.length || mode !== 'explore' || editingConditions || detailProductId || compareOpen) return

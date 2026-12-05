@@ -954,6 +954,38 @@ test('comparison removal survives browser back to results and explicit current-f
   assert.equal(reset.selectedCandidateId, null)
 })
 
+test('browser Back validates older SWITCH history against the successfully loaded catalog', async () => {
+  const url = `${BASE}?view=workspace&mode=switch`
+  const recent = {
+    ...app.createInitialSwitchSession('현재', 'catalog-history'),
+    currentProductId: current.product_id, variantSelection: { kind: 'unknown', variantId: null },
+    step: 'results', criteriaUndecided: true
+  }
+  const removed = ['product_hidden_a', 'product_hidden_b', 'product_hidden_c', 'product_hidden_d']
+  const older = { ...recent, compareIds: [...removed, candidateA.product_id], compareOpen: true,
+    compareCandidateId: removed[0], selectedCandidateId: removed[0], detailProductId: removed[0]
+  }
+  const obsoleteCurrent = { ...older, currentProductId: 'product_no_longer_public' }
+  window.history.replaceState({ catfoodSwitch: app.createSwitchSessionSnapshot(obsoleteCurrent), catfoodSwitchEntry: 'compare' }, '', url)
+  window.history.pushState({ catfoodSwitch: app.createSwitchSessionSnapshot(older), catfoodSwitchEntry: 'detail' }, '', url)
+  window.history.pushState({ catfoodSwitch: app.createSwitchSessionSnapshot(recent) }, '', url)
+  await renderApp({ preserveHistory: true })
+  await waitForUi(() => document.querySelector('.switch-results-stage'), 'recent results')
+  await browserBack(() => document.querySelector('.compare-stage'), 'older comparison')
+  assert.deepEqual(session().compareIds, [candidateA.product_id], 'no phantom entries occupy the five comparison slots')
+  assert.equal(session().compareCandidateId, null)
+  assert.equal(session().selectedCandidateId, null)
+  assert.equal(session().detailProductId, null)
+  assert.equal(window.history.state.catfoodSwitchEntry, undefined)
+  assert.deepEqual(window.history.state.catfoodSwitch.state.compareIds, [candidateA.product_id])
+
+  await browserBack(() => session().currentProductId !== null || document.querySelector('.switch-find-search input'), 'obsolete current-food entry')
+  assert.equal(session().currentProductId, null, 'no unusable empty current-food screen')
+  assert.ok(document.querySelector('.switch-find-search input'))
+  assert.equal(session().query, '현재')
+  assert.equal(window.history.state.catfoodSwitchEntry, undefined)
+})
+
 test('catalog failure preserves restored selection until retry, then deleted products and invalid variants are repaired only after successful reads', async () => {
   const restored = app.createInitialSwitchSession('현재')
   restored.currentProductId = current.product_id

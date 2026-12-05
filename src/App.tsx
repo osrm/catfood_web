@@ -1155,7 +1155,7 @@ export default function App() {
   }
   function closeMobileRefine() {
     setMobileRefineOpen(false)
-    mobileRefineToggleRef.current?.focus({ preventScroll: true })
+    mobileRefineToggleRef.current?.focus()
   }
   function renderMobileRefineEntry() {
     if (mode !== 'explore' || editingConditions || selectedProduct || compareOpen || detailProductId) return null

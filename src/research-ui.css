@@ -3408,3 +3408,22 @@
 
 /* LOOKUP only: keep the package line typography and emphasize the exact matched label. */
 .research-shell[data-catalog-mode="lookup"] .research-result-packages .research-package-match { font-weight: 700; }
+
+.shared-compare-recovery-products {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.state-message .shared-compare-recovery-products a.state-retry {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-top: 0;
+  padding-block: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}

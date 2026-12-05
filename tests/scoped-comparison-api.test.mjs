@@ -43,13 +43,13 @@ test('catalog packaging uses narrow metadata while selected-product variants ret
     return Response.json([{ product_id: 'product_a', variant_id: 'variant_a', formula_evidence_status: 'conflicting', confirmed_present_ingredient_terms: ['chicken'] }])
   }
   const loading = api.fetchCatalog(controller.signal)
-  const startedPackagesBeforeCatalog = requests.some(url => url.pathname.endsWith('/catalog_package_options'))
+  const loadingPackages = api.fetchCatalogPackageLabels(controller.signal)
   resolveCatalog(Response.json([{
     product_id: 'product_a', representative_package_size_text: '85 g', representative_units_per_sale: 12,
   }]))
   const catalog = await loading
-  assert.ok(startedPackagesBeforeCatalog, 'package options start while the catalog response is pending')
-  assert.deepEqual(catalog[0].available_package_labels, ['85 g × 12', '2 kg'])
+  assert.deepEqual(catalog[0].available_package_labels, [])
+  assert.deepEqual((await loadingPackages).get('product_a'), ['85 g × 12', '2 kg'])
   assert.equal(requests.some((url) => url.pathname.endsWith('/switch_current_variant_options')), false)
   const variants = await api.fetchProductVariants('product_a', controller.signal)
   assert.equal(variants[0].formula_evidence_status, 'conflicting')
@@ -69,8 +69,8 @@ test('aborting catalog packaging propagates cancellation without retry or fallba
     assert.equal(init.signal.aborted, true)
     throw new DOMException('Aborted', 'AbortError')
   }
-  await assert.rejects(api.fetchCatalog(controller.signal), { name: 'AbortError' })
-  assert.deepEqual(requests, ['/rest/v1/effective_product_catalog_summary', '/rest/v1/catalog_package_options'])
+  await assert.rejects(api.fetchCatalogPackageLabels(controller.signal), { name: 'AbortError' })
+  assert.deepEqual(requests, ['/rest/v1/catalog_package_options'])
 })
 
 test('ingredient reads keep their neutral source wording on an older API', async () => {

@@ -17,7 +17,7 @@ import {
 import IngredientComposition from './IngredientComposition'
 import { useIngredientListReasons, IngredientListReason, IngredientReasonStatus } from './IngredientListReason'
 import { hasUnspecifiedAvoidanceIngredient, ingredientAvoidanceWording } from './ingredient-disclosure'
-import { fetchCatalog, fetchCatalogIngredientFacts, fetchExploreEnergy, type ExploreEnergy, type CatalogProduct } from './api'
+import { fetchCatalog, fetchCatalogPackageLabels, fetchCatalogIngredientFacts, fetchExploreEnergy, type ExploreEnergy, type CatalogProduct } from './api'
 import { EnergyRefine, EnergyResult, canRefineEnergy, energyBound, energyText, usableEnergy } from './energy-refine'
 import {
   navigationSearch,
@@ -258,7 +258,12 @@ export default function App() {
       : saved ?? createInitialSwitchSession()
   })
   const [screen, setScreen] = useState<Screen>(initialNavigation.screen)
-  const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([])
+  const [packageLabels, setPackageLabels] = useState<Map<string, string[]> | null>(null)
+  const products = useMemo(() => packageLabels ? catalogProducts.map(product => ({
+    ...product,
+    available_package_labels: packageLabels.get(product.product_id) ?? [],
+  })) : catalogProducts, [catalogProducts, packageLabels])
   const [mode, setMode] = useState<Mode>(initialNavigation.mode)
   const [search, setSearch] = useState<SearchState>(initialNavigation.search)
   const [draftSearch, setDraftSearch] = useState<SearchState>(initialNavigation.search)
@@ -288,6 +293,8 @@ export default function App() {
   const [detailTab, setDetailTab] = useState<DetailTab>(initialNavigation.detailTab)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [packageStatus, setPackageStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
+  const packageRequest = useRef<AbortController | null>(null)
   const pendingRestore = useRef<ListRestore | null>(null)
   const quickViewListRestore = useRef<ListRestore | null>(initialNavigation.selectedId
     ? ((typeof window !== 'undefined' ? window.history.state : null) as HistoryPayload | null)?.catfoodList ?? null : null)
@@ -328,7 +335,7 @@ export default function App() {
     void fetchCatalogIngredientFacts(products.map(product => product.product_id), controller.signal).then(rows => {
       if (controller.signal.aborted || generation !== catalogRequestId.current || ingredientRequest.current !== controller) return
       const byId = new Map(rows.map(row => [row.product_id, row]))
-      setProducts(current => current.map(product => ({ ...product, ...byId.get(product.product_id)! })))
+      setCatalogProducts(current => current.map(product => ({ ...product, ...byId.get(product.product_id)! })))
       ingredientStatusRef.current = 'loaded'; setIngredientStatus('loaded')
     }).catch(() => {
       if (controller.signal.aborted || generation !== catalogRequestId.current || ingredientRequest.current !== controller) return
@@ -424,10 +431,28 @@ export default function App() {
     quickViewListRestore.current = next.selectedId ? restore ?? null : null
     pendingRestore.current = next.selectedId ? null : restore ?? null
   }
+  function loadPackageLabels() {
+    if (packageRequest.current) return
+    const controller = new AbortController()
+    packageRequest.current = controller
+    const catalogId = catalogRequestId.current
+    setPackageStatus('loading')
+    void fetchCatalogPackageLabels(controller.signal).then(labels => {
+      if (controller.signal.aborted || catalogId !== catalogRequestId.current) return
+      setPackageLabels(labels)
+      setPackageStatus('loaded')
+    }).catch(() => {
+      if (!controller.signal.aborted && catalogId === catalogRequestId.current) setPackageStatus('error')
+    }).finally(() => {
+      if (packageRequest.current === controller) packageRequest.current = null
+    })
+  }
   function loadCatalog() {
     if (catalogRequest.current) return
     ingredientRequest.current?.abort(); ingredientRequest.current = null
     ingredientStatusRef.current = 'idle'; setIngredientStatus('idle')
+    packageRequest.current?.abort(); packageRequest.current = null
+    setPackageLabels(null)
     const id = ++catalogRequestId.current
     const controller = new AbortController()
     catalogRequest.current = { id, controller }
@@ -436,11 +461,12 @@ export default function App() {
     void fetchCatalog(controller.signal).then((data) => {
       if (catalogRequest.current?.id !== id || controller.signal.aborted) return
       setEnergyRows(null)
-      setProducts(data)
+      setCatalogProducts(data)
       setError(null)
     }).catch((reason: unknown) => {
       if (reason instanceof DOMException && reason.name === 'AbortError') return
       if (catalogRequest.current?.id === id && !controller.signal.aborted) {
+        packageRequest.current?.abort(); packageRequest.current = null
         setError('잠시 후 다시 시도해 주세요.')
       }
     }).finally(() => {
@@ -448,6 +474,7 @@ export default function App() {
       catalogRequest.current = null
       if (!controller.signal.aborted) setLoading(false)
     })
+    loadPackageLabels()
   }
 
   useEffect(() => {
@@ -543,6 +570,7 @@ export default function App() {
       catalogRequest.current = null
       catalogRequestId.current += 1
       request?.controller.abort()
+      packageRequest.current?.abort(); packageRequest.current = null
       ingredientRequest.current?.abort(); ingredientRequest.current = null
     }
   }, [])
@@ -576,7 +604,7 @@ export default function App() {
       .catch(() => { if (active && !controller.signal.aborted) setEnergyError(true) })
       .finally(() => { if (active) setEnergyLoading(false) })
     return () => { active = false; controller.abort() }
-  }, [needsEnergy, energyEligible, loading, error, products, energyRows, energyRetry])
+  }, [needsEnergy, energyEligible, loading, error, products.length, energyRows, energyRetry])
   const energyStatus = energyRows != null ? 'loaded' : energyLoading ? 'loading' : energyError ? 'error' : 'idle'
   const energyByProduct = useMemo(() => new Map((energyRows ?? []).map(row => [row.product_id, row])), [energyRows])
   const baseEvaluated = useMemo(() => ingredientConditionsPending ? [] : evaluateCatalog(products, search, refine), [products, search, refine, ingredientConditionsPending])
@@ -586,6 +614,9 @@ export default function App() {
     return amount == null || amount <= energyMax
   }), [baseEvaluated, energyMax, energyPending, energyByProduct, search.feedType])
   const energyKnown = baseEvaluated.filter(item => item.product.feed_type === search.feedType[0] && usableEnergy(energyByProduct.get(item.product.product_id)) != null).length
+  const lookupNameOnly = useMemo(() => lookupQueryWithoutPackage(lookupQuery), [lookupQuery])
+  const lookupPackageIncomplete = useMemo(() => mode === 'lookup' && packageStatus !== 'loaded' && lookupNameOnly !== null
+    && lookupCatalog(products, lookupNameOnly).length > 0, [mode, packageStatus, lookupNameOnly, products])
   const lookupResults = useMemo(() => lookupCatalog(products, lookupQuery), [products, lookupQuery])
   const brandOptions = useMemo(() => {
     const counts = new Map<string, number>()
@@ -693,7 +724,7 @@ export default function App() {
   useEffect(() => { if (!compareOpen) pendingAvoidanceOverview.current = false }, [compareOpen])
 
   useEffect(() => {
-    if (!pendingRestore.current || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading) return
+    if (!pendingRestore.current || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading || lookupPackageIncomplete) return
     const restore = pendingRestore.current
     if (visibleProducts.length < Math.min(restore.visibleCount, resultProducts.length)) return
     pendingRestore.current = null
@@ -707,7 +738,7 @@ export default function App() {
       }
       if (restore.documentScrollTop != null && restore.documentScrollTop !== window.scrollY) window.scrollTo({ top: restore.documentScrollTop, behavior: 'instant' })
     }, 0)
-  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading])
+  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete])
 
   useEffect(() => {
     if (selectedProduct || !quickViewFocusReturnPending.current || detailProductId || compareOpen) return
@@ -963,7 +994,7 @@ export default function App() {
     pushHistory(snapshot({ screen: 'workspace', mode: nextMode, lookupQuery: nextMode === 'lookup' ? query : '', search: INITIAL_SEARCH, refine: INITIAL_REFINE, comparisonCriteriaApplied: false, editingConditions: nextEditingConditions, selectedId: null, visibleCount: count, compareIds: [], compareOpen: false, compareTab: 'overview', detailProductId: null, detailTab: 'overview' }))
   }
   function goHome() { pendingCompareReturnIds.current = null; setScreen('home'); setSelectedId(null); setCompareOpen(false); setDetailProductId(null); pushHistory(snapshot({ screen: 'home', selectedId: null, compareOpen: false, detailProductId: null, detailTab: 'overview' })) }
-  function changeLookupQuery(value: string) { setLookupQuery(value); setVisibleCount(120); setSelectedId(null); replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null })) }
+  function changeLookupQuery(value: string) { pendingRestore.current = null; setLookupQuery(value); setVisibleCount(120); setSelectedId(null); replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null })) }
   function loadMore() { const nextCount = visibleCount + (mode === 'explore' ? 40 : 120); setVisibleCount(nextCount); replaceHistory(snapshot({ visibleCount: nextCount })) }
   function focusLookupInput() { document.querySelector<HTMLInputElement>('.lookup-input')?.focus() }
 
@@ -1081,6 +1112,12 @@ export default function App() {
     if (mode === 'explore' && editingConditions) return <div className="state-message"><strong>조건을 골라 주세요.</strong><span>조건을 선택한 뒤 ‘이 조건으로 찾기’를 눌러 주세요.</span></div>
     if (mode === 'explore' && energyPending) return <div className="state-message" role={energyError ? 'alert' : 'status'}><strong>{energyError ? '열량을 불러오지 못했습니다.' : '열량을 확인하고 있습니다.'}</strong><span>선택한 조건과 비교 목록은 유지됩니다.</span>{energyError ? <button className="state-retry" type="button" onClick={retryEnergy}>열량 다시 불러오기</button> : null}<button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button></div>
     if (mode === 'lookup' && !lookupQuery.trim()) return <div className="state-message"><strong>브랜드 또는 제품명을 입력해 주세요.</strong><span>일부만 입력해도 검색할 수 있습니다.</span></div>
+    if (lookupPackageIncomplete && lookupNameOnly) return <div className="state-message">
+        <strong>{packageStatus === 'error' ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
+        <span>{packageStatus === 'error' ? '아직 입력한 규격의 검색 결과를 확인할 수 없습니다.' : '이름만으로는 지금 검색할 수 있습니다.'}</span>
+        {packageStatus === 'error' ? <button className="state-retry" type="button" onClick={() => { document.getElementById('research-results-title')?.focus(); loadPackageLabels() }}>판매 규격 다시 불러오기</button> : null}
+        <button className="state-retry" type="button" onClick={() => { changeLookupQuery(lookupNameOnly); focusLookupInput() }}>용량 빼고 검색</button>
+      </div>
     if (mode === 'lookup' && !resultProducts.length) {
       const nameQuery = lookupQueryWithoutPackage(lookupQuery)
       if (nameQuery && lookupCatalog(products, nameQuery).length) return <div className="state-message">
@@ -1129,7 +1166,7 @@ export default function App() {
             <span className="research-result-brand">{product.brand}</span>
             <strong>{product.canonical_name}</strong>
             <span className="research-result-meta">{product.feed_type ?? '형태 미확인'} · {product.life_stage ? optionLabel(product.life_stage, LIFE_STAGE_LABELS) : '연령 미확인'}</span>
-            <span className="research-result-packages">{packageLabel === '판매 규격 미확인' ? packages : <>{catalogPackageHeading(product)} · {packages}</>}</span>
+            <span className="research-result-packages">{packageStatus === 'loading' && packageLabel === '판매 규격 미확인' ? '판매 규격 확인 중' : packageLabel === '판매 규격 미확인' ? packages : <>{catalogPackageHeading(product)} · {packages}</>}</span>
             {!ingredientVerdicts.length ? ingredientNote : null}
           </span>
           {evaluation ? hasExploreCriteria ? <RelationSummary evaluation={evaluation} ingredientVerdicts={ingredientVerdicts}>
@@ -1199,7 +1236,7 @@ export default function App() {
     ? resumableCurrent ? resumableCurrent.brand + ' · ' + resumableCurrent.canonical_name : '이전 작업'
     : switchSession.query ? '현재 사료 검색 중' : null
   if (screen === 'home') return <>{journeyOverlays}<Home products={products} productCount={products.length} loading={loading} error={Boolean(error)} onRetryCatalog={loadCatalog} onStart={startFromHome} switchProgress={switchProgress} onRestartSwitch={() => restartSwitch()} /></>
-  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading} error={error} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
+  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading || (!error && packageStatus === 'loading')} error={error} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
 
   const paneTitle = mode === 'explore' ? '조건으로 찾기' : '제품 찾기'
   const paneDescription = mode === 'explore' ? '필요한 항목만 골라주세요. 선택하지 않아도 전체 제품을 볼 수 있습니다.' : null
@@ -1207,6 +1244,7 @@ export default function App() {
   const resultCountText = visibleProducts.length < resultProducts.length ? `${resultProducts.length}개 중 ${visibleProducts.length}개 표시` : `${resultProducts.length}개의 제품`
   function resultSummary() {
     if (error || loading || (mode === 'lookup' && !lookupQuery.trim())) return null
+    if (lookupPackageIncomplete) return packageStatus === 'error' ? '판매 규격 조회 실패' : '판매 규격 확인 중'
     if (mode === 'explore' && ingredientConditionsPending) return ingredientStatus === 'error' ? '원료 정보 조회 실패' : '원료 정보 확인 중'
     if (mode === 'explore' && energyPending) return energyError ? '열량 조회 실패 · 조건 유지 중' : '열량 확인 중'
     if (mode === 'explore' && activeConditions > 0 && !search.ingredientAvoidTerms?.length && resultProducts.length > 0) {

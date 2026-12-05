@@ -521,3 +521,43 @@ test('route recovery focuses reload only on failure and never steals focus from 
     assert.equal(document.activeElement, document.body)
   } finally { other.remove() }
 })
+
+test('comparison retries only missing evidence package labels without reloading confirmed nutrition', async () => {
+  const ids = ['product_a_fixture', 'product_b_fixture']
+  const products = [product(ids[0], 'Fixture A'), product(ids[1], 'Fixture B')]
+  const reads = []
+  const retry = deferred()
+  let nutritionReads = 0
+  dom.reconfigure({ url: 'https://catfood.test/?view=workspace&mode=lookup&compare=' + ids.join(',') + '&compareOpen=1&compareTab=nutrition' })
+  requestHandler = async (url) => {
+    if (url.pathname.endsWith('/effective_product_catalog_summary')) return Response.json(products)
+    if (url.pathname.endsWith('/rpc/compare_product_nutrition_scoped')) {
+      nutritionReads++
+      return Response.json(ids.map((product_id, index) => ({
+        product_id, variant_id: 'variant-' + index, observation_scope: 'variant',
+        market_code: 'KR', protein_pct: 30 + index, protein_qualifier: 'min',
+      })))
+    }
+    if (url.pathname.endsWith('/switch_current_variant_options')) {
+      const id = url.searchParams.get('product_id')?.slice(3)
+      reads.push(id)
+      if (id === ids[0] && reads.filter(value => value === id).length === 1) return new Response(null, { status: 503 })
+      if (id === ids[0]) return retry.promise
+      return Response.json([variant(ids[1], 'variant-1', '2 kg')])
+    }
+    return Response.json([])
+  }
+  await act(async () => root.render(createElement(app.App)))
+  const stage = () => document.querySelector('.compare-stage')
+  await waitForUi(() => stage()?.textContent.includes('포장 용량 조회 실패') && stage()?.textContent.includes('2 kg 제품에서 확인'), 'partial package evidence failure')
+  assert.match(stage().textContent, /30\s*%/)
+  assert.match(stage().textContent, /31\s*%/)
+  await click('자료를 확인한 포장 용량 다시 불러오기')
+  assert.match(stage().textContent, /포장 용량 다시 확인 중/)
+  assert.match(stage().textContent, /2 kg 제품에서 확인/)
+  await resolveInAct(retry, Response.json([variant(ids[0], 'variant-0', '1 kg')]))
+  await waitForUi(() => stage()?.textContent.includes('1 kg 제품에서 확인'), 'recovered evidence package')
+  assert.equal(button('자료를 확인한 포장 용량 다시 불러오기'), undefined)
+  assert.equal(nutritionReads, 1)
+  assert.deepEqual(reads, [ids[0], ids[1], ids[0]])
+})

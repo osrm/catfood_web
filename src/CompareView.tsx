@@ -755,6 +755,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const [ingredients, setIngredients] = useState<CompareIngredients[]>([])
   const [variantsByProduct, setVariantsByProduct] = useState<Record<string, ProductVariant[]>>({})
   const [variantLookupFailures, setVariantLookupFailures] = useState<string[]>([])
+  const [variantsReload, setVariantsReload] = useState(0)
   const [variantsLoading, setVariantsLoading] = useState(initialTab !== 'overview')
   const [nutritionLoading, setNutritionLoading] = useState(initialTab === 'nutrition')
   const [ingredientsLoading, setIngredientsLoading] = useState(initialTab === 'ingredients')
@@ -783,6 +784,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const nutritionLoadedKeyRef = useRef<string | null>(null)
   const ingredientsLoadedKeyRef = useRef<string | null>(null)
   const variantsLoadedKeyRef = useRef<string | null>(null)
+  const variantRetryIds = useRef<string[] | null>(null)
   const currentNutritionLoadedProductRef = useRef<string | null>(null)
   const currentVariantsLoadedProductRef = useRef<string | null>(null)
   const nutritionErrorKeyRef = useRef<string | null>(null)
@@ -1025,6 +1027,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     nutritionLoadedKeyRef.current = null
     ingredientsLoadedKeyRef.current = null
     variantsLoadedKeyRef.current = null
+    variantRetryIds.current = null
     nutritionErrorKeyRef.current = null
     ingredientsErrorKeyRef.current = null
     setNutrition([])
@@ -1040,94 +1043,79 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
 
   useEffect(() => {
     if (tab !== 'nutrition' || !productIds.length) return
-    const needNutrition = nutritionLoadedKeyRef.current !== productKey && nutritionErrorKeyRef.current !== productKey
-    const needVariants = variantsLoadedKeyRef.current !== productKey
-    if (!needNutrition && !needVariants) {
+    if (nutritionLoadedKeyRef.current === productKey || nutritionErrorKeyRef.current === productKey) {
       setNutritionLoading(false)
-      setVariantsLoading(false)
       return
     }
     const controller = new AbortController(); let active = true
-    if (needNutrition) {
-      setNutritionLoading(true)
-      fetchCompareNutrition(productIds, controller.signal).then((rows) => {
-        if (!active) return
-        setNutrition(rows)
-        nutritionLoadedKeyRef.current = productKey
-        nutritionErrorKeyRef.current = null
-        setNutritionError(null)
-      }).catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === 'AbortError') return
-        if (active) {
-          nutritionErrorKeyRef.current = productKey
-          setNutritionError('영양 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
-        }
-      }).finally(() => { if (active) setNutritionLoading(false) })
-    } else setNutritionLoading(false)
-    if (needVariants) {
-      setVariantsLoading(true)
-      Promise.allSettled(productIds.map((id) => fetchProductVariants(id, controller.signal))).then((results) => {
-        if (!active) return
-        const next: Record<string, ProductVariant[]> = {}, failures: string[] = []
-        results.forEach((result, index) => {
-          const id = productIds[index]
-          if (result.status === 'fulfilled') next[id] = result.value
-          else if (!(result.reason instanceof DOMException && result.reason.name === 'AbortError')) failures.push(id)
-        })
-        setVariantsByProduct(next)
-        setVariantLookupFailures(failures)
-        variantsLoadedKeyRef.current = productKey
-        setVariantsLoading(false)
-      })
-    } else setVariantsLoading(false)
+    setNutritionLoading(true)
+    fetchCompareNutrition(productIds, controller.signal).then((rows) => {
+      if (!active) return
+      setNutrition(rows)
+      nutritionLoadedKeyRef.current = productKey
+      nutritionErrorKeyRef.current = null
+      setNutritionError(null)
+    }).catch((reason: unknown) => {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return
+      if (active) {
+        nutritionErrorKeyRef.current = productKey
+        setNutritionError('영양 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      }
+    }).finally(() => { if (active) setNutritionLoading(false) })
     return () => { active = false; controller.abort() }
   }, [tab, productKey, reload])
 
   useEffect(() => {
     if (detailProductId && tab === 'overview') return
     if ((tab !== 'ingredients' && !(tab === 'overview' && needsComposition)) || !productIds.length) return
-    const needIngredients = ingredientsLoadedKeyRef.current !== productKey && ingredientsErrorKeyRef.current !== productKey
-    const needVariants = tab === 'ingredients' && variantsLoadedKeyRef.current !== productKey
-    if (!needIngredients && !needVariants) {
+    if (ingredientsLoadedKeyRef.current === productKey || ingredientsErrorKeyRef.current === productKey) {
       setIngredientsLoading(false)
-      setVariantsLoading(false)
       return
     }
     const controller = new AbortController(); let active = true
-    if (needIngredients) {
-      setIngredientsLoading(true)
-      fetchCompareIngredients(productIds, controller.signal).then((rows) => {
-        if (!active) return
-        setIngredients(rows)
-        ingredientsLoadedKeyRef.current = productKey
-        ingredientsErrorKeyRef.current = null
-        setIngredientsError(null)
-      }).catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === 'AbortError') return
-        if (active) {
-          ingredientsErrorKeyRef.current = productKey
-          setIngredientsError('원재료 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
-        }
-      }).finally(() => { if (active) setIngredientsLoading(false) })
-    } else setIngredientsLoading(false)
-    if (needVariants) {
-      setVariantsLoading(true)
-      Promise.allSettled(productIds.map((id) => fetchProductVariants(id, controller.signal))).then((results) => {
-        if (!active) return
-        const next: Record<string, ProductVariant[]> = {}, failures: string[] = []
-        results.forEach((result, index) => {
-          const id = productIds[index]
-          if (result.status === 'fulfilled') next[id] = result.value
-          else if (!(result.reason instanceof DOMException && result.reason.name === 'AbortError')) failures.push(id)
-        })
-        setVariantsByProduct(next)
-        setVariantLookupFailures(failures)
-        variantsLoadedKeyRef.current = productKey
-        setVariantsLoading(false)
-      })
-    } else setVariantsLoading(false)
+    setIngredientsLoading(true)
+    fetchCompareIngredients(productIds, controller.signal).then((rows) => {
+      if (!active) return
+      setIngredients(rows)
+      ingredientsLoadedKeyRef.current = productKey
+      ingredientsErrorKeyRef.current = null
+      setIngredientsError(null)
+    }).catch((reason: unknown) => {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return
+      if (active) {
+        ingredientsErrorKeyRef.current = productKey
+        setIngredientsError('원재료 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      }
+    }).finally(() => { if (active) setIngredientsLoading(false) })
     return () => { active = false; controller.abort() }
   }, [tab, productKey, reload, needsComposition, detailProductId])
+
+  const showsEvidencePackages = tab !== 'overview'
+  useEffect(() => {
+    if (!showsEvidencePackages) return
+    const ids = variantRetryIds.current ?? (variantsLoadedKeyRef.current === productKey ? [] : productIds)
+    if (!ids.length) {
+      setVariantsLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    let active = true
+    setVariantsLoading(true)
+    Promise.allSettled(ids.map(id => fetchProductVariants(id, controller.signal))).then(results => {
+      if (!active) return
+      const next: Record<string, ProductVariant[]> = {}, failures: string[] = []
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') next[ids[index]] = result.value
+        else failures.push(ids[index])
+      })
+      setVariantsByProduct(previous => ({ ...previous, ...next }))
+      setVariantLookupFailures(failures)
+      variantRetryIds.current = null
+      variantsLoadedKeyRef.current = productKey
+      setVariantsLoading(false)
+    })
+    return () => { active = false; controller.abort() }
+  }, [showsEvidencePackages, productKey, variantsReload])
 
   useEffect(() => {
     currentIngredientsLoaded.current = null
@@ -1379,6 +1367,17 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
 
   const showOverviewSummary = tab === 'overview' && overviewHasHighlights
   const panelProps = { id: panelId, role: 'tabpanel', 'aria-labelledby': tabId, tabIndex: 0 }
+  const failedVisibleEvidencePackages = tab !== 'overview' && variantLookupFailures.some(id => {
+    const evidence = (tab === 'nutrition' ? nutritionByProduct : ingredientsByProduct).get(id)
+    return evidence?.observation_scope === 'variant' && Boolean(evidence.variant_id)
+  })
+  function retryEvidencePackages() {
+    if (variantsLoading) return
+    variantRetryIds.current = variantLookupFailures
+    setVariantsLoading(true)
+    setVariantsReload(value => value + 1)
+    tabRefs.current[TABS.findIndex(([key]) => key === tab)]?.focus({ preventScroll: true })
+  }
   const comparisonTable = <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} {...(showOverviewSummary ? {} : panelProps)}>
       {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
       {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
@@ -1615,6 +1614,12 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       className={tab === key ? 'is-active' : ''} type="button" ref={(node) => { tabRefs.current[index] = node }} onKeyDown={(event) => onTabKeyDown(event, index)} onClick={() => selectTab(key)}
     >{label}</button>)}</nav>
 
+    {failedVisibleEvidencePackages ? (variantsLoading
+      ? <div className="compare-state" role="status">포장 용량 다시 확인 중입니다.</div>
+      : <div className="compare-state is-error" role="alert">
+        <p>자료를 확인한 포장 용량 일부를 불러오지 못했습니다. 확인된 자료는 그대로 표시합니다.</p>
+        <button type="button" onClick={retryEvidencePackages}>자료를 확인한 포장 용량 다시 불러오기</button>
+      </div>) : null}
     {tab === 'nutrition' && activeNutritionError && !switchNutrition ? <div className="compare-state is-error" role="alert"><p>{activeNutritionError}</p><button type="button" onClick={() => { nutritionLoadedKeyRef.current = null; nutritionErrorKeyRef.current = null; setNutritionError(null); setNutritionLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
     {tab === 'nutrition' && nutritionLoading && !switchNutrition ? <div className="compare-state">영양 정보를 불러오는 중입니다.</div> : null}
 

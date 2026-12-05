@@ -309,11 +309,12 @@ test('product link copies only public identity and offers a selected manual fall
     assert.equal(document.querySelector('.public-link-status').textContent,'제품 링크를 복사했습니다.')
     assert.equal(document.querySelector('link[rel=canonical]').href, expected)
     denied = true
+    document.querySelector('.public-link-copy button').focus()
     await click('제품 링크 복사')
     const input = document.querySelector('.public-link-manual input')
     assert.equal(input.value, expected)
     assert.equal(input.readOnly, true)
-    assert.equal(document.activeElement, input)
+    assert.ok(document.activeElement === input, 'manual fallback focuses the link when the copy button still has focus')
     await render({ embedded: true })
     assert.equal([...document.querySelectorAll('button')].some(b=>b.textContent==='제품 링크 복사'),false)
   } finally {

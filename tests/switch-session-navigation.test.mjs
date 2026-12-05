@@ -2471,6 +2471,36 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   assert.equal(decisions.length, 2)
 })
 
+test('removing a retained candidate reports whether the removal will survive a reload', async () => {
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  const panel = document.getElementById('journey-records')
+  const notice = () => panel.previousElementSibling.textContent
+  const key = 'catfood.switch-review.v1'
+  const storedActive = () => JSON.parse(sessionStorage.getItem(key)).retained.some(row => row.active)
+  const storage = Object.getPrototypeOf(sessionStorage)
+  const original = storage.setItem
+  assert.equal(storedActive(), true)
+  try {
+    storage.setItem = function (name, value) {
+      if (name === key) throw new window.DOMException('quota', 'QuotaExceededError')
+      return original.call(this, name, value)
+    }
+    await click(exactButton('남긴 후보에서 제거'))
+    assert.match(notice(), /현재 화면에서만.*제거.*새로고침/)
+    assert.ok(notice().includes(candidateA.canonical_name))
+    assert.equal(panel.querySelector('li'), null)
+    assert.equal(storedActive(), true)
+  } finally {
+    storage.setItem = original
+  }
+  await click(exactButton('후보로 남기기'))
+  await click(exactButton('남긴 후보에서 제거'))
+  assert.match(notice(), /남긴 후보에서 제거했습니다/)
+  assert.ok(notice().includes(candidateA.canonical_name))
+  assert.doesNotMatch(notice(), /새로고침/)
+  assert.equal(storedActive(), false)
+})
+
 test('failed tab writes keep a confirmed feeding change after returning to results and offer a usable copy', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   await waitForUi(() => decisions.length === 1, 'shortlist reaches enabled test intake')

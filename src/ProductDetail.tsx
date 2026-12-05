@@ -488,7 +488,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                     {glanceRows.map(([label, key, value, qualifier]) => <div key={key}><dt>{label}</dt><dd>{nutrientValue(value, qualifier)}{!basisFirst && nutritionInterpretationNote(nutrition, key) ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, key)}</small> : null}</dd></div>)}
                   </dl>
                   {basisFirst && glanceRows.length ? <p className="detail-evidence-context">{nutrition?.basis_specific_nutrition_basis === 'dry_matter' ? '영양 비율은 수분을 제외한 값입니다.' : basisContext(nutrition)}</p> : null}
-                  <button className="detail-inline-link" type="button" onClick={() => selectTab('nutrition')}>영양 보기 →</button>
+                  <button className="detail-inline-link" type="button" onClick={() => selectTab('nutrition', true)}>영양 보기 →</button>
                 </> : <div className="detail-empty">확인된 영양 정보가 없습니다.</div>}
               </div>
             </section>
@@ -521,7 +521,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                     {flavorIngredientLabel && !showComposition ? <Fact label="향미 연관 원료" value={flavorIngredientLabel} /> : null}
                     {hasSupplementalFullIngredients ? <Fact label="전체 목록 보완" value={supplementalIngredientNames.length ? `${ingredients.supplemental_full_ingredient_count ?? supplementalIngredientNames.length}개 확인` : '출처 원문 확인'} /> : null}
                   </div> : null}
-                  <button className="detail-inline-link" type="button" onClick={() => selectTab('ingredients')}>원재료 보기 →</button>
+                  <button className="detail-inline-link" type="button" onClick={() => selectTab('ingredients', true)}>원재료 보기 →</button>
                 </> : null}
                 {ingredientLoad.status === 'loaded' && !loading.ingredients && !errors.ingredients && !ingredients ? <div className="detail-empty">확인된 원재료 정보가 없습니다.</div> : null}
               </div>

@@ -701,7 +701,7 @@ function AppliedCriteriaSummary({ labels }: { labels: string[] }) {
   return <div className="compare-applied-criteria" aria-label="현재 적용한 조건"><strong>적용 조건</strong><div>{labels.map((label) => <span key={label}>{label}</span>)}</div></div>
 }
 
-export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates, mobileOverviewRef }: {
+export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates, mobileOverviewRef, generalHeadingRef }: {
   decisionPurpose?: DecisionPurpose
   sourceViewLabel?: string
   requestedCandidateId?: string | null
@@ -713,6 +713,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   reviewShortcut?: ReactNode
   onDisplayedCandidates?: (ids: string[]) => void
   mobileOverviewRef?: (overview: HTMLDivElement | null) => void
+  generalHeadingRef?: (heading: HTMLHeadingElement | null) => void
   ingredientConditionsPending?: boolean
   ingredientLoad?: CatalogIngredientLoad
   ingredientAvoidTerms?: string[]
@@ -1604,7 +1605,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   }
 
   return <main ref={comparisonRef} className={stageClassName}>
-    <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
+    <header className="compare-header"><div><h1 ref={switchCompare ? switchCompareHeadingRef : generalHeadingRef} tabIndex={switchCompare || generalHeadingRef ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
     {!switchCompare && !switchDetailNavigation && items.length > 1 ? <PublicLinkCopy key={sharedProductIds} getUrl={comparisonShareUrl} title="담은 제품 비교 링크 복사" linkLabel="비교 링크" copiedMessage="비교 링크를 복사했습니다."
       hint={`담은 제품 ${items.length}개만 포함됩니다. 적용한 조건과 검색어는 포함되지 않습니다.`} /> : null}
     <DecisionPurposeSummary purpose={decisionPurpose} compact />

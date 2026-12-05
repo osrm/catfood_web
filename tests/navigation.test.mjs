@@ -1755,3 +1755,27 @@ test('nutrition comparison separates available dry-matter numbers from standard 
   }
   installFetch()
 })
+
+test('shared comparison preserves the link on missing products and lets users keep the available selections', async () => {
+  const ids = products.slice(0, 2).map(product => product.product_id)
+  const incoming = [...ids, 'product_unpublished']
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + incoming.join(','))
+  assert.match(document.querySelector('.state-message [role="status"]').textContent, /링크의 제품 3개 중 2개/)
+  assert.equal(document.querySelector('.compare-stage'), null)
+  assert.equal(document.querySelector('.switch-compare-dock'), null)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, incoming)
+  await click('확인되는 제품 2개만 비교하기')
+  await waitForUi(() => document.querySelector('.compare-header h1')?.textContent === '제품 비교', 'available products compare')
+  assert.equal(document.activeElement, document.querySelector('.compare-header h1'))
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, ids)
+})
+
+test('unavailable shared comparison recovers to focused search with the remaining selection', async () => {
+  const id = products[0].product_id
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + id + ',product_unpublished')
+  await click('제품명으로 다시 찾기')
+  assert.equal(document.activeElement, document.querySelector('.lookup-input'))
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [id])
+  assert.equal(app.parseNavigationState(window.location.search).compareOpen, false)
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
+})

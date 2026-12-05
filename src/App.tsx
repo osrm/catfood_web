@@ -305,6 +305,7 @@ export default function App() {
   const pendingAvoidanceOverview = useRef(false)
   const compareDockButtonRef = useRef<HTMLButtonElement | null>(null)
   const returnToCompareDock = useRef(false)
+  const focusRecoveredCompare = useRef(false)
   const switchSessionRef = useRef<SwitchSessionState>(initialSwitchSession)
   const generalNavigationRef = useRef<NavigationState>(
     initialNavigation.mode !== 'switch' ? initialNavigation
@@ -584,6 +585,10 @@ export default function App() {
       const current = snapshot(), clean = sanitizeProductNavigation(current, validIds, new Set(products.map((product) => product.brand)))
       // Shared detail links need a recoverable unavailable state instead of silently becoming search.
       if (detailWithoutReturnList) clean.detailProductId = current.detailProductId
+      if (unavailableSharedCompare) {
+        clean.compareIds = current.compareIds
+        clean.compareOpen = true
+      }
       if (navigationSearch(clean) !== navigationSearch(current)) { applyNavigation(clean); replaceHistory(clean, (window.history.state ?? {}) as HistoryPayload) }
     }
     const cleanSwitch = sanitizeSwitchSessionForCatalog(switchSessionRef.current, validIds)
@@ -714,6 +719,15 @@ export default function App() {
     && !lookupQuery.trim() && !comparisonCriteriaApplied && !selectedId && !compareOpen
     && countActiveConditions(search, refine) === 0
   const unavailableSharedDetail = detailWithoutReturnList && !detailProduct && !loading && !error
+  const sharedCompareWithoutList = screen === 'workspace' && mode === 'lookup' && compareOpen && compareIds.length > 1
+    && !(window.history.state as HistoryPayload | null)?.catfoodCompareEntry
+    && !lookupQuery.trim() && !comparisonCriteriaApplied && !selectedId && !detailProductId
+  const unavailableSharedCompare = sharedCompareWithoutList && !loading && !error && compareItems.length < compareIds.length
+  const attachRecoveredCompareHeading = useCallback((heading: HTMLHeadingElement | null) => {
+    if (!heading || !focusRecoveredCompare.current) return
+    focusRecoveredCompare.current = false
+    if (document.activeElement === document.body) heading.focus({ preventScroll: true })
+  }, [])
 
   // The comparison lives in a deferred chunk. Focus only after its actual
   // overview node is mounted, not when the navigation state first changes.
@@ -892,6 +906,7 @@ export default function App() {
     const next = snapshot({ compareOpen: true, compareTab: 'overview' }); setCompareOpen(true); setCompareTab('overview'); pushHistory(next, { catfoodCompareEntry: true })
   }
   function closeCompare() {
+    focusRecoveredCompare.current = false
     const state = (window.history.state ?? {}) as HistoryPayload
     if (state.catfoodCompareEntry) { pendingCompareReturnIds.current = compareIds; window.history.back(); return }
     setCompareOpen(false); setCompareTab('overview'); replaceHistory(snapshot({ compareOpen: false, compareTab: 'overview' }))
@@ -988,6 +1003,7 @@ export default function App() {
     changeMode('switch')
   }
   function changeMode(nextMode: Mode) {
+    focusRecoveredCompare.current = false
     if (mode === 'switch' && nextMode !== 'switch') {
       resetExploreRun(nextMode)
       const restored = !loading && !error
@@ -1000,7 +1016,8 @@ export default function App() {
     }
     resetExploreRun(nextMode); const count = nextMode === 'lookup' ? 120 : 40
     const preserveGeneralCompare = mode !== 'switch' && nextMode !== 'switch'
-    const nextCompareIds = preserveGeneralCompare ? compareIds : []
+    const availableCompareIds = unavailableSharedCompare ? compareItems.map(({ product }) => product.product_id) : compareIds
+    const nextCompareIds = preserveGeneralCompare ? availableCompareIds : []
     const nextComparisonCriteriaApplied = preserveGeneralCompare ? comparisonCriteriaApplied : false
     setMode(nextMode); setScreen('workspace'); setVisibleCount(count); setSelectedId(null); setCompareIds(nextCompareIds); setComparisonCriteriaApplied(nextComparisonCriteriaApplied); setCompareOpen(false); setDetailProductId(null)
     if (nextMode === 'explore') {
@@ -1019,8 +1036,19 @@ export default function App() {
     setVisibleCount(count); setMode(nextMode); setSelectedId(null); setCompareIds([]); setCompareOpen(false); setDetailProductId(null); setScreen('workspace')
     pushHistory(snapshot({ screen: 'workspace', mode: nextMode, lookupQuery: nextMode === 'lookup' ? query : '', search: INITIAL_SEARCH, refine: INITIAL_REFINE, comparisonCriteriaApplied: false, editingConditions: nextEditingConditions, selectedId: null, visibleCount: count, compareIds: [], compareOpen: false, compareTab: 'overview', detailProductId: null, detailTab: 'overview' }))
   }
-  function goHome() { pendingCompareReturnIds.current = null; setScreen('home'); setSelectedId(null); setCompareOpen(false); setDetailProductId(null); pushHistory(snapshot({ screen: 'home', selectedId: null, compareOpen: false, detailProductId: null, detailTab: 'overview' })) }
+  function goHome() { focusRecoveredCompare.current = false; pendingCompareReturnIds.current = null; setScreen('home'); setSelectedId(null); setCompareOpen(false); setDetailProductId(null); pushHistory(snapshot({ screen: 'home', selectedId: null, compareOpen: false, detailProductId: null, detailTab: 'overview' })) }
+  function recoverSharedCompare(open: boolean, query = '') {
+    focusRecoveredCompare.current = open
+    const next = snapshot({
+      lookupQuery: query, visibleCount: 120, compareIds: compareItems.map(({ product }) => product.product_id),
+      compareOpen: open, compareTab: 'overview',
+    })
+    applyNavigation(next)
+    replaceHistory(next)
+    if (!open) focusLookupInput()
+  }
   function changeLookupQuery(value: string) {
+    if (unavailableSharedCompare) { recoverSharedCompare(false, value); return }
     pendingRestore.current = null
     setLookupQuery(value); setVisibleCount(120); setSelectedId(null)
     const detailReset = unavailableSharedDetail ? { detailProductId: null, detailTab: 'overview' as const } : {}
@@ -1157,6 +1185,14 @@ export default function App() {
       <strong>링크의 제품을 찾을 수 없습니다.</strong>
       <span>현재 공개 제품 목록에서 확인할 수 없는 링크입니다.</span>
       <button className="state-retry" type="button" onClick={focusLookupInput}>제품명으로 다시 찾기</button>
+    </div>
+    if (unavailableSharedCompare) return <div className="state-message">
+      <div role="status">
+        <strong>링크에 공개 목록에서 찾을 수 없는 제품이 있습니다.</strong>
+        <p className="field-note">링크의 제품 {compareIds.length}개 중 {compareItems.length}개를 찾았습니다.</p>
+      </div>
+      {compareItems.length >= 2 ? <button className="state-retry" type="button" onClick={() => recoverSharedCompare(true)}>확인되는 제품 {compareItems.length}개만 비교하기</button> : null}
+      <button className="state-retry" type="button" onClick={() => recoverSharedCompare(false)}>제품명으로 다시 찾기</button>
     </div>
     if (mode === 'lookup' && !lookupQuery.trim()) return <div className="state-message"><strong>브랜드 또는 제품명을 입력해 주세요.</strong><span>일부만 입력해도 검색할 수 있습니다.</span></div>
     if (lookupPackageIncomplete && lookupNameOnly) return <div className="state-message">
@@ -1311,5 +1347,5 @@ export default function App() {
   const comparedNames = compareItems.map((item) => item.product.canonical_name)
   const showMobileRefine = mobileRefineOpen && mode === 'explore' && !editingConditions && !selectedProduct && !compareOpen && !detailProductId
   const shellClassName = ['research-shell', selectedProduct ? 'is-inspecting' : 'is-browsing', showMobileRefine ? 'is-mobile-refining' : ''].filter(Boolean).join(' ')
-  return <div className={shellClassName} data-catalog-mode={mode}><SiteHeader className="research-topbar" onHome={goHome} onModeChange={changeMode} active={mode} status={error ? <span className="is-error">연결 오류</span> : loading ? '불러오는 중' : `제품 ${products.length}개`} />{compareOpen && compareItems.length ? <CompareRoute mobileOverviewRef={attachMobileOverview} onDisplayedCandidates={(ids) => ids.forEach((id) => recordExploreConsideration(id, 'compare_view', ids))} ingredientConditionsPending={activeComparisonCriteria && ingredientConditionsPending} ingredientLoad={ingredientLoad} ingredientAvoidTerms={activeComparisonCriteria ? search.ingredientAvoidTerms : undefined} items={compareItems} initialPairIds={(window.history.state as HistoryPayload | null)?.catfoodComparePair} detailProductId={detailProductId} detailTab={detailTab} onDetailOpen={openComparisonDetail} onDetailClose={closeDetail} onDetailTabChange={changeDetailTab} criteriaLabels={compareCriteria} onClose={closeCompare} onRemove={removeCompare} initialTab={compareTab} onTabChange={changeCompareTab} /> : <>{renderCriteriaBar()}{renderMobileRefineEntry()}<main className="research-workspace">{!selectedProduct ? <aside className="research-filters" id={mode === 'explore' && !editingConditions ? 'mobile-recipe-refine-panel' : undefined}><div className="research-pane-heading"><div>{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong id="research-results-title" tabIndex={-1}>제품 목록</strong><span role="status" aria-atomic="true" className={resultSummaryText ? undefined : 'visually-hidden'}>{resultSummaryText}</span>{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button ref={compareDockButtonRef} type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
+  return <div className={shellClassName} data-catalog-mode={mode}><SiteHeader className="research-topbar" onHome={goHome} onModeChange={changeMode} active={mode} status={error ? <span className="is-error">연결 오류</span> : loading ? '불러오는 중' : `제품 ${products.length}개`} />{compareOpen && !unavailableSharedCompare && compareItems.length ? <CompareRoute generalHeadingRef={attachRecoveredCompareHeading} mobileOverviewRef={attachMobileOverview} onDisplayedCandidates={(ids) => ids.forEach((id) => recordExploreConsideration(id, 'compare_view', ids))} ingredientConditionsPending={activeComparisonCriteria && ingredientConditionsPending} ingredientLoad={ingredientLoad} ingredientAvoidTerms={activeComparisonCriteria ? search.ingredientAvoidTerms : undefined} items={compareItems} initialPairIds={(window.history.state as HistoryPayload | null)?.catfoodComparePair} detailProductId={detailProductId} detailTab={detailTab} onDetailOpen={openComparisonDetail} onDetailClose={closeDetail} onDetailTabChange={changeDetailTab} criteriaLabels={compareCriteria} onClose={closeCompare} onRemove={removeCompare} initialTab={compareTab} onTabChange={changeCompareTab} /> : <>{renderCriteriaBar()}{renderMobileRefineEntry()}<main className="research-workspace">{!selectedProduct ? <aside className="research-filters" id={mode === 'explore' && !editingConditions ? 'mobile-recipe-refine-panel' : undefined}><div className="research-pane-heading"><div>{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong id="research-results-title" tabIndex={-1}>제품 목록</strong><span role="status" aria-atomic="true" className={resultSummaryText ? undefined : 'visually-hidden'}>{resultSummaryText}</span>{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions && !unavailableSharedCompare && !(sharedCompareWithoutList && (loading || error)) ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button ref={compareDockButtonRef} type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
 }

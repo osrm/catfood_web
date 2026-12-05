@@ -95,8 +95,16 @@ export function toggleValue(values: string[], value: string): string[] {
     : [...values, value]
 }
 
+// Recognize canonically equivalent Hangul and the width variants of the
+// Latin letters/digits used in pasted names and package queries. Avoid NFKC:
+// unrelated symbols such as circled numbers must not become package evidence.
+function normalizeLookupGlyphs(value: string): string {
+  return value.normalize('NFC').replace(/[Ａ-Ｚａ-ｚ０-９．，＆]/g,
+    (glyph) => String.fromCharCode(glyph.charCodeAt(0) - 0xfee0))
+}
+
 function normalizedText(value: string): string {
-  return value.trim().toLocaleLowerCase('ko-KR')
+  return normalizeLookupGlyphs(value).trim().toLocaleLowerCase('ko-KR')
 }
 
 function normalizedLookupText(value: string): string {
@@ -129,7 +137,7 @@ function packageAmount(quantity: string, unit: string): PackageAmount | null {
 
 function separatePackageQuery(query: string): { nameQuery: string; amounts: PackageAmount[] } {
   const amounts: PackageAmount[] = []
-  const nameQuery = query.replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) => {
+  const nameQuery = normalizeLookupGlyphs(query).replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) => {
     const amount = packageAmount(quantity, QUERY_UNIT_ALIASES[unit] ?? unit.toLowerCase())
     if (!amount) return match
     amounts.push(amount)

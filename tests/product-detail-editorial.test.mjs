@@ -519,6 +519,22 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   assert.equal(nutritionReads, 1, 'opening the complete values does not trigger a second read')
 })
 
+test('overview shortcuts move focus to the new tab before the originating button disappears', async () => {
+  await render()
+  for (const [label, key] of [['영양 보기 →', 'nutrition'], ['원재료 보기 →', 'ingredients']]) {
+    const shortcut = [...document.querySelectorAll('button')].find((button) => button.textContent === label)
+    assert.ok(shortcut)
+    shortcut.focus()
+    assert.equal(document.activeElement, shortcut)
+    await click(label)
+    const tab = document.getElementById(`detail-tab-${key}`)
+    assert.equal(tab.getAttribute('aria-selected'), 'true')
+    assert.equal(document.activeElement, tab)
+    assert.equal(document.getElementById(tab.getAttribute('aria-controls')).hidden, false)
+    await click('개요')
+  }
+})
+
 test('overview omits repeated package facts for a confirmed single unit and omits an empty optional fact section', async () => {
   const single = {
     ...target,

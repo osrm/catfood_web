@@ -119,7 +119,7 @@ test('blocked tab storage keeps local work usable without claiming durable persi
   } finally { globalThis.sessionStorage = storage }
 })
 
-test('readable old review data cannot replace a newer unsaved record or restore a removed record during navigation', () => {
+test('readable old review data cannot replace newer unsaved work after a blocked clear', () => {
   const key = 'catfood.switch-review.v1'
   const storage = globalThis.sessionStorage
   const state = memo => ({ memo, retained: [], outcome: null })
@@ -132,9 +132,10 @@ test('readable old review data cannot replace a newer unsaved record or restore 
     assert.equal(api.writeJourneyRecords(state('새 기록')), false)
     assert.equal(api.readJourneyRecords().memo, '새 기록')
     assert.equal(api.journeyRecordsStorageAvailable(), false)
-    api.clearJourneyRecords()
-    assert.equal(api.hasJourneyWork(), false)
-    assert.equal(JSON.parse(storage.getItem(key)).memo, '기존 기록', 'an unsaved clear is not durable')
+    assert.equal(api.clearJourneyRecords(), false)
+    assert.equal(api.hasJourneyWork(), true)
+    assert.equal(api.readJourneyRecords().memo, '새 기록')
+    assert.equal(JSON.parse(storage.getItem(key)).memo, '기존 기록')
   } finally {
     globalThis.sessionStorage = storage
     assert.equal(api.writeJourneyRecords(api.emptyJourneyRecords()), true)

@@ -2675,3 +2675,29 @@ test('package lookup failure keeps energy values and cannot attach a primary pac
   assert.equal(resourceRequests.filter(path => path.endsWith('/compare_product_nutrition')).length,1)
   assert.match(singleRow.querySelector('.switch-energy-evidence').textContent,/열량 확인 포장 용량 미확인/)
 })
+
+test('clearing review records can remove just that key under quota, and a blocked clear keeps the records', () => {
+  const key = 'catfood.switch-review.v1'
+  const prototype = Object.getPrototypeOf(sessionStorage)
+  const put = prototype.setItem, remove = prototype.removeItem
+  const data = { ...app.emptyJourneyRecords(), memo: 'test note' }
+  assert.equal(app.writeJourneyRecords(data), true)
+  sessionStorage.setItem('unrelated-fixture', 'keep')
+  let blockDelete = true
+  try {
+    prototype.setItem = function (k, value) { if (k === key) throw new Error('quota'); return put.call(this, k, value) }
+    prototype.removeItem = function (k) { if (k === key && blockDelete) throw new Error('blocked'); return remove.call(this, k) }
+    assert.equal(app.clearJourneyRecords(), false)
+    assert.equal(app.readJourneyRecords().memo, data.memo)
+    assert.equal(JSON.parse(sessionStorage.getItem(key)).memo, data.memo)
+    blockDelete = false
+    assert.equal(app.clearJourneyRecords(), true)
+    assert.equal(sessionStorage.getItem(key), null)
+    assert.equal(sessionStorage.getItem('unrelated-fixture'), 'keep')
+    assert.deepEqual(app.readJourneyRecords(), app.emptyJourneyRecords())
+  } finally {
+    prototype.setItem = put
+    prototype.removeItem = remove
+    sessionStorage.removeItem('unrelated-fixture')
+  }
+})

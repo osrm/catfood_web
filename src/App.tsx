@@ -1,4 +1,4 @@
-import { JourneyDialog, JourneyCopy } from './JourneyReview'
+import { JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
 import { clearJourneyRecords, hasJourneyWork, readJourneyRecords } from './journey-records'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -246,6 +246,7 @@ function RelationSummary({ evaluation, ingredientVerdicts, children }: { evaluat
 
 export default function App() {
   const [restartJourneyOpen, setRestartJourneyOpen] = useState(false)
+  const [journeyClearFailed, setJourneyClearFailed] = useState(false)
   const [pendingSwitchProductId, setPendingSwitchProductId] = useState<string | null>(null)
   const [copyJourneyOpen, setCopyJourneyOpen] = useState(false)
   const [initialNavigation] = useState(() => parseNavigationState(typeof window === 'undefined' ? '' : window.location.search))
@@ -972,8 +973,9 @@ export default function App() {
   }
   function resetDraft() { setDraftSearch(INITIAL_SEARCH) }
   function restartSwitch(confirmed = false) {
-    if (!confirmed && hasJourneyWork()) { setRestartJourneyOpen(true); return }
-    clearJourneyRecords()
+    if (!confirmed && hasJourneyWork()) { setJourneyClearFailed(false); setRestartJourneyOpen(true); return }
+    if (!clearJourneyRecords() && confirmed) { setJourneyClearFailed(true); return }
+    setJourneyClearFailed(false)
     setRestartJourneyOpen(false)
     pendingSwitchPopPatch.current = null
     switchHistoryEntryRef.current = null
@@ -988,10 +990,12 @@ export default function App() {
       return
     }
     if (!confirmed && (current.currentProductId || hasJourneyWork())) {
+      setJourneyClearFailed(false)
       setPendingSwitchProductId(product.product_id)
       return
     }
-    clearJourneyRecords()
+    if (!clearJourneyRecords() && confirmed) { setJourneyClearFailed(true); return }
+    setJourneyClearFailed(false)
     pendingSwitchPopPatch.current = null
     switchHistoryEntryRef.current = null
     const next = createInitialSwitchSession('', crypto.randomUUID())
@@ -1309,9 +1313,9 @@ export default function App() {
     })}{energyMax != null ? <Definition label="열량 조건"><EnergyResult row={energyByProduct.get(selectedProduct.product_id)} sameFeed={selectedProduct.feed_type === search.feedType[0]} max={energyMax} /></Definition> : null}</dl></section> : null}<section className="quick-view-section"><h2>핵심 정보</h2><dl className="definition-list"><Definition label={catalogPackageHeading(selectedProduct)}>{packageOptionsLabel(selectedProduct)}</Definition>{selectedProduct.official_targets.length ? <Definition label="제품 표기 대상"><ValueList values={selectedProduct.official_targets} labels={TARGET_LABELS} /></Definition> : null}{selectedProduct.features.length ? <Definition label="제품 특징"><ValueList values={selectedProduct.features} labels={FEATURE_LABELS} /></Definition> : null}{selectedProduct.recipe_families.length ? <Definition label="레시피 종류"><ValueList values={selectedProduct.recipe_families} labels={RECIPE_FAMILY_LABELS} /></Definition> : null}{selectedProduct.recipe_details.length ? <Definition label="주요 레시피"><ValueList values={selectedProduct.recipe_details} labels={RECIPE_DETAIL_LABELS} /></Definition> : null}{selectedProduct.has_ingredient_details ? <Definition label="원료 구성"><IngredientComposition productId={selectedProduct.product_id} product={selectedProduct} avoidLabels={(search.ingredientAvoidTerms ?? []).map(term => INGREDIENT_AVOID_LABELS[term] ?? term)} /></Definition> : null}{selectedProduct.official_recipe_traits.length ? <Definition label="레시피 특성"><ValueList values={selectedProduct.official_recipe_traits} labels={RECIPE_TRAIT_LABELS} /></Definition> : null}</dl></section></div></aside>
   }
 
-  const restartJourneyDialog = restartJourneyOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartJourneyOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyJourneyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => restartSwitch(true)}>새로 찾기</button></JourneyDialog> : null
+  const restartJourneyDialog = restartJourneyOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartJourneyOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p>{journeyClearFailed ? <JourneyClearError /> : null}<button className="secondary-action" type="button" onClick={() => setCopyJourneyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => restartSwitch(true)}>새로 찾기</button></JourneyDialog> : null
   const pendingSwitchProduct = products.find((product) => product.product_id === pendingSwitchProductId)
-  const replaceSwitchDialog = pendingSwitchProduct ? <JourneyDialog title="이 사료에서 새로 찾아볼까요?" onClose={() => setPendingSwitchProductId(null)}><p>진행하던 탐색, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyJourneyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => startSwitchFromProduct(pendingSwitchProduct, true)}>이 사료에서 새로 찾기</button></JourneyDialog> : null
+  const replaceSwitchDialog = pendingSwitchProduct ? <JourneyDialog title="이 사료에서 새로 찾아볼까요?" onClose={() => setPendingSwitchProductId(null)}><p>진행하던 탐색, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p>{journeyClearFailed ? <JourneyClearError /> : null}<button className="secondary-action" type="button" onClick={() => setCopyJourneyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => startSwitchFromProduct(pendingSwitchProduct, true)}>이 사료에서 새로 찾기</button></JourneyDialog> : null
   const journeyOverlays = <>{restartJourneyDialog}{replaceSwitchDialog}{copyJourneyOpen ? <JourneyCopy records={readJourneyRecords()} onClose={() => setCopyJourneyOpen(false)} /> : null}</>
   if (detailProduct && !(compareOpen && compareIds.includes(detailProduct.product_id))) return <>{journeyOverlays}<ProductDetailRoute product={detailProduct} focusBackOnOpen={Boolean((window.history.state as HistoryPayload | null)?.catfoodDetailEntry)} backLabel={selectedProduct ? '← 돌아가기 · 제품 정보' : detailWithoutReturnList ? '전체 사료 보기' : undefined} onHome={goHome} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={() => toggleCompare(detailProduct.product_id)} onFindAlternatives={() => startSwitchFromProduct(detailProduct)} onClose={closeDetail} initialTab={detailTab} onTabChange={changeDetailTab} /></>
   const resumableCurrent = products.find((product) => product.product_id === switchSession.currentProductId)

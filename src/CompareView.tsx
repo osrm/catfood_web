@@ -1,3 +1,4 @@
+import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
@@ -1595,8 +1596,17 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       </div>
     </section>
 
+  const sharedProductIds = items.map(({ product }) => product.product_id).join(',')
+  function comparisonShareUrl() {
+    const url = new URL(window.location.pathname, window.location.origin)
+    url.search = new URLSearchParams({ view: 'workspace', mode: 'lookup', compare: sharedProductIds, compareOpen: '1' }).toString()
+    return url.href
+  }
+
   return <main ref={comparisonRef} className={stageClassName}>
     <header className="compare-header"><div><h1 ref={switchCompareHeadingRef} tabIndex={switchCompare ? -1 : undefined}>{switchCompare ? '현재 사료와 비교' : singleGeneralProduct ? '담은 제품 정보' : '제품 비교'}</h1><p>{headerCopy}</p>{reviewShortcut}</div><button type="button" onClick={onClose}>{switchCompare ? '← 후보 목록으로' : '← 제품 목록으로'}</button></header>
+    {!switchCompare && !switchDetailNavigation && items.length > 1 ? <PublicLinkCopy key={sharedProductIds} getUrl={comparisonShareUrl} title="담은 제품 비교 링크 복사" linkLabel="비교 링크" copiedMessage="비교 링크를 복사했습니다."
+      hint={`담은 제품 ${items.length}개만 포함됩니다. 적용한 조건과 검색어는 포함되지 않습니다.`} /> : null}
     <DecisionPurposeSummary purpose={decisionPurpose} compact />
     {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 비교 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
     <nav className="compare-tabs" aria-label="비교 항목" role="tablist">{TABS.map(([key, label], index) => <button

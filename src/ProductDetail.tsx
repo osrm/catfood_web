@@ -5,6 +5,7 @@ import IngredientDisclosure from './IngredientDisclosure'
 import IngredientQuestionsButton from './IngredientQuestions'
 import { CatalogIngredientNotice, type CatalogIngredientLoad } from './catalog-ingredients'
 import { nutritionInterpretationNote } from './nutrition-reading'
+import PublicLinkCopy from './PublicLinkCopy'
 import { publicProductUrl, setProductMetadata } from './product-metadata'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
@@ -212,34 +213,6 @@ function ProductImage({ product }: { product: CatalogProduct }) {
 }
 function Fact({ label, value }: { label: string; value: string }) { return <div className="detail-fact"><span>{label}</span><strong>{value}</strong></div> }
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) { return <div className="detail-state is-error" role="alert"><p>{message}</p><button type="button" onClick={onRetry}>다시 시도</button></div> }
-
-function ProductShareAction({ productId }: { productId: string }) {
-  const [feedback, setFeedback] = useState<{ kind: 'copied' | 'manual'; url: string } | null>(null)
-  const input = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    if (feedback?.kind === 'manual') {
-      input.current?.focus()
-      input.current?.select()
-    }
-  }, [feedback])
-  async function copyLink() {
-    const url = publicProductUrl(productId).href
-    try {
-      await window.navigator.clipboard.writeText(url)
-      setFeedback({ kind: 'copied', url })
-    } catch {
-      setFeedback({ kind: 'manual', url })
-    }
-  }
-  return <div className="detail-share-actions">
-    <button className="secondary-action" type="button" onClick={copyLink}>제품 링크 복사</button>
-    <span className={feedback?.kind === 'copied' ? 'detail-share-status' : 'visually-hidden'} role="status">{feedback?.kind === 'copied' ? '제품 링크를 복사했습니다.' : ''}</span>
-    {feedback?.kind === 'manual' ? <label className="detail-share-manual">
-      제품 링크 · 직접 복사해 주세요.
-      <input type="url" value={feedback.url} readOnly ref={input} />
-    </label> : null}
-  </div>
-}
 
 export default function ProductDetail({ product, onClose, backLabel = '← 돌아가기 · 제품 목록', initialTab = 'overview', onTabChange, onHome, switchNavigation, onToggleCompare, onFindAlternatives, compared = false, compareFull = false, embedded = false, focusBackOnOpen = false, selectionContext, reviewActions, reviewSummary }: {
   selectionContext?: (selectTab: (tab: DetailTab) => void) => ReactNode
@@ -487,7 +460,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
           <h1>{product.canonical_name}</h1>
           <p>{product.feed_type ?? '형태 미확인'} · {product.life_stage ? valueLabel(product.life_stage, LIFE_STAGE_LABELS) : '대상 연령 미확인'}</p>
           {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <LoadError message={errors.variants} onRetry={() => loadResource('variants')} /> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSizeLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
-          {canShare ? <ProductShareAction key={product.product_id} productId={product.product_id} /> : null}
+          {canShare ? <PublicLinkCopy key={product.product_id} getUrl={() => publicProductUrl(product.product_id).href} title="제품 링크 복사" linkLabel="제품 링크" copiedMessage="제품 링크를 복사했습니다." /> : null}
         </div>
         <ProductImage product={product} />
         {!selectionContext && (onToggleCompare || onFindAlternatives) ? <div className="detail-identity-actions">{onFindAlternatives ? <button className="primary-action" type="button" onClick={onFindAlternatives}>이 사료에서 후보 찾기 →</button> : null}{onToggleCompare ? <button className={compared || onFindAlternatives ? 'secondary-action' : 'primary-action'} type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? '비교는 최대 5개' : '비교에 추가'}</button> : null}</div> : null}

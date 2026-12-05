@@ -1662,3 +1662,18 @@ test('exact product names and brand aliases stay above partial results even past
   assert.deepEqual(ids('로얄캐닌'),fixture.map(p=>p.product_id),'brand-only ordering stays unchanged')
   assert.deepEqual(ids('연어 레시피 12kg'),[],'exact name cannot bypass package evidence')
 })
+
+test('pasted Hangul and full-width package text match the same confirmed product without guessing a size', () => {
+  const exact = {product_id:'product_paste_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1.5 kg']}
+  const partial = {product_id:'product_paste_partial',brand:'로얄캐닌',canonical_name:'연어 레시피 성묘',available_package_labels:['1.5 kg']}
+  const wrong = {product_id:'product_paste_wrong',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg', '1.5 l']}
+  const fixture = [wrong,partial,exact]
+  const ids = query => app.lookupCatalog(fixture,query).map(p=>p.product_id)
+  assert.deepEqual(ids('연어 레시피'.normalize('NFD')), [wrong.product_id,exact.product_id,partial.product_id])
+  assert.deepEqual(ids('Ｒｏｙａｌ Ｃａｎｉｎ 연어 레시피 １．５ｋｇ'), [exact.product_id,partial.product_id])
+  assert.deepEqual(ids(('로얄캐닌 연어 레시피 １．５킬로그램').normalize('NFD')), [exact.product_id,partial.product_id])
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 １，５００ｇ'), [exact.product_id,partial.product_id])
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 １．５ｌ'), [wrong.product_id])
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'a decorative number is not treated as confirmed size')
+  assert.equal(app.matchesBrandQuery('로얄캐닌','Ｒｏｙａｌ Ｃａｎｉｎ'), true)
+})

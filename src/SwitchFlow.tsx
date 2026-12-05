@@ -3,7 +3,7 @@ import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
-import { readJourneyRecords, writeJourneyRecords, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
+import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
@@ -1431,8 +1431,14 @@ export default function SwitchFlow({
     }
     const row = journeyRef.current.retained.find(item => item.active && item.id === retainedId)
     if (!row || row.candidate.productId === row.context.current.productId) return false
-    const saved = updateJourney(value => ({ ...value, confirmedSwitch: { retainedId: row.id, candidate: row.candidate, context: row.context } }))
-    setRetainNotice(saved ? '실제 교체를 이 탭에 기록했습니다.' : '교체 기록은 현재 화면에만 남았습니다. 새로고침 전에 복사해 두세요.')
+    const change = { retainedId: row.id, candidate: row.candidate, context: row.context }
+    const result = saveConfirmedSwitch(journeyRef.current, change)
+    if (result === 'blocked') return false
+    const next = { ...journeyRef.current, confirmedSwitch: change }
+    journeyRef.current = next
+    setJourney(next)
+    setJourneyStorageAvailable(result === 'stored')
+    setRetainNotice(result === 'stored' ? '실제 교체를 이 탭에 기록했습니다.' : '교체 기록은 현재 화면에만 남았습니다. 새로고침 전에 복사해 두세요.')
     return true
   }
 

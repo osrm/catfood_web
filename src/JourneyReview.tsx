@@ -146,10 +146,12 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         {change ? <p>이 탭에 남아 있는 기존 교체 기록을 새 기록으로 바꿉니다.</p> : null}
       </> : <p>실제 교체 기록만 지웁니다. 남긴 후보와 메모는 그대로입니다.</p>}
       <p className="journey-note">실제 교체 기록은 이 탭에만 보관하며 서버로 보내지 않습니다.</p>
-      {changeAction.failed && changeAction.id === null ? <p role="alert">브라우저가 삭제를 막았습니다. 저장된 교체 기록은 그대로입니다. 다시 시도하거나 닫을 수 있습니다.</p> : null}
+      {changeAction.failed ? <p role="alert">{changeAction.id === null
+        ? '브라우저가 삭제를 막았습니다. 저장된 교체 기록은 그대로입니다. 다시 시도하거나 닫을 수 있습니다.'
+        : '새 교체 기록을 저장하지 못했습니다. 기존 교체 기록은 그대로입니다. 다시 시도하거나 닫을 수 있습니다.'}</p> : null}
       <button className="primary-action" type="button" onClick={() => {
         if (!onConfirmSwitch(changeAction.id)) {
-          if (changeAction.id === null) setChangeAction({ id: null, failed: true })
+          setChangeAction({ ...changeAction, failed: true })
           return
         }
         setChangeAction(null)

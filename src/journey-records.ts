@@ -115,6 +115,20 @@ export function writeJourneyRecords(value: JourneyRecords): boolean {
   return false
 }
 
+// A failed replacement keeps the previous report in view and in storage.
+export function saveConfirmedSwitch(value: JourneyRecords, change: ConfirmedSwitch): 'stored' | 'memory' | 'blocked' {
+  const next = { ...value, confirmedSwitch: change }
+  if (persistJourneyRecords(next)) {
+    memory = next
+    return 'stored'
+  }
+  if (value.confirmedSwitch) return 'blocked'
+  // The first report can remain in the current page with an explicit warning.
+  memory = next
+  unstoredChanges = true
+  return 'memory'
+}
+
 // A deletion must not look complete while a saved report could reappear.
 // Never remove the entire key: it also holds the shortlist and notes.
 export function removeConfirmedSwitch(value: JourneyRecords): 'stored' | 'memory' | 'blocked' {

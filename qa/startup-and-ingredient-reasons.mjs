@@ -5,7 +5,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_
 const BASE=process.env.CANDIDATE_URL || 'http://127.0.0.1:4173/'
 const OUT=process.env.OUT_DIR || 'startup-ingredient-output'
 await mkdir(OUT,{recursive:true})
-const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,views:{},blockedWrites:[],injectedFailures:[],network:[],errors:[],sourceReads:[],catalogRecoveries:[]}
+const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,views:{},blockedWrites:[],injectedFailures:[],network:[],errors:[],sourceReads:[],sourceResponses:[],sourceRecoveries:[],catalogRecoveries:[]}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || '/usr/bin/google-chrome'})
 let page
 try {
@@ -18,6 +18,12 @@ try {
     page=await context.newPage()
     page.on('pageerror',e=>report.errors.push(String(e)))
     page.on('requestfailed',r=>report.network.push({width,url:r.url(),failure:r.failure()}))
+    page.on('response', response => {
+      const url = new URL(response.url())
+      if (url.pathname.endsWith('/rpc/list_product_ingredient_sources') || url.pathname.endsWith('/compare_product_ingredients')) {
+        report.sourceResponses.push({width,endpoint:url.pathname.split('/').at(-1),status:response.status()})
+      }
+    })
     await page.route('**/*',async route=>{
       const req=route.request(),url=req.url()
       if(!['GET','HEAD','OPTIONS'].includes(req.method()) || /functions\/v1|analytics|telemetry|search-runs|considerations/.test(url)){report.blockedWrites.push(url);return route.abort()}
@@ -77,6 +83,14 @@ try {
     for(let i=0;i<25;i++){const more=page.getByRole('button',{name:/제품 더 보기/});if(!await more.count())break;await more.click()}
     const royal=page.locator('.research-result-card[data-product-id="product_5b13354ad9792881"]')
     const royalVerdict = royal.locator('.is-ingredient-verdict').getByText('어유 · 어종 미표기', {exact:true})
+    // A transient live read can expose the same recovery control people see.
+    // Exercise it once, then require the exact same evidence below.
+    const initialSourceRetry = page.getByRole('button',{name:'추가 확인 사항 다시 불러오기',exact:true})
+    await royalVerdict.or(initialSourceRetry).first().waitFor({timeout:45000})
+    if (await initialSourceRetry.isVisible() && !await royalVerdict.isVisible()) {
+      report.sourceRecoveries.push({width,stage:'initial live source retry'})
+      await initialSourceRetry.click()
+    }
     await royalVerdict.waitFor({timeout:45000})
     assert.match(await royal.innerText(),/연어 포함 여부/)
     assert.equal(await royal.locator('.ingredient-list-reason').count(),0,'the selected ingredient verdict already shows the oil wording')

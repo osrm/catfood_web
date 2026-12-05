@@ -130,6 +130,21 @@ function selectedEnergy(detail: CompareNutrition | undefined | null) {
   }
   return null
 }
+function nutritionMetricNote(detail: CompareNutrition | null | undefined, field: CurrentNutritionEvidenceField) {
+  const formulaNote = nutritionInterpretationNote(detail, field)
+  if (formulaNote) return formulaNote
+  if (!detail || field !== 'energy' || !selectedEnergy(detail)) return null
+  const isSupplemental = nutritionSupplementalFields(detail).includes('energy')
+  const scope = isSupplemental ? detail.supplemental_observation_scope : detail.observation_scope
+  if (!['variant', 'product', 'formula'].includes(scope ?? '')) return '자료 범위 미확인 · 참고 표기'
+  const market = isSupplemental ? detail.supplemental_market_code : detail.market_code
+  const matched = isSupplemental ? detail.supplemental_is_current_resolved_formula : detail.is_current_resolved_formula
+  return market && market !== 'KR' && !matched ? '한국 판매 제품에 적용되는지 미확인 · 참고 표기' : null
+}
+function graphEnergy(detail: CompareNutrition | null | undefined) {
+  const selected = selectedEnergy(detail)
+  return selected && Number.isFinite(selected.amount) && selected.amount >= 0 && !nutritionMetricNote(detail, 'energy') ? selected : null
+}
 function comparableEnergy(detail: CompareNutrition | undefined | null) {
   return selectedEnergy(detail)?.comparable ?? '미확인'
 }
@@ -142,13 +157,13 @@ function CurrentEnergyDifference({ current, candidate }: { current: CompareNutri
   return <small className="compare-energy-difference">{difference === 0 ? '100g당 표기 열량이 같아요' : <>표시된 값 기준<br />100g당 {formatNumber(Math.abs(difference), ' kcal')} {difference > 0 ? '높음' : '낮음'}</>}</small>
 }
 function sharedEnergyScale(details: Array<CompareNutrition | undefined | null>) {
-  const amounts = details.map((detail) => selectedEnergy(detail)?.amount).filter((amount): amount is number => amount != null && Number.isFinite(amount) && amount >= 0)
+  const amounts = details.map(detail => graphEnergy(detail)?.amount).filter((amount): amount is number => amount != null)
   if (!amounts.length) return null
   return Math.max(100, Math.ceil(Math.max(...amounts) / 100) * 100)
 }
 function EnergyComparisonValue({ detail, scale, text, showGraph }: { detail: CompareNutrition | undefined | null; scale: number | null; text: string; showGraph: boolean }) {
-  const selected = selectedEnergy(detail)
-  if (!showGraph || !selected || !Number.isFinite(selected.amount) || selected.amount < 0 || scale == null) return <span className="compare-energy-number">{text}</span>
+  const selected = showGraph ? graphEnergy(detail) : null
+  if (!selected || scale == null) return <span className="compare-energy-number">{text}</span>
   const width = Math.max(0, Math.min(100, (selected.amount / scale) * 100))
   return <span className="compare-energy-value">
     <span className="compare-energy-bar" role="img" aria-label={`0부터 ${scale} kcal/100g 축에서 ${selected.comparable}`}>
@@ -170,7 +185,7 @@ function hasNutritionGuarantees(details: Array<CompareNutrition | undefined | nu
 function NutritionReadingTools({ showEnergyGraph, onToggleEnergyGraph, details }: {
   showEnergyGraph: boolean; onToggleEnergyGraph: () => void; details: Array<CompareNutrition | undefined | null>
 }) {
-  const hasGraph = details.some((row) => { const amount = selectedEnergy(row)?.amount; return amount != null && Number.isFinite(amount) && amount >= 0 })
+  const hasGraph = details.some(row => graphEnergy(row) != null)
   return <div className="compare-nutrition-tools">
     <button type="button" aria-pressed={showEnergyGraph && hasGraph} disabled={!hasGraph} onClick={onToggleEnergyGraph}>열량 그래프<span className="compare-graph-state" aria-hidden="true">{showEnergyGraph && hasGraph ? '켬' : '끔'}</span></button>
     {hasNutritionGuarantees(details) ? <details>
@@ -216,7 +231,7 @@ function variantSizeLabel(variant: ProductVariant | null) {
 function detailContext(detail: CompareNutrition | CompareIngredients | undefined, variants: ProductVariant[] = [], failed = false, loading = false) {
   if (!detail) return '확인값 없음'
   const market = detail.market_code === 'KR' ? '한국 판매 제품 자료' : detail.market_code ? `${countryNames.of(detail.market_code) ?? detail.market_code} 제품 자료` : ''
-  let scope = '제품 자료'
+  let scope = detail.observation_scope === 'product' ? '제품 자료' : '자료 범위 미확인'
   if (detail.observation_scope === 'variant') {
     const variant = detail.variant_id ? variants.find((item) => item.variant_id === detail.variant_id) ?? null : null
     const size = variantSizeLabel(variant)
@@ -642,7 +657,7 @@ function MobileTwoProductNutrition({
 }
 
 function NutritionValue({ detail, field, children }: { detail: CompareNutrition | undefined; field: CurrentNutritionEvidenceField; children: ReactNode }) {
-  const note = nutritionInterpretationNote(detail, field)
+  const note = nutritionMetricNote(detail, field)
   return note ? <div className="compare-nutrition-metric"><span>{children}</span><small className="compare-nutrition-exception">{note}</small></div> : <>{children}</>
 }
 function NutritionIdentity({ products, hasCurrent = false }: { products: CatalogProduct[]; hasCurrent?: boolean }) {
@@ -667,8 +682,8 @@ function currentNutritionMetricEvidence(
   variantLoading: boolean,
   field: CurrentNutritionEvidenceField,
 ) {
-  const formulaException = nutritionInterpretationNote(detail, field)
-  if (formulaException) return formulaException
+  const note = nutritionMetricNote(detail, field)
+  if (note) return note
   if (!detail || nutritionSupplementalFields(detail).includes(field)) return null
   if (detail.observation_scope !== 'variant' || !currentVariantId || !detail.variant_id || currentVariantId === detail.variant_id) return null
   const evidenceVariant = variants.find((variant) => variant.variant_id === detail.variant_id) ?? null

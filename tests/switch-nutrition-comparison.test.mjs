@@ -598,6 +598,29 @@ for (const [name, values, expected] of [
   } finally { Object.assign(candidateRows[0], previous) }
 })
 
+for (const [name, isCurrent, patch, amount] of [
+  ['unknown candidate source', false, { observation_scope: 'unknown', variant_id: null }, '422 kcal/100g'],
+  ['unknown supplemental candidate source', false, { supplemental_nutrition_fields: ['energy'], supplemental_observation_scope: null }, '422 kcal/100g'],
+  ['unknown current source', true, { observation_scope: 'unknown', variant_id: null }, '370 kcal/100g'],
+]) test(`SWITCH displays ${name} only as reference, not a difference`, async () => {
+  const row = isCurrent ? currentNutrition : candidateRows[0]
+  const previous = { ...row }
+  Object.assign(row, patch)
+  try {
+    await renderSwitch()
+    const metric = isCurrent ? mobileCurrentMetric('열량') : mobileCandidateMetric('열량')
+    assert.ok(metric.textContent.includes(amount))
+    assert.match(metric.textContent, /자료 범위 미확인 · 참고 표기/)
+    await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+    assert.equal(metric.querySelector('.compare-energy-bar'), null)
+    assert.equal(mobileCandidateMetric('열량').querySelector('.compare-energy-difference'), null)
+    const desktop = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row')]
+      .find(row => row.querySelector('.compare-row-label')?.textContent.trim() === '열량')
+    if (!isCurrent) assert.equal(desktop.querySelectorAll('.compare-energy-difference').length, candidates.length - 1)
+    else assert.equal(desktop.querySelector('.compare-energy-difference'), null)
+  } finally { Object.assign(row, previous) }
+})
+
 test('failed current nutrition never creates a candidate energy difference', async () => {
   failCurrentNutrition = true
   await renderSwitch()

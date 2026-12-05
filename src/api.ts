@@ -73,11 +73,9 @@ export interface ProductVariant {
 interface CatalogPackageOption {
   product_id: string
   variant_id: string
-  package_size_text: string | null
-  package_weight_g: number | null
-  units_per_sale: number | null
-  sale_total_weight_g: number | null
-  display_rank: number
+  package_size_text?: string | null
+  package_weight_g?: number | string | null
+  units_per_sale?: number | string | null
 }
 
 export interface AdditionalNutrient {
@@ -510,9 +508,8 @@ function packageOptionLabel(option: CatalogPackageOption): string | null {
   const size = option.package_size_text?.trim()
     || (option.package_weight_g != null ? `${Number(option.package_weight_g).toLocaleString('ko-KR')} g` : null)
   if (!size) return null
-  return option.units_per_sale && option.units_per_sale > 1
-    ? `${size} × ${option.units_per_sale}`
-    : size
+  const units = Number(option.units_per_sale)
+  return units > 1 ? `${size} × ${units}` : size
 }
 
 function packageLabelsByProduct(rows: CatalogPackageOption[]): Map<string, string[]> {
@@ -533,6 +530,18 @@ export function productPackageOptionsLabel(product: CatalogProduct): string {
     : fallbackPackageLabel(product)
 }
 
+function isPackageOption(value: unknown): value is CatalogPackageOption {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return false
+  const row = value as Record<string, unknown>
+  const numeric = (field: unknown) => typeof field === 'number'
+    || (typeof field === 'string' && field.trim().length > 0)
+  return typeof row.product_id === 'string' && row.product_id.trim().length > 0
+    && typeof row.variant_id === 'string' && row.variant_id.trim().length > 0
+    && (row.package_size_text == null || typeof row.package_size_text === 'string')
+    && (row.package_weight_g == null || (numeric(row.package_weight_g) && Number.isFinite(Number(row.package_weight_g))))
+    && (row.units_per_sale == null || (numeric(row.units_per_sale) && Number.isSafeInteger(Number(row.units_per_sale))))
+}
+
 async function fetchCatalogPackageOptions(signal?: AbortSignal): Promise<CatalogPackageOption[]> {
   const { baseUrl, publishableKey } = apiConfig()
   const url = new URL(`${baseUrl}/rest/v1/catalog_package_options`)
@@ -542,6 +551,7 @@ async function fetchCatalogPackageOptions(signal?: AbortSignal): Promise<Catalog
   const pageSize = 1000
   url.searchParams.set('limit', String(pageSize))
   const rows: CatalogPackageOption[] = []
+  const seen = new Set<string>()
   for (let offset = 0; ; offset += pageSize) {
     url.searchParams.set('offset', String(offset))
     const response = await fetch(url, {
@@ -552,8 +562,18 @@ async function fetchCatalogPackageOptions(signal?: AbortSignal): Promise<Catalog
       const detail = (await response.text()).slice(0, 240)
       throw new Error(`Package API ${response.status}: ${detail || response.statusText}`)
     }
-    const page = (await response.json()) as CatalogPackageOption[]
-    rows.push(...page)
+    const page: unknown = await response.json()
+    if (!Array.isArray(page) || page.length > pageSize || !page.every(isPackageOption)) {
+      throw new Error('Invalid package options response')
+    }
+    // An overlapping page can hide later valid sizes. Never treat the shortened
+    // apparent list as evidence that the user-entered size does not exist.
+    for (const option of page) {
+      const key = JSON.stringify([option.product_id, option.variant_id])
+      if (seen.has(key)) throw new Error('Invalid package options: overlapping rows')
+      seen.add(key)
+      rows.push(option)
+    }
     if (page.length < pageSize) return rows
   }
 }

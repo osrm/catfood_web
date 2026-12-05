@@ -677,3 +677,41 @@ test('list source cautions distinguish unresolved applicability, missing raw tex
  await act(async()=>root.render(createElement(app.IngredientListReason,{row:{...row,raw_text:'fish oil (herring)',is_current_resolved_formula:true}})))
  assert.equal(document.querySelector('.ingredient-list-reason'),null,'a complete applicable source needs no routine list guidance')
 })
+
+test('overlapping package pages are not presented as a complete size search and retry starts at page one', async()=>{
+ const fallback=globalThis.fetch
+ const first=Array.from({length:1000},(_,index)=>({
+   product_id:rows[0].product_id, variant_id:'fixture-'+index, package_size_text:'100 g',
+   package_weight_g:100, units_per_sale:1, display_rank:index,
+ }))
+ const requested=[]
+ let repaired=false
+ globalThis.fetch=window.fetch=async(input,init)=>{
+   const url=new URL(input)
+   if(!url.pathname.endsWith('/catalog_package_options'))return fallback(input,init)
+   const offset=Number(url.searchParams.get('offset'))
+   requested.push(offset)
+   if(offset===0)return Response.json(first)
+   assert.equal(offset,1000)
+   return Response.json(repaired?[{...first[0],variant_id:'only-on-page-2',package_size_text:'2 kg',package_weight_g:2000}]:[first[999]])
+ }
+ await mount('?view=workspace&mode=lookup&q=Alpha%202kg')
+ assert.match(text(),/판매 규격을 불러오지 못했습니다/)
+ assert.doesNotMatch(text(),/입력한 판매 규격을 확인하지 못했습니다/)
+ assert.deepEqual(requested,[0,1000])
+ repaired=true
+ await click('판매 규격 다시 불러오기')
+ assert.equal(document.querySelector('.research-package-match')?.textContent,'2 kg')
+ assert.doesNotMatch(text(),/판매 규격을 불러오지 못했습니다/)
+ assert.deepEqual(requested,[0,1000,0,1000])
+})
+
+test('package enrichment accepts loaded empty results but rejects malformed list shape or package identity',async()=>{
+ const fallback=globalThis.fetch
+ const valid={product_id:rows[0].product_id,variant_id:'variant-fixture',package_size_text:null,package_weight_g:null}
+ for(const [body,invalid] of [[[],false],['',true],[[{...valid,variant_id:''}],true],[[{...valid,package_size_text:32}],true],[[{...valid,package_weight_g:'broken'}],true],[[valid],false]]){
+   globalThis.fetch=window.fetch=async(input,init)=>new URL(input).pathname.endsWith('/catalog_package_options')?Response.json(body):fallback(input,init)
+   if(invalid)await assert.rejects(app.fetchCatalogPackageLabels(),/Invalid package options/)
+   else assert.equal((await app.fetchCatalogPackageLabels()).size,0)
+ }
+})

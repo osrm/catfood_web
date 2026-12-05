@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchListIngredientSources, type ListIngredientSource } from './api'
 import { JourneyDialog } from './JourneyDialog'
 import { ingredientQuestions, ingredientQuestionsText, type IngredientQuestions, type QuestionProduct } from './ingredient-questions'
@@ -25,6 +25,8 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
   const [error, setError] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [copyStatus, setCopyStatus] = useState('')
+  const questionField = useRef<HTMLTextAreaElement>(null)
+  const latestCopyAttempt = useRef(0)
   const labelsKey = avoidLabels.join('\n')
   useEffect(() => {
     if (saved && refresh === 0) return
@@ -46,12 +48,25 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
     {error ? <div role="alert"><p>새 원료 자료를 불러오지 못했습니다.{draft ? ' 기존 질문은 그대로 남아 있습니다.' : ' 자료 확인 후 질문을 만들 수 있습니다.'}</p><button type="button" onClick={() => setRefresh(value => value + 1)}>자료 다시 불러오기</button></div> : null}
     {draft ? <><p className="question-source">질문 작성 때 살펴본 자료 · {draft.source}</p>
       <fieldset className="ingredient-question-options" disabled={loading}><legend>확인할 질문 선택</legend>{draft.items.map(item => <label key={item}><input type="checkbox" checked={selected.includes(item)} onChange={event => { setCopyStatus(''); setSelected(values => event.target.checked ? [...values, item] : values.filter(value => value !== item)) }} /><span>{item}</span></label>)}</fieldset>
-      <textarea aria-label="복사할 제품 확인 질문" readOnly rows={9} value={value ? ingredientQuestionsText(product, value) : ''} onFocus={event => event.target.select()} />
+      <textarea ref={questionField} aria-label="복사할 제품 확인 질문" readOnly rows={9} value={value ? ingredientQuestionsText(product, value) : ''} onFocus={event => event.target.select()} />
       <p className="journey-note">확인하려고 정리한 질문입니다. 아직 답변이나 원료가 없음을 확인한 내용은 아닙니다.</p>
       <div className="question-actions"><button className="secondary-action" type="button" disabled={loading || !selected.length} onClick={async () => {
         if (!value) return
-        try { if (!navigator.clipboard) throw new Error('clipboard unavailable'); await navigator.clipboard.writeText(ingredientQuestionsText(product, value)); setCopyStatus('질문을 복사했습니다.') }
-        catch { setCopyStatus('위 내용을 선택해 직접 복사해 주세요.') }
+        const attempt = ++latestCopyAttempt.current
+        const text = ingredientQuestionsText(product, value)
+        const initialFocus = document.activeElement
+        try {
+          await window.navigator.clipboard.writeText(text)
+          if (attempt === latestCopyAttempt.current && questionField.current?.value === text) setCopyStatus('질문을 복사했습니다.')
+        } catch {
+          const field = questionField.current
+          if (attempt !== latestCopyAttempt.current || !field || field.value !== text) return
+          if (document.activeElement === initialFocus) {
+            field.focus()
+            field.select()
+          }
+          setCopyStatus('자동으로 복사하지 못했습니다. 질문 내용을 직접 복사해 주세요.')
+        }
       }}>질문 복사</button>
       {onSave ? <button className="primary-action" type="button" disabled={loading || !selected.length} onClick={() => { if (value) { onSave(value); onClose() } }}>후보 기록에 질문 남기기</button> : null}</div>
       {copyStatus ? <p role="status">{copyStatus}</p> : null}

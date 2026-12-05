@@ -26,6 +26,7 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
   const [refresh, setRefresh] = useState(0)
   const [copyStatus, setCopyStatus] = useState('')
   const questionField = useRef<HTMLTextAreaElement>(null)
+  const latestCopyAttempt = useRef(0)
   const labelsKey = avoidLabels.join('\n')
   useEffect(() => {
     if (saved && refresh === 0) return
@@ -51,14 +52,15 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
       <p className="journey-note">확인하려고 정리한 질문입니다. 아직 답변이나 원료가 없음을 확인한 내용은 아닙니다.</p>
       <div className="question-actions"><button className="secondary-action" type="button" disabled={loading || !selected.length} onClick={async () => {
         if (!value) return
+        const attempt = ++latestCopyAttempt.current
         const text = ingredientQuestionsText(product, value)
         const initialFocus = document.activeElement
         try {
           await window.navigator.clipboard.writeText(text)
-          if (questionField.current?.value === text) setCopyStatus('질문을 복사했습니다.')
+          if (attempt === latestCopyAttempt.current && questionField.current?.value === text) setCopyStatus('질문을 복사했습니다.')
         } catch {
           const field = questionField.current
-          if (!field || field.value !== text) return
+          if (attempt !== latestCopyAttempt.current || !field || field.value !== text) return
           if (document.activeElement === initialFocus) {
             field.focus()
             field.select()

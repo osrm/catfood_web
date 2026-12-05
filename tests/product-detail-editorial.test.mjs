@@ -251,6 +251,44 @@ test('ingredient question copy keeps the sourced draft selected when the clipboa
   assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /질문을 복사했습니다/)
 })
 
+for (const latestSucceeds of [true, false]) {
+  test(`ingredient question copy preserves the latest ${latestSucceeds ? 'success' : 'failure'} when an earlier request settles last`, async (t) => {
+    const writes = []
+    const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+      writeText(text) {
+        return new Promise((resolve, reject) => writes.push({ text, resolve, reject }))
+      },
+    } })
+    t.after(() => {
+      if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
+      else delete window.navigator.clipboard
+    })
+    await render({ initialTab: 'ingredients' })
+    await click('확인할 질문 정리하기')
+    const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
+    const dialog = field.closest('dialog')
+    const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+    copy.focus()
+    await click('질문 복사')
+    await click('질문 복사')
+    assert.deepEqual(writes.map(write => write.text), [field.value, field.value])
+
+    const [first, latest] = writes
+    const denied = new Error('clipboard permission denied')
+    await act(async () => { if (latestSucceeds) latest.resolve(); else latest.reject(denied) })
+    const expectedStatus = dialog.querySelector('[role="status"]').textContent
+    assert.match(expectedStatus, latestSucceeds ? /질문을 복사했습니다/ : /직접 복사/)
+    const expectedFocus = latestSucceeds ? copy : field
+    assert.ok(document.activeElement === expectedFocus)
+    if (!latestSucceeds) assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), field.value)
+
+    await act(async () => { if (latestSucceeds) first.reject(denied); else first.resolve() })
+    assert.equal(dialog.querySelector('[role="status"]').textContent, expectedStatus)
+    assert.ok(document.activeElement === expectedFocus)
+  })
+}
+
 test('product link copies only public identity and offers a selected manual fallback', async () => {
   window.history.replaceState(null, '', '/catfood_web/?view=workspace&mode=explore&compare=private&avoidIngredients=fish&q=personal&detailTab=nutrition#session')
   const copied = []

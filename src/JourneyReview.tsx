@@ -79,12 +79,12 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   records: JourneyRecords; selectionKey: string; storageAvailable: boolean
   onNote: (id: string, value: string) => void; onRemove: (id: string) => void
   onOutcome: (kind: 'keep_current' | 'undecided') => void
-  onConfirmSwitch: (retainedId: string | null) => void
+  onConfirmSwitch: (retainedId: string | null) => boolean
   onQuestions?: (id: string, value?: IngredientQuestions) => void
 }) {
   const [copy, setCopy] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [changeAction, setChangeAction] = useState<{ id: string | null } | null>(null)
+  const [changeAction, setChangeAction] = useState<{ id: string | null; failed?: boolean } | null>(null)
   const changeSummary = useRef<HTMLDivElement>(null)
   const change = records.confirmedSwitch
   const pendingCandidate = records.retained.find(row => row.active && row.id === changeAction?.id)
@@ -146,8 +146,12 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         {change ? <p>이 탭에 남아 있는 기존 교체 기록을 새 기록으로 바꿉니다.</p> : null}
       </> : <p>실제 교체 기록만 지웁니다. 남긴 후보와 메모는 그대로입니다.</p>}
       <p className="journey-note">실제 교체 기록은 이 탭에만 보관하며 서버로 보내지 않습니다.</p>
+      {changeAction.failed && changeAction.id === null ? <p role="alert">브라우저가 삭제를 막았습니다. 저장된 교체 기록은 그대로입니다. 다시 시도하거나 닫을 수 있습니다.</p> : null}
       <button className="primary-action" type="button" onClick={() => {
-        onConfirmSwitch(changeAction.id)
+        if (!onConfirmSwitch(changeAction.id)) {
+          if (changeAction.id === null) setChangeAction({ id: null, failed: true })
+          return
+        }
         setChangeAction(null)
         requestAnimationFrame(() => (pendingCandidate ? changeSummary.current : document.querySelector<HTMLElement>('#journey-records > summary'))?.focus({ preventScroll: true }))
       }}>{pendingCandidate ? '실제 교체 기록하기' : '실제 교체 기록 지우기'}</button>

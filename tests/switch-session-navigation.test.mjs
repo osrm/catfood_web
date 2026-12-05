@@ -2494,7 +2494,7 @@ test('failed tab writes keep a confirmed feeding change after returning to resul
     await click(document.querySelector('dialog button[aria-label="닫기"]'))
     await click(exactButton('교체 기록 지우기'))
     await click(exactButton('실제 교체 기록 지우기'))
-    assert.match(document.body.textContent, /새로고침하면 이전 기록이 다시 보일 수 있습니다/)
+    assert.match(document.body.textContent, /현재 화면에만 있었던 실제 교체 기록을 지웠습니다/)
     assert.equal(app.readJourneyRecords().confirmedSwitch, undefined)
     assert.equal(decisions.length, 1)
   } finally {
@@ -2700,4 +2700,36 @@ test('clearing review records can remove just that key under quota, and a blocke
     prototype.removeItem = remove
     sessionStorage.removeItem('unrelated-fixture')
   }
+})
+
+test('blocked deletion of a saved feeding change leaves the old record visible and can be retried without touching other choices', async () => {
+  await renderApp()
+  await reachResultsWithConditions()
+  await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'only retain is tracked in test')
+  await click(exactButton('이 사료로 바꿨다고 기록'))
+  await click(exactButton('실제 교체 기록하기'))
+  const originalState = structuredClone(journey())
+  assert.equal(originalState.confirmedSwitch.candidate.productId, candidateA.product_id)
+  const storage = Object.getPrototypeOf(sessionStorage)
+  const setItem = storage.setItem
+  const modal = () => document.querySelector('dialog[aria-label="교체 기록을 지울까요?"]')
+  await click(exactButton('교체 기록 지우기'))
+  try {
+    storage.setItem = function(key, value) {
+      if (key === 'catfood.switch-review.v1') throw new DOMException('blocked', 'QuotaExceededError')
+      return setItem.call(this, key, value)
+    }
+    await click(exactButton('실제 교체 기록 지우기'))
+    assert.match(modal()?.querySelector('[role="alert"]')?.textContent ?? '', /저장된 교체 기록은 그대로입니다/)
+    assert.deepEqual(journey(), originalState)
+    assert.deepEqual(app.readJourneyRecords().confirmedSwitch, originalState.confirmedSwitch)
+    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
+  } finally { storage.setItem = setItem }
+  await click(exactButton('실제 교체 기록 지우기'))
+  assert.equal(modal(), null)
+  assert.equal(journey().confirmedSwitch, undefined)
+  assert.deepEqual(journey().retained, originalState.retained)
+  assert.equal(journey().memo, originalState.memo)
+  assert.equal(decisions.length, 1)
 })

@@ -100,17 +100,41 @@ export function readJourneyRecords(): JourneyRecords {
     return memory
   } catch { storageReadable = false; return memory }
 }
-export function writeJourneyRecords(value: JourneyRecords): boolean {
-  memory = value
+function persistJourneyRecords(value: JourneyRecords): boolean {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(value))
     unstoredChanges = false
     storageReadable = true
     return true
-  } catch {
-    unstoredChanges = true
-    return false
+  } catch { return false }
+}
+export function writeJourneyRecords(value: JourneyRecords): boolean {
+  memory = value
+  if (persistJourneyRecords(value)) return true
+  unstoredChanges = true
+  return false
+}
+
+// A deletion must not look complete while a saved report could reappear.
+// Never remove the entire key: it also holds the shortlist and notes.
+export function removeConfirmedSwitch(value: JourneyRecords): 'stored' | 'memory' | 'blocked' {
+  const next = { ...value, confirmedSwitch: undefined }
+  if (persistJourneyRecords(next)) {
+    memory = next
+    return 'stored'
   }
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    if (raw !== null) {
+      const stored: unknown = JSON.parse(raw)
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)
+        || ('confirmedSwitch' in stored && stored.confirmedSwitch != null)) return 'blocked'
+    }
+  } catch { return 'blocked' }
+  // The only copy of the feeding change is in this page.
+  memory = next
+  unstoredChanges = true
+  return 'memory'
 }
 export function clearJourneyRecords(): boolean {
   const empty = emptyJourneyRecords()

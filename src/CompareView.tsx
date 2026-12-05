@@ -1009,7 +1009,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       pendingRemovalFocusRef.current = null
       return
     }
-    const panel = comparisonRef.current?.querySelector<HTMLElement>('[role="tabpanel"]')
+    const panel = comparisonRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')
     const mobile = window.matchMedia?.('(max-width: 760px)').matches ?? true
     const useMobilePairSelect = mobile
       && pending.slot != null
@@ -1613,6 +1613,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       key={key} id={`compare-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`compare-panel-${key}`} tabIndex={tab === key ? 0 : -1}
       className={tab === key ? 'is-active' : ''} type="button" ref={(node) => { tabRefs.current[index] = node }} onKeyDown={(event) => onTabKeyDown(event, index)} onClick={() => selectTab(key)}
     >{label}</button>)}</nav>
+    {TABS.filter(([key]) => key !== tab).map(([key]) => <div key={key} id={`compare-panel-${key}`} role="tabpanel" aria-labelledby={`compare-tab-${key}`} hidden />)}
 
     {failedVisibleEvidencePackages ? (variantsLoading
       ? <div className="compare-state" role="status">포장 용량 다시 확인 중입니다.</div>

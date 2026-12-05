@@ -1164,6 +1164,39 @@ test('comparison energy normalizes kg-only, preserves 100g-only, keeps kg priori
   installFetch()
 })
 
+test('every comparison tab links to a unique panel without exposing inactive content', async () => {
+  const ids = products.slice(0, 2).map(product => product.product_id).join(',')
+  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&compare=${ids}&compareOpen=1&compareTab=nutrition`)
+  const checkPanels = (active) => {
+    const tabs = [...document.querySelectorAll('.compare-tabs [role="tab"]')]
+    assert.equal(tabs.length, 3)
+    for (const tab of tabs) {
+      const id = tab.getAttribute('aria-controls')
+      const matches = document.querySelectorAll('#' + id)
+      assert.equal(matches.length, 1, `${tab.id} controls one existing panel`)
+      const panel = matches[0]
+      assert.equal(panel.getAttribute('role'), 'tabpanel')
+      assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
+      assert.equal(panel.hidden, tab.id !== 'compare-tab-' + active)
+      if (panel.hidden) {
+        assert.equal(panel.childElementCount, 0, 'no inactive content or interaction is mounted')
+        assert.equal(panel.hasAttribute('tabindex'), false)
+      }
+    }
+    assert.equal(document.querySelectorAll('.compare-stage [role="tabpanel"]:not([hidden])').length, 1)
+    assert.equal(document.querySelector('.compare-stage [role="tabpanel"]:not([hidden])').tabIndex, 0)
+  }
+  checkPanels('nutrition')
+  const nutrition = document.getElementById('compare-tab-nutrition')
+  nutrition.focus()
+  await act(async () => nutrition.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true })))
+  await waitForUi(() => document.activeElement?.id === 'compare-tab-ingredients', 'ingredients tab receives focus after End')
+  checkPanels('ingredients')
+  await act(async () => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
+  await waitForUi(() => document.activeElement?.id === 'compare-tab-overview', 'Right Arrow wraps to overview')
+  checkPanels('overview')
+})
+
 test('detail tablist supports arrow-key focus movement', async () => {
   await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&detail=${products[0].product_id}`)
   assert.equal(document.querySelectorAll('.site-header').length, 1, 'standalone detail retains its site header')

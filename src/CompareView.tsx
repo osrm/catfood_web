@@ -5,7 +5,7 @@ import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientL
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SwitchDetailNavigation } from './ProductDetail'
 import ProductDetailRoute from './ProductDetailRoute'
-import { nutritionInterpretationNote } from './nutrition-reading'
+import { energyReferenceNote, nutritionInterpretationNote } from './nutrition-reading'
 import {
   fetchCompareIngredients,
   fetchCompareNutrition,
@@ -131,15 +131,7 @@ function selectedEnergy(detail: CompareNutrition | undefined | null) {
   return null
 }
 function nutritionMetricNote(detail: CompareNutrition | null | undefined, field: CurrentNutritionEvidenceField) {
-  const formulaNote = nutritionInterpretationNote(detail, field)
-  if (formulaNote) return formulaNote
-  if (!detail || field !== 'energy' || !selectedEnergy(detail)) return null
-  const isSupplemental = nutritionSupplementalFields(detail).includes('energy')
-  const scope = isSupplemental ? detail.supplemental_observation_scope : detail.observation_scope
-  if (!['variant', 'product', 'formula'].includes(scope ?? '')) return '자료 범위 미확인 · 참고 표기'
-  const market = isSupplemental ? detail.supplemental_market_code : detail.market_code
-  const matched = isSupplemental ? detail.supplemental_is_current_resolved_formula : detail.is_current_resolved_formula
-  return market && market !== 'KR' && !matched ? '한국 판매 제품에 적용되는지 미확인 · 참고 표기' : null
+  return field === 'energy' && selectedEnergy(detail) ? energyReferenceNote(detail) : nutritionInterpretationNote(detail, field)
 }
 function graphEnergy(detail: CompareNutrition | null | undefined) {
   const selected = selectedEnergy(detail)

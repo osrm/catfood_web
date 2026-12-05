@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ExploreEnergy } from './api'
 import type { SearchState, RefineState } from './search'
-import { nutritionInterpretationNote } from './nutrition-reading'
+import { energyReferenceNote } from './nutrition-reading'
 
 export function canRefineEnergy(search: SearchState) {
   return search.feedType.length === 1 && ['건식', '습식', '동결건조'].includes(search.feedType[0]) && search.features.includes('weight_management')
@@ -19,9 +19,7 @@ export function energyAmount(row: ExploreEnergy | undefined) {
   return typeof amount === 'number' && Number.isFinite(amount) && amount > 0 ? amount : null
 }
 export function usableEnergy(row: ExploreEnergy | undefined) {
-  const scope = row?.supplemental_nutrition_fields?.includes('energy') ? row.supplemental_observation_scope : row?.observation_scope
-  if (!scope || !['variant', 'product', 'formula'].includes(scope) || nutritionInterpretationNote(row, 'energy')) return null
-  return energyAmount(row)
+  return energyReferenceNote(row) ? null : energyAmount(row)
 }
 export const energyText = (value: number) => Number(value.toPrecision(12)).toLocaleString('ko-KR', { maximumFractionDigits: 10 }) + ' kcal/100g'
 
@@ -60,7 +58,7 @@ export function EnergyResult({ row, sameFeed = true, max }: { row?: ExploreEnerg
     </> : null}
     {amount != null ? <details><summary>원래 열량 표기</summary>
       <p>{row?.kcal_per_kg != null ? row.kcal_per_kg.toLocaleString('ko-KR') + ' kcal/kg' : amount.toLocaleString('ko-KR') + ' kcal/100g'}</p>
-      <p>{nutritionInterpretationNote(row, 'energy') ?? (scope === 'variant' ? '확인한 포장 기준' : scope === 'formula' ? '같은 배합으로 확인한 자료' : scope === 'product' ? '제품에 대해 확인한 자료' : '자료 범위 미확인')}</p>
+      <p>{energyReferenceNote(row) ?? (scope === 'variant' ? '확인한 포장 기준' : scope === 'formula' ? '같은 배합으로 확인한 자료' : scope === 'product' ? '제품에 대해 확인한 자료' : '자료 범위 미확인')}</p>
     </details> : null}
   </div>
 }

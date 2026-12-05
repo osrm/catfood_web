@@ -289,6 +289,29 @@ test('direct detail URL restores the selected tab and still provides a way back 
   assert.ok(document.querySelector('.research-results'))
 })
 
+test('general comparison can copy a clean link with all selected products and no private context', async () => {
+  const selected = products.slice(1,4).map(value=>value.product_id)
+  const clipboard = Object.getOwnPropertyDescriptor(window.navigator,'clipboard')
+  const copies = []
+  Object.defineProperty(window.navigator,'clipboard',{configurable:true,value:{async writeText(text){copies.push(text)}}})
+  try {
+    const ids=selected.join(',')
+    await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compare='+ids+'&compareOpen=1&compareTab=nutrition&criteria=1&avoidIngredients=chicken&q=private#private')
+    assert.deepEqual(copies,[])
+    await click('담은 제품 비교 링크 복사')
+    const url = new URL(copies[0])
+    assert.equal(url.pathname,'/catfood_web/')
+    assert.equal(url.hash,'')
+    assert.deepEqual([...url.searchParams],[['view','workspace'],['mode','lookup'],['compare',ids],['compareOpen','1']])
+    assert.match(document.querySelector('.public-link-hint').textContent,/담은 제품 3개만/)
+    assert.match(document.querySelector('.public-link-status').textContent,/비교 링크를 복사했습니다/)
+    assert.deepEqual(app.parseNavigationState(url.search).compareIds,selected)
+  } finally {
+    if (clipboard) Object.defineProperty(window.navigator,'clipboard',clipboard)
+    else delete window.navigator.clipboard
+  }
+})
+
 test('detail-only /foods/ entry returns to the unfiltered full catalog with the existing comparison selection', async () => {
   const opened = products[2], previous = products[1]
   // /foods/<slug>/ rewrites its direct entry to this detail-only LOOKUP URL.

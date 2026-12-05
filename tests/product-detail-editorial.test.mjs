@@ -220,6 +220,40 @@ async function click(text) {
   })
 }
 
+test('product link copies only public identity and offers a selected manual fallback', async () => {
+  window.history.replaceState(null, '', '/catfood_web/?view=workspace&mode=explore&compare=private&avoidIngredients=fish&q=personal&detailTab=nutrition#session')
+  const copied = []
+  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  let denied = false
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    async writeText(text) {
+      if (denied) throw new Error('blocked')
+      copied.push(text)
+    },
+  } })
+  try {
+    await render()
+    assert.deepEqual(copied, [], 'nothing copies without user action')
+    await click('제품 링크 복사')
+    const expected = 'https://catfood.test/catfood_web/?view=workspace&mode=lookup&detail=' + target.product_id
+    assert.deepEqual(copied, [expected])
+    assert.equal(document.querySelector('.detail-share-status').textContent,'제품 링크를 복사했습니다.')
+    assert.equal(document.querySelector('link[rel=canonical]').href, expected)
+    denied = true
+    await click('제품 링크 복사')
+    const input = document.querySelector('.detail-share-manual input')
+    assert.equal(input.value, expected)
+    assert.equal(input.readOnly, true)
+    assert.equal(document.activeElement, input)
+    await render({ embedded: true })
+    assert.equal([...document.querySelectorAll('button')].some(b=>b.textContent==='제품 링크 복사'),false)
+  } finally {
+    if (descriptor) Object.defineProperty(window.navigator,'clipboard',descriptor)
+    else delete window.navigator.clipboard
+    window.history.replaceState(null, '', '/')
+  }
+})
+
 test('editorial detail preserves long identity, bundle SKU facts, partial ingredients and source layers', async () => {
   await render()
   assert.match(document.querySelector('.detail-identity h1').textContent, /아주 긴 제품 이름도 줄임표 없이 모두 보여 주는 테스트용 고양이 사료/)

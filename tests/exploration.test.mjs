@@ -1694,3 +1694,28 @@ test('a pasted, parenthesized standalone size still requires confirmed per-packa
   assert.deepEqual(ids([plain], '연어 레시피 (2kg)X'),[], 'do not consume a suffix joined to an identifier')
   assert.deepEqual(ids([plain], '(2kg)'),[], 'a size alone stays a non-name query')
 })
+
+test('foreign reference energy cannot exclude or verify a Korean catalog result',async()=>{
+ products=catalog(4);products.forEach(product=>product.features=['weight_management'])
+ energyData=[
+  energyFixture(0,330,{market_code:'KR'}),
+  energyFixture(1,450,{market_code:'US'}),
+  energyFixture(2,300,{market_code:'KR',supplemental_nutrition_fields:['energy'],
+    supplemental_observation_scope:'product',supplemental_market_code:'CA',supplemental_is_current_resolved_formula:false}),
+  energyFixture(3,450,{market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}),
+ ]
+ assert.equal(app.usableEnergy(energyData[1]),null)
+ assert.equal(app.usableEnergy(energyData[2]),null)
+ assert.equal(app.usableEnergy(energyData[3]),450)
+ await energyExplore();await click(document.querySelector('.energy-refine button'))
+ await energyInput('350');await click('이 열량 이하로 보기')
+ const group=label=>[...document.querySelector(`[aria-label="${label}"]`).querySelectorAll('.research-result-card')].map(el=>el.dataset.productId)
+ assert.deepEqual(group('선택한 표기를 확인한 제품'),[products[0].product_id])
+ assert.deepEqual(group('선택한 조건을 확인하지 못한 제품'),[products[1].product_id,products[2].product_id])
+ await click(document.querySelector(`[data-product-id="${products[2].product_id}"]`))
+ const view=document.querySelector('.research-quick-view')
+ assert.match(view.textContent,/열량 미확인/)
+ assert.match(view.textContent,/300 kcal\/100g/)
+ assert.match(view.textContent,/한국 판매 제품에 적용되는지 미확인/)
+ assert.doesNotMatch(view.textContent,/최대 열량 이하로 확인했습니다/)
+})

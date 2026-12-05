@@ -1348,8 +1348,9 @@ export default function SwitchFlow({
       id: crypto.randomUUID(), revision: 1, active: true, candidate: { productId: product.product_id, brand: product.brand, name: product.canonical_name },
       context, explanation: explanationFor(product), note: '', createdAt: new Date().toISOString(), searchRunId: null,
     }
-    updateJourney((value) => ({ ...value, context, retained: previous ? value.retained.map((item) => item.id === row.id ? row : item) : [...value.retained, row] }))
-    setRetainNotice(`${product.brand} · ${product.canonical_name}을 남겼습니다.`)
+    const saved = updateJourney((value) => ({ ...value, context, retained: previous ? value.retained.map((item) => item.id === row.id ? row : item) : [...value.retained, row] }))
+    const message = saved ? '이 탭에 남겼습니다.' : '현재 화면에만 남겼습니다. 저장되지 않아 새로고침하면 후보가 사라질 수 있습니다.'
+    setRetainNotice(`${product.brand} · ${product.canonical_name} — ${message}`)
     const generation = switchRunGeneration.current
     const pendingRun = switchRunTail.current
     const membership = considerationPromises.current.get(product.product_id)

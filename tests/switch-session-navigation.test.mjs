@@ -2471,6 +2471,34 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   assert.equal(decisions.length, 2)
 })
 
+test('keeping a candidate distinguishes tab storage from a temporary screen-only choice', async () => {
+  await renderApp(); await reachResultsWithConditions()
+  const key = 'catfood.switch-review.v1'
+  const proto = Object.getPrototypeOf(sessionStorage)
+  const original = proto.setItem
+  const saved = () => JSON.parse(sessionStorage.getItem(key) ?? '{}').retained?.some(row => row.active) ?? false
+  try {
+    proto.setItem = function (name, value) {
+      if (name === key) throw new window.DOMException('quota', 'QuotaExceededError')
+      return original.call(this, name, value)
+    }
+    await retainAFromDetail()
+    const panel = document.getElementById('journey-records')
+    const notice = () => panel.previousElementSibling.textContent
+    assert.ok(notice().includes(candidateA.canonical_name))
+    assert.match(notice(), /현재 화면에만.*새로고침.*사라질/)
+    assert.equal(saved(), false)
+    assert.ok(panel.querySelector('li'))
+    await click(exactButton('남긴 후보에서 제거'))
+    proto.setItem = original
+    await click(exactButton('후보로 남기기'))
+    assert.match(notice(), /이 탭에 남겼습니다/)
+    assert.equal(saved(), true)
+  } finally {
+    proto.setItem = original
+  }
+})
+
 test('removing a retained candidate reports whether the removal will survive a reload', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   const panel = document.getElementById('journey-records')

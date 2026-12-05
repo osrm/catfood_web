@@ -1164,6 +1164,29 @@ test('comparison energy normalizes kg-only, preserves 100g-only, keeps kg priori
   installFetch()
 })
 
+test('Escape returns from mobile refinements to the list without clearing the active search or navigating', async () => {
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&applied=1&feed=건식')
+  const toggle = document.querySelector('.mobile-refine-entry button')
+  const url = window.location.href
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  await act(async () => toggle.click())
+  const field = document.querySelector('#mobile-recipe-refine-panel .recipe-search')
+  await waitForUi(() => document.activeElement === field, 'refine search receives focus')
+  await inputValue(field, '연어')
+  const escape = (options = {}) => field.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Escape', cancelable: true, bubbles: true, ...options,
+  }))
+  await act(async () => escape({ isComposing: true }))
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'Escape must not dismiss active IME input')
+  await act(async () => escape())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(document.activeElement, toggle)
+  assert.equal(window.location.href, url)
+  await act(async () => toggle.click())
+  await waitForUi(() => document.activeElement === field, 'search focus returns on reopening')
+  assert.equal(field.value, '연어')
+})
+
 test('every comparison tab links to a unique panel without exposing inactive content', async () => {
   const ids = products.slice(0, 2).map(product => product.product_id).join(',')
   await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&compare=${ids}&compareOpen=1&compareTab=nutrition`)

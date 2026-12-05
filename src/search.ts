@@ -123,7 +123,9 @@ const QUERY_UNIT_ALIASES: Record<string, string> = {
   그램: 'g', 그람: 'g',
   밀리리터: 'ml', '㎖': 'ml', 리터: 'l', 'ℓ': 'l',
 }
-const PACKAGE_QUERY_SIZE = /(^|[^\p{L}\p{N}])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)(?=$|[^\p{L}\p{N}])/giu
+const PACKAGE_QUERY_AMOUNT = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)`
+const PACKAGE_QUERY_SIZE = new RegExp(String.raw`(^|[^\p{L}\p{N}])${PACKAGE_QUERY_AMOUNT}(?=$|[^\p{L}\p{N}])`, 'giu')
+const PARENTHESIZED_PACKAGE_QUERY_SIZE = new RegExp(String.raw`([(（])\s*${PACKAGE_QUERY_AMOUNT}\s*([)）])(?=$|[^\p{L}\p{N}])`, 'giu')
 const PACKAGE_LABEL_SIZE = /^(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|ml|l)(?=$|[^\p{L}\p{N}])/iu
 
 function packageAmount(quantity: string, unit: string): PackageAmount | null {
@@ -137,12 +139,18 @@ function packageAmount(quantity: string, unit: string): PackageAmount | null {
 
 function separatePackageQuery(query: string): { nameQuery: string; amounts: PackageAmount[] } {
   const amounts: PackageAmount[] = []
-  const nameQuery = normalizeLookupGlyphs(query).replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) => {
+  function rememberAmount(quantity: string, unit: string) {
     const amount = packageAmount(quantity, QUERY_UNIT_ALIASES[unit] ?? unit.toLowerCase())
-    if (!amount) return match
-    amounts.push(amount)
-    return separator
-  })
+    if (amount) amounts.push(amount)
+    return amount !== null
+  }
+  // Keep parentheses that describe the recipe or contain a quantity/bundle
+  // expression. Only a whole, matched pair wrapping a single size is removed.
+  const withoutWrappedSize = normalizeLookupGlyphs(query).replace(PARENTHESIZED_PACKAGE_QUERY_SIZE,
+    (match, open: string, quantity: string, unit: string, close: string) =>
+      (open === '(' ? close === ')' : close === '）') && rememberAmount(quantity, unit) ? ' ' : match)
+  const nameQuery = withoutWrappedSize.replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) =>
+    rememberAmount(quantity, unit) ? separator : match)
   return { nameQuery, amounts }
 }
 

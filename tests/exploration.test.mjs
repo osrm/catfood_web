@@ -1677,3 +1677,20 @@ test('pasted Hangul and full-width package text match the same confirmed product
   assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'a decorative number is not treated as confirmed size')
   assert.equal(app.matchesBrandQuery('로얄캐닌','Ｒｏｙａｌ Ｃａｎｉｎ'), true)
 })
+
+test('a pasted, parenthesized standalone size still requires confirmed per-package evidence', () => {
+  const plain = {product_id:'product_parentheses',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg', '1 kg']}
+  const alternative = {...plain,product_id:'product_other_mass',available_package_labels:['1 kg', '2 l']}
+  const variant = {...plain,product_id:'product_literal_suffix',canonical_name:'연어 레시피 (성묘)'}
+  const bundle = {...plain,product_id:'product_bundle',canonical_name:'묶음 레시피',available_package_labels:['500 g × 2']}
+  const ids = (items, query) => app.lookupCatalog(items, query).map(row => row.product_id)
+  for (const query of ['로얄캐닌 연어 레시피(2 kg)', '로얄캐닌 연어 레시피 （２ｋｇ）', '(2킬로) 연어 레시피']) {
+    assert.deepEqual(ids([alternative,plain],query),[plain.product_id],query)
+  }
+  assert.deepEqual(ids([plain,variant], '연어 레시피 (성묘)(2kg)'),[variant.product_id], 'preserve the non-size parenthetical')
+  assert.deepEqual(ids([bundle], '묶음 레시피 (1kg)'),[], 'never infer the total bundle weight')
+  assert.deepEqual(ids([bundle], '묶음 레시피(500g)'),[bundle.product_id], 'a stated individual pack still matches')
+  assert.deepEqual(ids([plain], '연어 레시피 (2kg × 2)'),[], 'do not infer an order quantity')
+  assert.deepEqual(ids([plain], '연어 레시피 (2kg)X'),[], 'do not consume a suffix joined to an identifier')
+  assert.deepEqual(ids([plain], '(2kg)'),[], 'a size alone stays a non-name query')
+})

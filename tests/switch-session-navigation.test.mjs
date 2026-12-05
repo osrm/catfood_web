@@ -2435,7 +2435,28 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   const copy = document.querySelector('textarea[aria-label="복사할 검토 기록"]').value
   assert.match(copy, /실제 교체 기록 \(직접 입력\)/)
   assert.match(copy, /교체 전 사료:/)
-  await click(document.querySelector('dialog[aria-label="검토 기록 복사"] button[aria-label="닫기"]'))
+  const copyDialog = document.querySelector('dialog[aria-label="검토 기록 복사"]')
+  const copyAction = copyDialog.querySelector('.primary-action')
+  const clipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  let deny = false
+  let copiedText
+  try {
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => {
+      if (deny) throw new Error('fixture: blocked clipboard')
+      copiedText = text
+    } } })
+    await click(copyAction)
+    assert.equal(copyDialog.querySelector('[role="status"]').textContent, '복사했습니다.')
+    assert.equal(copiedText, copy)
+    deny = true
+    await click(copyAction)
+    assert.match(copyDialog.querySelector('[role="status"]').textContent, /자동으로 복사하지 못했습니다/)
+    assert.equal(document.activeElement, copyDialog.querySelector('textarea'))
+  } finally {
+    if (clipboard) Object.defineProperty(window.navigator, 'clipboard', clipboard)
+    else delete window.navigator.clipboard
+  }
+  await click(copyDialog.querySelector('button[aria-label="닫기"]'))
   await click(exactButton('남긴 후보에서 제거'))
   await waitForUi(() => decisions.length === 2, 'only explicit shortlist removal reaches test intake')
   assert.deepEqual(journey().confirmedSwitch, recorded)

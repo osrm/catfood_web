@@ -11,15 +11,36 @@ import './journey-review.css'
 export { JourneyDialog } from './JourneyDialog'
 
 export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle')
+  const inProgress = useRef(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const text = journeyCopyText(records)
+  async function copy() {
+    if (inProgress.current) return
+    inProgress.current = true
+    setStatus('copying')
+    try {
+      const clipboard = window.navigator.clipboard
+      if (!clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await clipboard.writeText(text)
+      setStatus('copied')
+    } catch {
+      setStatus('manual')
+      field.current?.focus()
+      field.current?.select()
+    } finally {
+      inProgress.current = false
+    }
+  }
   return <JourneyDialog title="검토 기록 복사" onClose={onClose}><p>{journeyRecordsStorageAvailable()
       ? '이 탭에서 이어볼 수 있습니다. 필요하면 따로 복사해 두세요.'
       : '브라우저에 저장되지 않았습니다. 새로고침하거나 탭을 닫기 전에 복사해 두세요.'}</p>
-    <textarea aria-label="복사할 검토 기록" readOnly value={journeyCopyText(records)} onFocus={(event) => event.target.select()} rows={12} />
-    <button type="button" className="primary-action" onClick={() => { void navigator.clipboard?.writeText(journeyCopyText(records)).then(() => setCopied(true)).catch(() => setFailed(true)); if (!navigator.clipboard) setFailed(true) }}>기록 복사</button>
-    {copied ? <p role="status">복사했습니다.</p> : failed ? <p role="status">위 내용을 선택해 직접 복사해 주세요.</p> : null}</JourneyDialog>
+    <textarea ref={field} aria-label="복사할 검토 기록" readOnly value={text} onFocus={(event) => event.target.select()} rows={12} />
+    <button type="button" className="primary-action" aria-disabled={status === 'copying'} onClick={copy}>기록 복사</button>
+    <p role="status" className={status === 'idle' ? 'visually-hidden' : undefined}>{status === 'copied' ? '복사했습니다.' : status === 'manual' ? '자동으로 복사하지 못했습니다. 선택한 내용을 직접 복사해 주세요.' : status === 'copying' ? '복사 중입니다.' : ''}</p>
+  </JourneyDialog>
 }
+
 export function JourneyMemo({ value, onSave, onClose, title = '찾으면서 기억해 둘 점' }: { title?: string; value: string; onSave: (value: string) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(value)
   return <JourneyDialog title={title} onClose={onClose}><p>기억해 둘 내용이 있으면 적어 두세요. 조건이나 결과는 바뀌지 않습니다.</p>

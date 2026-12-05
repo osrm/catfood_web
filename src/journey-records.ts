@@ -112,7 +112,22 @@ export function writeJourneyRecords(value: JourneyRecords): boolean {
     return false
   }
 }
-export function clearJourneyRecords(): void { writeJourneyRecords(emptyJourneyRecords()) }
+export function clearJourneyRecords(): boolean {
+  const empty = emptyJourneyRecords()
+  try {
+    // A quota error can block writes even though removing this one key works.
+    sessionStorage.removeItem(KEY)
+  } catch {
+    try {
+      // Some storage environments allow replacing a value but not removing it.
+      if (sessionStorage.getItem(KEY) !== null) sessionStorage.setItem(KEY, JSON.stringify(empty))
+    } catch { return false }
+  }
+  memory = empty
+  unstoredChanges = false
+  storageReadable = true
+  return true
+}
 export function hasJourneyWork(value = readJourneyRecords()): boolean {
   return Boolean(value.purpose?.focus || value.purpose?.reason || value.purpose?.positives || value.memo || value.retained.some((row) => row.active) || value.outcome || value.confirmedSwitch)
 }

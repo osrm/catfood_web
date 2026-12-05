@@ -2,7 +2,7 @@ import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
-import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy } from './JourneyReview'
+import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
@@ -728,6 +728,7 @@ export default function SwitchFlow({
   const [journeyStorageAvailable, setJourneyStorageAvailable] = useState(journeyRecordsStorageAvailable)
   const [memoOpen, setMemoOpen] = useState(false)
   const [restartOpen, setRestartOpen] = useState(false)
+  const [journeyClearFailed, setJourneyClearFailed] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [retainNotice, setRetainNotice] = useState('')
   function updateJourney(updater: (value: JourneyRecords) => JourneyRecords) {
@@ -1444,7 +1445,7 @@ export default function SwitchFlow({
   }
   function renderJourneyOverlays() {
     return <>{memoOpen ? <JourneyMemo value={journey.memo} onSave={(memo) => updateJourney((value) => ({ ...value, memo, context: journeyContext() }))} onClose={() => setMemoOpen(false)} /> : null}
-      {restartOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p><button className="secondary-action" type="button" onClick={() => setCopyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={() => { clearJourneyRecords(); updateJourney(() => readJourneyRecords()); setRestartOpen(false); updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null) }}>새로 찾기</button></JourneyDialog> : null}
+      {restartOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p>{journeyClearFailed ? <JourneyClearError /> : null}<button className="secondary-action" type="button" onClick={() => setCopyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={confirmLocalRestart}>새로 찾기</button></JourneyDialog> : null}
       {copyOpen ? <JourneyCopy records={journey} onClose={() => setCopyOpen(false)} /> : null}</>
   }
 
@@ -1542,8 +1543,18 @@ export default function SwitchFlow({
 
   function restartTask() {
     if (onRestart) onRestart()
-    else if (hasJourneyWork(journeyRef.current)) setRestartOpen(true)
+    else if (hasJourneyWork(journeyRef.current)) { setJourneyClearFailed(false); setRestartOpen(true) }
     else { clearJourneyRecords(); updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null) }
+  }
+
+  function confirmLocalRestart() {
+    if (!clearJourneyRecords()) { setJourneyClearFailed(true); return }
+    const next = readJourneyRecords()
+    journeyRef.current = next
+    setJourney(next)
+    setJourneyStorageAvailable(journeyRecordsStorageAvailable())
+    setRestartOpen(false)
+    updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null)
   }
 
   function renderNavigation() {

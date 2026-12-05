@@ -10,6 +10,10 @@ import CandidateExplanationView from './CandidateExplanation'
 import './journey-review.css'
 export { JourneyDialog } from './JourneyDialog'
 
+export function JourneyClearError() {
+  return <p role="alert">브라우저가 기록 삭제를 막았습니다. 기존 기록을 그대로 두었습니다.</p>
+}
+
 export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onClose: () => void }) {
   const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle')
   const inProgress = useRef(false)

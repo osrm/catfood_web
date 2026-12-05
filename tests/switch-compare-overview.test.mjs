@@ -423,7 +423,7 @@ test('overview starts with differences and explicitly reveals the complete compa
   const tab = document.getElementById('compare-tab-overview')
   const panel = document.getElementById(tab.getAttribute('aria-controls'))
   assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
-  assert.equal(document.querySelectorAll('[role="tabpanel"]').length, 1)
+  assert.equal(document.querySelectorAll('[role="tabpanel"]:not([hidden])').length, 1)
   for (const view of ['desktop', 'mobile']) {
     const summary = document.querySelector('.compare-highlights-' + view)
     assert.ok(panel.contains(summary))

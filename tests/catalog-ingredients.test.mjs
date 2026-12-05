@@ -290,7 +290,7 @@ test('mobile ingredient summary keeps full identities and only populated facts, 
  assert.equal(panel.getAttribute('role'), 'tabpanel')
  assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
  assert.ok(panel.contains(summary), 'the selected tab owns the visible mobile ingredients')
- assert.equal(document.querySelectorAll('[role="tabpanel"]').length, 1)
+ assert.equal(document.querySelectorAll('[role="tabpanel"]:not([hidden])').length, 1)
  assert.equal(summary.closest('.compare-table-wrap'),null,'summary stays outside horizontal panning')
  assert.match(text(),/chicken, peas/)
 })

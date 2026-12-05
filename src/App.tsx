@@ -7,6 +7,7 @@ import CompareRoute from './CompareRoute'
 import Home from './Home'
 import SiteHeader from './SiteHeader'
 import ProductDetailRoute from './ProductDetailRoute'
+import { publicProductUrl } from './product-metadata'
 import SwitchRoute from './SwitchRoute'
 import {
   createDecisionSearchRun,
@@ -1220,6 +1221,13 @@ export default function App() {
         <strong>링크에 공개 목록에서 찾을 수 없는 제품이 있습니다.</strong>
         <p className="field-note">링크의 제품 {compareIds.length}개 중 {compareItems.length}개를 찾았습니다.</p>
       </div>
+      {compareItems.length ? <ul className="shared-compare-recovery-products" aria-label="링크에서 확인한 제품">
+        {compareItems.map(({ product }) => <li key={product.product_id}>
+          <a className="state-retry" href={publicProductUrl(product.product_id).href}>
+            {product.brand} · {product.canonical_name} 상세 보기
+          </a>
+        </li>)}
+      </ul> : null}
       {compareItems.length >= 2 ? <button className="state-retry" type="button" onClick={() => recoverSharedCompare(true)}>확인되는 제품 {compareItems.length}개만 비교하기</button> : null}
       <button className="state-retry" type="button" onClick={() => recoverSharedCompare(false)}>제품명으로 다시 찾기</button>
     </div>

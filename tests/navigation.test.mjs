@@ -1850,3 +1850,16 @@ test('expanded results round-trip through navigation beyond the catalog page siz
     }
   }
 })
+
+test('stale shared comparison links directly to each surviving product without forwarding context', async () => {
+  const [first, second] = products
+  const incoming = [second.product_id, 'product_unpublished', first.product_id]
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + incoming.join(',') + '#context')
+  const links = [...document.querySelectorAll('.shared-compare-recovery-products a')]
+  assert.deepEqual(links.map(link => link.textContent.trim()), [second, first].map(product => `${product.brand} · ${product.canonical_name} 상세 보기`))
+  assert.deepEqual(links.map(link => [...new URL(link.href).searchParams]),
+    [second, first].map(product => [['view','workspace'],['mode','lookup'],['detail',product.product_id]]))
+  assert.deepEqual(links.map(link => new URL(link.href).hash), ['', ''])
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, incoming)
+  assert.equal(document.querySelector('.switch-compare-dock'), null)
+})

@@ -1365,7 +1365,9 @@ export default function SwitchFlow({
   function removeRetained(id: string) {
     const row = journeyRef.current.retained.find((item) => item.id === id)
     if (!row?.active) return
-    updateJourney((value) => ({ ...value, retained: value.retained.map((item) => item.id === id ? { ...item, active: false, revision: item.revision + 1 } : item) }))
+    const saved = updateJourney((value) => ({ ...value, retained: value.retained.map((item) => item.id === id ? { ...item, active: false, revision: item.revision + 1 } : item) }))
+    const message = saved ? '남긴 후보에서 제거했습니다.' : '현재 화면에서만 제거했습니다. 새로고침하면 후보가 다시 보일 수 있습니다.'
+    setRetainNotice(`${row.candidate.brand} · ${row.candidate.name} — ${message}`)
     queueJourneyDecision(id, 'retained_candidate_removed', row.candidate.productId, async () => row.searchRunId)
     requestAnimationFrame(() => document.getElementById('journey-records')?.focus({ preventScroll: true }))
   }

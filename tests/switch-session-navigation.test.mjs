@@ -2823,3 +2823,45 @@ test('blocked deletion of a saved feeding change leaves the old record visible a
   assert.equal(journey().memo, originalState.memo)
   assert.equal(decisions.length, 1)
 })
+
+test('blocked feeding change replacement leaves the previous record intact and retry saves the same reviewed pair', async () => {
+  await renderApp()
+  await reachResultsWithConditions({ avoidIngredient: false })
+  await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'first explicit shortlist action')
+  await click(exactButton('이 사료로 바꿨다고 기록'))
+  await click(exactButton('실제 교체 기록하기'))
+  await click('돌아가기')
+  await waitForUi(() => !document.querySelector('.detail-stage'), 'return to the candidate list')
+  await selectCandidate(candidateB.canonical_name)
+  await click('상세 보기')
+  await waitForUi(() => button('후보로 남기기'), 'another candidate can be retained')
+  await click('후보로 남기기')
+  await waitForUi(() => decisions.length === 2, 'both shortlist actions acknowledged')
+  const key = 'catfood.switch-review.v1'
+  const stored = () => JSON.parse(sessionStorage.getItem(key))
+  const old = stored()
+  const storage = Object.getPrototypeOf(sessionStorage)
+  const put = storage.setItem
+  const confirmation = () => document.querySelector('dialog[aria-label="실제로 사료를 바꿨나요?"]')
+  await click(exactButton('이 사료로 바꿨다고 기록'))
+  try {
+    storage.setItem = function(keyToWrite, value) {
+      if (keyToWrite === key) throw new DOMException('blocked', 'QuotaExceededError')
+      return put.call(this, keyToWrite, value)
+    }
+    await click(exactButton('실제 교체 기록하기'))
+    assert.match(confirmation()?.querySelector('[role="alert"]')?.textContent ?? '', /기존 교체 기록은 그대로입니다/)
+    assert.deepEqual(stored(), old)
+    assert.deepEqual(journey().confirmedSwitch, old.confirmedSwitch)
+    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
+    assert.match(confirmation().textContent, new RegExp(candidateB.canonical_name))
+  } finally { storage.setItem = put }
+  await click(exactButton('실제 교체 기록하기'))
+  assert.equal(confirmation(), null)
+  const after = stored()
+  assert.equal(after.confirmedSwitch.candidate.productId, candidateB.product_id)
+  assert.equal(after.confirmedSwitch.context.current.productId, old.confirmedSwitch.context.current.productId)
+  assert.deepEqual({ ...after, confirmedSwitch: old.confirmedSwitch }, old)
+  assert.equal(decisions.length, 2, 'replacement never becomes a reporting event')
+})

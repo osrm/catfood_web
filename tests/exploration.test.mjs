@@ -671,6 +671,28 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
 })
 
+test('Back waits to restore the focused package-qualified result until packaging is loaded', async () => {
+  products = catalog(2)
+  const first = products[0].product_id, previousFocus = '.research-result-card[data-product-id="' + first + '"]'
+  const fetchFixture = globalThis.fetch
+  let resolvePackages
+  const blockedPackages = new Promise(resolve => { resolvePackages = resolve })
+  globalThis.fetch = async (input, init) => new URL(input).pathname.endsWith('/catalog_package_options')
+    ? blockedPackages : fetchFixture(input, init)
+  await act(async () => root.render(createElement(app.App)))
+  const state = { catfoodList: { focusId: first, visibleCount: 120, scrollTop: 0 } }
+  await act(async () => {
+    window.history.replaceState(state, '', '/?view=workspace&mode=lookup&q=Product+000+2kg')
+    window.dispatchEvent(new window.PopStateEvent('popstate', { state }))
+  })
+  assert.match(document.querySelector('.state-message').textContent, /판매 규격을 확인하고 있습니다/)
+  assert.equal(document.querySelector(previousFocus), null)
+  await act(async () => resolvePackages(Response.json([
+    { product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 },
+  ])))
+  await waitForUi(() => document.activeElement.matches(previousFocus), 'focus returns to the original product')
+})
+
 test('LOOKUP and both SWITCH search surfaces share confirmed package matching', async () => {
   products = catalog(2)
   Object.assign(products[0], {

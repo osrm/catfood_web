@@ -724,7 +724,7 @@ export default function App() {
   useEffect(() => { if (!compareOpen) pendingAvoidanceOverview.current = false }, [compareOpen])
 
   useEffect(() => {
-    if (!pendingRestore.current || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading) return
+    if (!pendingRestore.current || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading || lookupPackageIncomplete) return
     const restore = pendingRestore.current
     if (visibleProducts.length < Math.min(restore.visibleCount, resultProducts.length)) return
     pendingRestore.current = null
@@ -738,7 +738,7 @@ export default function App() {
       }
       if (restore.documentScrollTop != null && restore.documentScrollTop !== window.scrollY) window.scrollTo({ top: restore.documentScrollTop, behavior: 'instant' })
     }, 0)
-  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading])
+  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete])
 
   useEffect(() => {
     if (selectedProduct || !quickViewFocusReturnPending.current || detailProductId || compareOpen) return
@@ -994,7 +994,7 @@ export default function App() {
     pushHistory(snapshot({ screen: 'workspace', mode: nextMode, lookupQuery: nextMode === 'lookup' ? query : '', search: INITIAL_SEARCH, refine: INITIAL_REFINE, comparisonCriteriaApplied: false, editingConditions: nextEditingConditions, selectedId: null, visibleCount: count, compareIds: [], compareOpen: false, compareTab: 'overview', detailProductId: null, detailTab: 'overview' }))
   }
   function goHome() { pendingCompareReturnIds.current = null; setScreen('home'); setSelectedId(null); setCompareOpen(false); setDetailProductId(null); pushHistory(snapshot({ screen: 'home', selectedId: null, compareOpen: false, detailProductId: null, detailTab: 'overview' })) }
-  function changeLookupQuery(value: string) { setLookupQuery(value); setVisibleCount(120); setSelectedId(null); replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null })) }
+  function changeLookupQuery(value: string) { pendingRestore.current = null; setLookupQuery(value); setVisibleCount(120); setSelectedId(null); replaceHistory(snapshot({ screen: 'workspace', mode: 'lookup', lookupQuery: value, visibleCount: 120, selectedId: null })) }
   function loadMore() { const nextCount = visibleCount + (mode === 'explore' ? 40 : 120); setVisibleCount(nextCount); replaceHistory(snapshot({ visibleCount: nextCount })) }
   function focusLookupInput() { document.querySelector<HTMLInputElement>('.lookup-input')?.focus() }
 

@@ -444,6 +444,46 @@ test('restored SWITCH detail skips global facts and retains current product and 
  assert.equal(saved.variantSelection.kind,'unknown')
 })
 
+test('restored SWITCH candidate detail does not save before the selected ingredient evidence recovers', async () => {
+ const session=app.createInitialSwitchSession('Alpha')
+ session.currentProductId=rows[0].product_id
+ session.variantSelection={kind:'unknown',variantId:null}
+ session.step='results'
+ session.compareIds=[rows[1].product_id]
+ session.detailProductId=rows[1].product_id
+ session.ingredientAvoidTerms=['chicken']
+ app.writeSwitchSession(session,window.sessionStorage)
+ const recovery=deferred()
+ let globalReads=0
+ factsHandler=async url=>{
+   if(url.searchParams.has('product_id'))return Response.json([rows[1]])
+   return ++globalReads === 1 ? new Response('failed',{status:503}) : recovery.promise
+ }
+ await mount('?view=workspace&mode=switch')
+ const area=()=>document.querySelector('.detail-review')
+ const retain=()=>[...area().querySelectorAll('button')].find(b=>b.textContent==='후보로 남기기')
+ assert.equal(globalReads,0,'opening detail still starts no catalog-wide check')
+ assert.equal(Boolean(retain()),false,'detail must not bypass comparison evidence before retaining')
+ const check=area().querySelector('.journey-retain button')
+ assert.match(check.textContent,/원료 조건 확인/)
+ await act(async()=>check.click())
+ assert.equal(globalReads,1)
+ assert.equal(Boolean(retain()),false)
+ const retry=area().querySelector('.journey-retain [role="alert"] button')
+ assert.ok(retry)
+ await act(async()=>retry.click())
+ assert.equal(Boolean(retain()),false)
+ assert.ok(area().querySelector('.journey-retain [role="status"]'))
+ await settle(recovery,rows)
+ assert.equal(globalReads,2)
+ assert.match(area().querySelector('.journey-retain').textContent,/닭.*표기 없음/)
+ await act(async()=>retain().click())
+ const saved=JSON.parse(window.sessionStorage.getItem('catfood.switch-review.v1'))
+ assert.equal(saved.retained[0].candidate.productId,rows[1].product_id)
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[rows[1].product_id])
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['chicken'])
+})
+
 function includeHiddenProducts() {
  rows.push(...hiddenIds.map((id,index)=>product(id,`Hidden product ${index}`)))
 }

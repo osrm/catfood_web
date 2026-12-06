@@ -364,6 +364,38 @@ test('focused SWITCH ingredient chooser keeps one retry beside the affected cont
  assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['salmon'])
 })
 
+test('restored SWITCH basket shows a candidate excluded by newly loaded condition evidence',async()=>{
+ rows[1]={...rows[1],confirmed_present_ingredient_terms:['salmon'],direct_evidence_ingredient_terms:['salmon'],reviewed_not_found_ingredient_terms:[]}
+ const eligible=product('product_0000000000000003','Gamma',{ingredient_term_result_count:1,reviewed_not_found_ingredient_terms:['salmon']})
+ rows.push(eligible)
+ const session=app.createInitialSwitchSession('Alpha')
+ session.currentProductId=rows[0].product_id
+ session.variantSelection={kind:'unknown',variantId:null}
+ session.step='results'
+ session.ingredientAvoidTerms=['salmon']
+ session.compareIds=[rows[1].product_id]
+ session.compareCandidateId=rows[1].product_id
+ app.writeSwitchSession(session,window.sessionStorage)
+ await mount('?view=workspace&mode=switch')
+ const dock=()=>document.querySelector('.switch-compare-dock')
+ const compare=()=>dock().querySelector(':scope > button')
+ assert.match(dock().textContent,/Beta.*현재 조건에서 제외/)
+ assert.equal(compare().disabled,true,'never open a comparison with zero eligible candidates')
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[rows[1].product_id])
+ const search=document.querySelector('input[aria-label="후보 제품 검색"]')
+ await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(search,'Gamma');search.dispatchEvent(new window.Event('input',{bubbles:true}))})
+ const details=dock().querySelector('details');details.open=true
+ const remove=details.querySelector('button[aria-label*="Beta"]')
+ assert.ok(remove);remove.focus()
+ await act(async()=>remove.click())
+ const saved=app.readSwitchSession(window.sessionStorage)
+ assert.equal(dock(),null)
+ assert.deepEqual(saved.compareIds,[])
+ assert.deepEqual(saved.ingredientAvoidTerms,['salmon'])
+ assert.equal(search.value,'Gamma')
+ assert.equal(document.activeElement.getAttribute('aria-label'),'후보 제품 검색')
+})
+
 test('name lookup carrying applied ingredient conditions stays usable without a phantom loading notice',async()=>{
  await mount('?view=workspace&mode=lookup&q=Alpha&applied=1&avoidIngredients=chicken')
  await click('Alpha');assert.match(text(),/Alpha/);assert.equal(facts().length,0);assert.doesNotMatch(text(),/원료 확인 정보를 불러오는 중/)

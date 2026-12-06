@@ -935,6 +935,27 @@ test('comparison keeps supplemental nutrition and ingredient source layers behin
   assert.match(sourceDisclosure.textContent, /현재 확인 배합 전체 목록 · 출처 원문Tuna, chicken, broth, vitamins and minerals/)
 })
 
+test('ingredient comparison distinguishes ingredient names from source text in each evidence layer', async () => {
+  const other = { ...target, product_id: 'product_other', canonical_name: '다른 사료' }
+  const rows = [
+    { ...ingredients, raw_text: '  ', supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
+    { ...ingredients, product_id: other.product_id, supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
+  ]
+  handler = async url => Response.json(url.pathname.endsWith('/compare_product_ingredients_scoped') ? rows : [])
+  await act(async () => {
+    root.render(createElement(app.CompareView, { items: [target, other].map(product => ({ product })), initialTab: 'ingredients', onClose() {}, onRemove() {} }))
+  })
+  const [namesOnly, mixed] = document.querySelectorAll('.compare-table .compare-source-layers')
+  assert.equal(namesOnly.closest('details').querySelector('summary').textContent, '원료명 목록 보기')
+  assert.match(namesOnly.textContent, /대표 확인 자료 · 원료명 목록 \(원문 미확인\)참치, 닭고기/)
+  assert.doesNotMatch(namesOnly.textContent, /출처 원문/)
+  assert.equal(mixed.closest('details').querySelector('summary').textContent, '출처 원문 보기')
+  assert.match(mixed.textContent, /대표 확인 자료 · 출처 원문참치, 닭고기, 기타 원료/)
+  for (const layer of [namesOnly, mixed]) {
+    assert.match(layer.textContent, /보조 전체 목록 · 원료명 목록 \(원문 미확인\)참치, 닭고기, 육수, 비타민·미네랄/)
+  }
+})
+
 test('comparison labels non-current supplemental ingredient sources as supporting material inside the source disclosure', async () => {
   handler = async (url) => {
     if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)

@@ -800,7 +800,7 @@ export default function SwitchFlow({
   const candidateCloseRef = useRef<HTMLButtonElement>(null)
   const candidateOrigin = useRef<{ productId: string; top: number } | null>(null)
   const pendingCandidateFocus = useRef<string | null>(null)
-  const pendingCompareReturnFocus = useRef(false)
+  const wasCompareOpen = useRef(compareOpen)
   const pendingExplicitScroll = useRef<{
     source: SwitchExplicitScrollTarget
     intent: SwitchExplicitScrollIntent
@@ -839,7 +839,6 @@ export default function SwitchFlow({
   }
   function openSwitchCompare(preferredTab?: 'nutrition') {
     if (!compareIds.length) return
-    pendingCompareReturnFocus.current = true
     requestExplicitScroll('compare')
     const defaultTab = purposeFocus === 'disclosure' || purposeFocus === 'ingredients' ? 'ingredients' : purposeFocus === 'energy' ? 'nutrition' : 'overview'
     updateSession((current) => {
@@ -1199,11 +1198,12 @@ export default function SwitchFlow({
   }, [selectedCandidateId])
 
   useLayoutEffect(() => {
-    if (compareOpen || step !== 'results' || !pendingCompareReturnFocus.current) return
-    pendingCompareReturnFocus.current = false
+    const returnedFromCompare = wasCompareOpen.current && !compareOpen
+    wasCompareOpen.current = compareOpen
+    if (!returnedFromCompare || step !== 'results' || detailProductId) return
     if (compareDockButtonRef.current) compareDockButtonRef.current.focus({ preventScroll: true })
     else candidateSearchInputRef.current?.focus()
-  }, [compareOpen, step])
+  }, [compareOpen, step, detailProductId])
 
   useLayoutEffect(() => {
     const pending = pendingExplicitScroll.current
@@ -1519,7 +1519,6 @@ export default function SwitchFlow({
   function compareCandidateFacts(productId: string, tab: 'nutrition' | 'ingredients' = 'nutrition') {
     if (compareIds.length >= 5 && !compareIds.includes(productId)) return
     if (!compareIds.includes(productId)) recordSwitchConsideration(productId, 'compare_add')
-    pendingCompareReturnFocus.current = true
     requestExplicitScroll('compare')
     updateSession((current) => ({ ...current, selectedCandidateId: productId, compareIds: current.compareIds.includes(productId) ? current.compareIds : [...current.compareIds, productId], compareCandidateId: productId, compareOpen: true, compareTab: tab, detailProductId: null, detailTab: 'overview' }), 'push', 'compare')
   }

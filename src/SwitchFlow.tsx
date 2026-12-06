@@ -1252,6 +1252,10 @@ export default function SwitchFlow({
     setIngredientAvoidTerms((current) => current.filter((value) => value !== term))
   }
 
+  function setLowerEnergyFilter(enabled: boolean) {
+    updateSession(current => ({ ...current, candidateEnergy: enabled ? 'lower' : 'all', selectedCandidateId: null, visibleCandidateCount: 40 }))
+  }
+
   function clearCandidateSearch() {
     setCandidateSearch('')
     setVisibleCandidateCount(40)
@@ -2225,7 +2229,7 @@ export default function SwitchFlow({
                 {energy.status === 'loaded' ? <>
                   <p className="switch-energy-baseline">현재 사료 표기값 · <strong>{usableEnergy(currentEnergy) == null ? '비교 가능한 열량 미확인' : energyText(usableEnergy(currentEnergy)!)}</strong></p>
                   <EnergyEvidence row={currentEnergy} packages={energyPackages.packages} packageStatus={energyPackages.status} currentVariantId={currentVariantId} />
-                  <label className="switch-energy-lower"><input type="checkbox" checked={candidateEnergy === 'lower'} disabled={!canCompareEnergy} onChange={event => updateSession(current => ({ ...current, candidateEnergy: event.target.checked ? 'lower' : 'all', selectedCandidateId: null, visibleCandidateCount: 40 }))} />같은 형태에서 현재 표기값보다 낮은 후보 보기</label>
+                  <label className="switch-energy-lower"><input type="checkbox" checked={candidateEnergy === 'lower'} disabled={!canCompareEnergy} onChange={event => setLowerEnergyFilter(event.target.checked)} />같은 형태에서 현재 표기값보다 낮은 후보 보기</label>
                   <p>{canCompareEnergy ? '열량·사료 형태가 미확인인 제품도 남습니다. 낮은 열량이 더 적합하다는 뜻은 아닙니다.' : '현재 사료의 열량이나 형태를 확인하지 못해 열량으로 목록을 좁히지 않았습니다.'}</p>
                   {lowerEnergyActive ? <p role="status">낮은 표기값 확인 {searchedCandidates.filter(item => switchEnergyDifference(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)) != null).length}개 · 열량 비교 미확인 {searchedCandidates.filter(item => switchEnergyDifference(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)) == null).length}개</p> : null}
                   {energyPackages.status === 'error' ? <button type="button" onClick={energyPackages.retry}>열량 확인 포장 용량 다시 불러오기</button> : null}
@@ -2261,7 +2265,7 @@ export default function SwitchFlow({
                 <span>{candidateSearchActive ? '검색어와 다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.' : '다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.'}</span>
                 <button type="button" onClick={() => { changeSourceFilter('all'); candidateSearchInputRef.current?.focus() }}>원료표 기준 모두 보기</button>
               </div> : null}
-              {lowerEnergyActive && nameMatchedCandidates.length > 0 && unfilteredCandidates.length === 0 ? <div className="switch-state-message"><strong>이 범위에서 낮은 표기 열량의 후보를 찾지 못했습니다.</strong><span>열량 좁히기를 해제하거나 검색어와 다른 조건을 바꿔 살펴보세요.</span></div> : null}
+              {lowerEnergyActive && nameMatchedCandidates.length > 0 && unfilteredCandidates.length === 0 ? <div className="switch-state-message"><strong>이 범위에서 낮은 표기 열량의 후보를 찾지 못했습니다.</strong><span>검색어와 다른 조건은 그대로 두고 열량 좁히기만 해제할 수 있습니다.</span><button type="button" onClick={() => { setLowerEnergyFilter(false); candidateSearchInputRef.current?.focus() }}>열량 좁히기만 해제</button></div> : null}
               {candidates.length === 0 ? <div className="switch-state-message"><strong>조건에 맞는 후보가 없습니다.</strong><span>바꿀 점이나 유지할 점을 수정해 보세요.</span><button className="state-retry" type="button" onClick={() => { requestExplicitScroll('change'); updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step') }}>조건 수정</button></div> : null}
               {candidateWithoutPackage ? <PackageSearchRecovery failed={packageStatus === 'error'}
                 onRetry={onRetryPackages ? () => { candidateSearchInputRef.current?.focus(); onRetryPackages() } : undefined}

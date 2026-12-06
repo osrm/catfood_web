@@ -181,7 +181,7 @@ export function journeyCopyText(value: JourneyRecords): string {
       ...(row.explanation.ingredientLabelExample ? [`원료표 표기 예시: ${row.explanation.ingredientLabelExample}`] : []),
       ...(['kept','differences','unknowns','references'] as const).flatMap(key => row.explanation![key].map(text => `${{kept:'유지되는 점',differences:'확인한 차이',unknowns:'아직 모르는 점',references:'자료 범위'}[key]}: ${text}`)),
     ].join('\n') : '', row.note ? `내 메모: ${row.note}` : '', row.checkQuestions ? [`확인하려고 남긴 질문`, `질문 작성 때 살펴본 자료: ${row.checkQuestions.source}`, ...row.checkQuestions.items.map((item,index) => `${index + 1}. ${item}`)].join('\n') : ''].filter(Boolean).join('\n')),
-    value.confirmedSwitch ? [`실제 교체 기록 (직접 입력): ${value.confirmedSwitch.candidate.brand} · ${value.confirmedSwitch.candidate.name}`, `교체 전 사료: ${value.confirmedSwitch.context.current.brand} · ${value.confirmedSwitch.context.current.name}`].join('\n') : '',
+    value.confirmedSwitch ? [`실제 교체 기록 (직접 입력): ${value.confirmedSwitch.candidate.brand} · ${value.confirmedSwitch.candidate.name}`, `교체 전 사료: ${value.confirmedSwitch.context.current.brand} · ${value.confirmedSwitch.context.current.name}`, `교체 전 사용 규격: ${value.confirmedSwitch.context.variantLabel || '미확인'}`].join('\n') : '',
     value.outcome ? [(value.confirmedSwitch?.context.selectionKey === value.outcome.context.selectionKey ? '기록했던 검토 판단: ' : '이번 정리: ') + (value.outcome.kind === 'keep_current' ? '지금 사료 유지' : '아직 못 고름'), context(value.outcome.context)].join('\n') : '',
     '검토 후보는 구매·급여 전환 기록이 아닙니다.'].filter(Boolean).join('\n\n')
 }

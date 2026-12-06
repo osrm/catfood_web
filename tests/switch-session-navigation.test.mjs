@@ -2542,6 +2542,7 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   const modal = () => document.querySelector('dialog[aria-label="실제로 사료를 바꿨나요?"]')
   assert.ok(modal())
   assert.match(modal().textContent, /서버로 보내지 않습니다/)
+  assert.match(modal().textContent, /교체 전 사용 규격 · 1 kg/)
   await click(modal().querySelector('button[aria-label="닫기"]'))
   assert.equal(journey().confirmedSwitch, undefined)
   await click(exactButton('이 사료로 바꿨다고 기록')); await click(exactButton('실제 교체 기록하기'))
@@ -2559,7 +2560,7 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   await click(exactButton('기록 복사'))
   const copy = document.querySelector('textarea[aria-label="복사할 검토 기록"]').value
   assert.match(copy, /실제 교체 기록 \(직접 입력\)/)
-  assert.match(copy, /교체 전 사료:/)
+  assert.match(copy, /교체 전 사료:.*\n교체 전 사용 규격: 1 kg/)
   const copyDialog = document.querySelector('dialog[aria-label="검토 기록 복사"]')
   const copyAction = copyDialog.querySelector('.primary-action')
   const clipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
@@ -2602,7 +2603,10 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   await click(exactButton('교체 기록 보기'))
   assert.equal(recordsPanel.open, true)
   assert.equal(document.activeElement, recordsPanel)
-  await click(exactButton('교체 기록 지우기')); await click(exactButton('실제 교체 기록 지우기'))
+  assert.match(recordsPanel.querySelector('.journey-switch-confirmation').textContent, /교체 전 사용 규격 · 1 kg/)
+  await click(exactButton('교체 기록 지우기'))
+  assert.match(document.querySelector('dialog').textContent, /교체 전 사용 규격 · 1 kg/)
+  await click(exactButton('실제 교체 기록 지우기'))
   assert.equal(journey().confirmedSwitch, undefined)
   assert.equal(decisions.length, 2)
 })
@@ -3033,6 +3037,7 @@ test('blocked feeding change replacement leaves the previous record intact and r
   const put = storage.setItem
   const confirmation = () => document.querySelector('dialog[aria-label="실제로 사료를 바꿨나요?"]')
   await click(exactButton('이 사료로 바꿨다고 기록'))
+  assert.match(confirmation().textContent, new RegExp('기존 교체 기록.*' + candidateA.canonical_name))
   try {
     storage.setItem = function(keyToWrite, value) {
       if (keyToWrite === key) throw new DOMException('blocked', 'QuotaExceededError')

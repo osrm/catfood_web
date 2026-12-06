@@ -331,6 +331,39 @@ test('restored SWITCH current and SKU skip facts; ingredient-filtered results re
  saved=app.readSwitchSession(window.sessionStorage);assert.deepEqual(saved.compareIds,[rows[1].product_id]);assert.equal(saved.step,'results')
 })
 
+test('focused SWITCH ingredient chooser keeps one retry beside the affected controls after repeated failures',async()=>{
+ const session=app.createInitialSwitchSession('Alpha')
+ session.currentProductId=rows[0].product_id
+ session.variantSelection={kind:'unknown',variantId:null}
+ session.step='change'
+ session.ingredientAvoidTerms=['salmon']
+ session.compareIds=[rows[1].product_id]
+ app.writeSwitchSession(session,window.sessionStorage)
+ window.sessionStorage.setItem('catfood.switch-review.v1',JSON.stringify({memo:'',retained:[],outcome:null,purpose:{focus:'ingredients',reason:'',positives:''}}))
+ factsHandler=async()=>new Response('failure',{status:503})
+ await mount('?view=workspace&mode=switch')
+ const chooser=()=>document.querySelector('.switch-ingredient-selected').parentElement
+ const retry=()=>chooser().querySelector('[role="alert"] button')
+ assert.ok(retry(),'show the retry in the selected ingredient section')
+ assert.equal(document.querySelectorAll('.catalog-inline-state[role="alert"]').length,1)
+ assert.doesNotMatch(text(),/원료 확인 자료를 불러오기 전입니다/)
+ assert.equal(chooser().querySelector('.switch-ingredient-search'),null)
+ await act(async()=>retry().click())
+ assert.ok(retry(),'an additional failure still offers recovery')
+ assert.equal(facts().length,2)
+ assert.match(chooser().textContent,/연어/)
+ const recovered=deferred()
+ factsHandler=()=>recovered.promise
+ await act(async()=>retry().click())
+ assert.ok(chooser().querySelector('.catalog-inline-state[role="status"]'))
+ await settle(recovered,rows)
+ assert.equal(facts().length,3)
+ assert.equal(document.querySelector('.catalog-inline-state'),null)
+ assert.match(chooser().querySelector('.switch-current-ingredients').textContent,/닭/)
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[rows[1].product_id])
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['salmon'])
+})
+
 test('name lookup carrying applied ingredient conditions stays usable without a phantom loading notice',async()=>{
  await mount('?view=workspace&mode=lookup&q=Alpha&applied=1&avoidIngredients=chicken')
  await click('Alpha');assert.match(text(),/Alpha/);assert.equal(facts().length,0);assert.doesNotMatch(text(),/원료 확인 정보를 불러오는 중/)

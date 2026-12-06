@@ -1756,6 +1756,7 @@ export default function SwitchFlow({
     if (!currentProduct) return null
     const confirmedTerms = currentProduct.confirmed_present_ingredient_terms
     const ingredientEvidenceAvailable = confirmedTerms != null
+    const inlineRecovery = purposeFocus === 'ingredients' && ingredientFactsPending
     const currentConfirmed = (confirmedTerms ?? [])
       .filter((term) => !ingredientAvoidTerms.includes(term))
       .sort((a, b) => ingredientLabel(a).localeCompare(ingredientLabel(b), 'ko-KR'))
@@ -1767,6 +1768,8 @@ export default function SwitchFlow({
             {ingredientAvoidTerms.map((term) => <button key={term} type="button" onClick={() => removeIngredientAvoid(term)}>{ingredientLabel(term)} ×</button>)}
           </div>
         ) : null}
+
+        {inlineRecovery ? <CatalogIngredientNotice load={ingredientLoad} /> : null}
 
         {currentConfirmed.length > 0 ? (
           <div className="switch-current-ingredients">
@@ -1780,7 +1783,7 @@ export default function SwitchFlow({
               ))}
             </div>
           </div>
-        ) : !ingredientEvidenceAvailable || confirmedTerms.length === 0 ? (
+        ) : !inlineRecovery && (!ingredientEvidenceAvailable || confirmedTerms.length === 0) ? (
           <p className="switch-option-empty">{ingredientEvidenceAvailable ? '현재 사료에서 확인한 원료가 아직 없습니다. 이름으로 검색해 보세요.' : '현재 사료의 원료 확인 자료를 불러오기 전입니다. 이미 고른 원료를 지울 수 있어요.'}</p>
         ) : null}
 
@@ -1860,7 +1863,7 @@ export default function SwitchFlow({
             }}>유지할 점 고르기 ↓</button> : null}
           </div> : null}
           {keepConflictNotice ? <p className="switch-option-empty" role="status">{keepConflictNotice}</p> : null}
-          {ingredientFactsPending ? <CatalogIngredientNotice load={ingredientLoad} /> : null}
+          {ingredientFactsPending && purposeFocus !== 'ingredients' ? <CatalogIngredientNotice load={ingredientLoad} /> : null}
           <DecisionPurposeEditor
             value={journey.purpose}
             onChange={purpose => { updateJourney(value => ({ ...value, purpose })); if (purpose.focus !== 'disclosure' && purpose.focus !== 'ingredients') setSessionField('candidateSource', 'off') }}

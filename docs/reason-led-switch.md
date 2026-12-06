@@ -8,7 +8,7 @@ The representative flow is current food/package → inspect source wording → e
 
 - A selected focus controls information visibility and the initial comparison tab. It does not change the catalog's ingredient verdicts or match evaluator. Source-wording inspection never becomes a transparency, quality, or safety score.
 - Explicit energy focus opens the existing energy view at application. It does not select the lower-only filter, infer weight-management needs, or change feed-type conditions. Existing unknown and field-specific evidence guards remain.
-- Ingredient avoidance still requires the consumer to choose terms. A named recipe or a personal symptom is not converted into an ingredient fact or exclusion.
+- Ingredient avoidance still requires the consumer to choose terms. A named recipe or a personal symptom is not converted into an ingredient fact or exclusion. When the ingredient focus is selected, an unfinished or failed evidence read is shown directly in that ingredient chooser. Retry remains available on repeated failure without discarding chosen terms or comparison candidates.
 - Personal reasons and observed positives are optional, limited to 200 characters each, and kept in the existing tab-local journey records. They are separate from product facts, filters, URL, navigation history, and intake payloads. A separate free-form parser or medical inference service is not introduced.
 - A current-product reset clears observed positives associated with the previous product. Saved candidates retain their original context. Explicit new-start clears the existing journey, including purpose. Existing restart protection includes written purpose.
 

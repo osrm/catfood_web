@@ -131,14 +131,33 @@ test('manufacturing request failure is an error and retry re-runs both manufactu
   assert.equal(primaryCalls,2);assert.equal(scopeCalls,2)
 })
 
-test('compare renders the variant-scope boolean as confirmed-package scope, not partial coverage',async()=>{
-  const scoped=product('product_compare_scoped',{canonical_name:'범위 있음',manufacturing_country_codes:['KR'],manufacturing_has_variant_scope:true})
+test('compare marks the mixed country summary and opens the exact manufacturing evidence',async()=>{
+  const scoped=product('product_compare_scoped',{canonical_name:'범위 있음',manufacturing_country_codes:['KR','US'],manufacturing_has_variant_scope:true})
   const whole=product('product_compare_product',{canonical_name:'제품 범위',manufacturing_country_codes:['TH'],manufacturing_has_variant_scope:false})
   await renderCompare([{product:scoped},{product:whole}])
   const text=document.querySelector('.compare-stage').textContent
-  assert.match(text,/대한민국 · 확인된 포장 기준/)
+  assert.match(text,/대한민국 · 미국 · 포장별 자료 포함/)
   assert.match(text,/태국/)
-  assert.doesNotMatch(text,/일부 포장 기준|태국 · 확인된 포장 기준/)
+  assert.doesNotMatch(text,/확인된 포장 기준|태국 · 포장별 자료 포함/)
+  const full = document.querySelector('.compare-full-record-toggle')
+  await act(async()=>full.click())
+  const shortcut = document.querySelector('.compare-manufacturing-evidence button')
+  assert.ok(shortcut)
+  assert.match(shortcut.getAttribute('aria-label'), /범위 있음/)
+  assert.equal(document.querySelectorAll('.compare-manufacturing-evidence button[data-compare-detail="'+whole.product_id+'"]').length,0)
+  handler=routes({
+    variants:[variant(scoped.product_id,'v35','3.5 kg')],
+    primaryRow:primary(scoped.product_id,'US','product'),
+    scopeRows:[scope(scoped.product_id,null,'US',1,'product'),scope(scoped.product_id,'v35','KR',2)],
+  })
+  shortcut.focus()
+  await act(async()=>shortcut.click());await settle()
+  assert.equal(document.querySelector('.detail-tabs [aria-selected="true"]').textContent,'제조 · 유통')
+  assert.match(detailManufacturingText(),/제조국 · 제품 자료미국/)
+  assert.match(detailManufacturingText(),/한국3\.5 kg 포장에서 확인/)
+  await act(async()=>[...document.querySelectorAll('button')].find(el=>el.textContent.includes('비교로 돌아가기')).click());await settle()
+  assert.equal(document.querySelector('.compare-stage .compare-full-record').hidden,false)
+  assert.ok(document.activeElement.matches('.compare-manufacturing-evidence button'))
 })
 
 

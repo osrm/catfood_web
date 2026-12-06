@@ -201,11 +201,13 @@ function BasisNutrition({ row }: { row: CompareNutrition }) {
     </div>
   </div>
 }
-function supplementalIngredientContext(detail: CompareIngredients | null) {
+const UNCONFIRMED_DOMESTIC_INGREDIENT_SCOPE = '한국 판매 제품과 같은 배합인지 미확인'
+const INGREDIENT_NAMES_ONLY = '원료명 목록 (원문 미확인)'
+function supplementalIngredientContext(detail: CompareIngredients | null, needsScopeCheck: boolean) {
   if (!detail?.supplemental_full_raw_text?.trim() && !detail?.supplemental_full_ingredient_names?.length) return null
   const market = detail.supplemental_market_code === 'KR' ? '한국 확인' : detail.supplemental_market_code ? `${countryLabel(detail.supplemental_market_code)} 확인` : ''
   const scope = detail.supplemental_is_current_resolved_formula ? '현재 확인 배합 기준' : scopeLabel(detail.supplemental_observation_scope ?? '')
-  return [market, scope, '전체 목록'].filter(Boolean).join(' · ')
+  return [market, scope, '전체 목록', needsScopeCheck ? UNCONFIRMED_DOMESTIC_INGREDIENT_SCOPE : ''].filter(Boolean).join(' · ')
 }
 function ProductImage({ product }: { product: CatalogProduct }) {
   if (!product.display_image_url) return <div className="detail-image-placeholder">이미지 없음</div>
@@ -408,7 +410,6 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
   const alternateNutritionValues = basisValues(nutrition).filter((value) => value.amount != null)
   const additionalNutritionValues = (nutrition?.additional_nutrients ?? []).filter(value => value.amount != null)
   const nutritionSupplementContext = supplementalNutritionContext(nutrition)
-  const ingredientSupplementContext = supplementalIngredientContext(ingredients)
   const primaryIngredientNames = ingredients?.ingredient_names ?? []
   const canShowIngredientReadingHelp = Boolean(ingredients?.raw_text?.trim() && primaryIngredientNames.length)
   const displayedPrimaryIngredientNames = canShowIngredientReadingHelp
@@ -417,7 +418,17 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
   const hasIngredientReadingHelp = canShowIngredientReadingHelp
     && displayedPrimaryIngredientNames.some((ingredient, index) => ingredient !== primaryIngredientNames[index])
   const supplementalIngredientNames = ingredients?.supplemental_full_ingredient_names ?? []
-  const hasSupplementalFullIngredients = Boolean(ingredients?.supplemental_full_raw_text?.trim()) || supplementalIngredientNames.length > 0
+  const supplementalIngredientRaw = ingredients?.supplemental_full_raw_text?.trim()
+  const hasSupplementalFullIngredients = Boolean(supplementalIngredientRaw) || supplementalIngredientNames.length > 0
+  const supplementalIngredientsNeedScopeCheck = hasSupplementalFullIngredients && ingredientSourceScope({
+    market_code: ingredients?.supplemental_market_code,
+    observation_scope: ingredients?.supplemental_observation_scope ?? undefined,
+    is_current_resolved_formula: ingredients?.supplemental_is_current_resolved_formula,
+  }).needsCheck
+  const ingredientSupplementContext = supplementalIngredientContext(ingredients, supplementalIngredientsNeedScopeCheck)
+  const supplementalIngredientSummary = supplementalIngredientsNeedScopeCheck
+    ? [UNCONFIRMED_DOMESTIC_INGREDIENT_SCOPE, supplementalIngredientRaw ? '출처 원문 확인' : ''].filter(Boolean).join(' · ')
+    : supplementalIngredientNames.length ? `${ingredients?.supplemental_full_ingredient_count ?? supplementalIngredientNames.length}개 확인` : '출처 원문 확인'
   const summaryFacts = product.ingredient_term_result_count != null ? product : ingredientFacts?.product_id === product.product_id ? ingredientFacts : null
   const ingredientLoad: CatalogIngredientLoad = {
     status: summaryFacts ? 'loaded' : errors.facts ? 'error' : 'loading',
@@ -533,7 +544,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                   {hasIngredientSummaryFacts && (!showComposition || hasSupplementalFullIngredients) ? <div className="detail-fact-lines detail-fact-lines-compact">
                     {directIngredientLabel && !showComposition ? <Fact label="직접 확인 원료" value={directIngredientLabel} /> : null}
                     {flavorIngredientLabel && !showComposition ? <Fact label="향미 연관 원료" value={flavorIngredientLabel} /> : null}
-                    {hasSupplementalFullIngredients ? <Fact label="전체 목록 보완" value={supplementalIngredientNames.length ? `${ingredients.supplemental_full_ingredient_count ?? supplementalIngredientNames.length}개 확인` : '출처 원문 확인'} /> : null}
+                    {hasSupplementalFullIngredients ? <Fact label={supplementalIngredientsNeedScopeCheck ? "참고 전체 목록" : "전체 목록 보완"} value={supplementalIngredientSummary} /> : null}
                   </div> : null}
                   <button className="detail-inline-link" type="button" onClick={() => selectTab('ingredients', true)}>원재료 보기 →</button>
                 </> : null}
@@ -582,6 +593,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                 <div className="detail-ingredient-copy">{ingredients.raw_text}</div>
               </details> : null}
               {hasIngredientReadingHelp ? <p className="detail-ingredient-reading-help">한국어 읽기 도움</p> : null}
+              {primaryIngredientNames.length && !ingredients.raw_text?.trim() ? <p className="detail-evidence-context detail-ingredient-names-only">{INGREDIENT_NAMES_ONLY}</p> : null}
               {primaryIngredientNames.length
                 ? <div className="detail-ingredient-list detail-ingredient-list-compact">{displayedPrimaryIngredientNames.map((ingredient, index) => <span key={`primary-${primaryIngredientNames[index]}-${index}`}>{ingredient}</span>)}</div>
                 : ingredients.raw_text?.trim()
@@ -597,7 +609,8 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
               {hasSupplementalFullIngredients ? <details className="detail-disclosure detail-source-disclosure">
                 <summary>다른 자료의 전체 원재료</summary>
                 <p className="detail-evidence-context">{ingredientSupplementContext}</p>
-                <div className="detail-ingredient-copy">{ingredients.supplemental_full_raw_text?.trim() || supplementalIngredientNames.join(', ')}</div>
+                {!supplementalIngredientRaw ? <p className="detail-evidence-context">{INGREDIENT_NAMES_ONLY}</p> : null}
+                <div className="detail-ingredient-copy">{supplementalIngredientRaw || supplementalIngredientNames.join(', ')}</div>
               </details> : null}
             </> : null}
             {!loading.ingredients && !errors.ingredients && !ingredients ? <div className="detail-empty">확인된 원재료 정보가 없습니다.</div> : null}

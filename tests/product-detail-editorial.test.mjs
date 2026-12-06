@@ -477,6 +477,36 @@ test('ingredient tab uses normalized names as the primary body when source raw t
   assert.doesNotMatch(document.body.textContent, /출처 원문/)
 })
 
+test('detail keeps unmatched supplemental ingredient names separate from domestic label evidence', async () => {
+  handler = async url => {
+    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
+    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
+      ...ingredients,
+      raw_text: ' ',
+      supplemental_full_raw_text: null,
+      supplemental_full_ingredient_names: ['참치', '닭고기', '육수'],
+      supplemental_full_ingredient_count: 3,
+      supplemental_is_current_resolved_formula: false,
+    }])
+    return Response.json([])
+  }
+  await render()
+  const summary = [...document.querySelectorAll('.detail-fact')].find(node => node.textContent.includes('참고 전체 목록'))
+  assert.ok(summary, 'the overview does not present unverified international evidence as filling the domestic list')
+  assert.match(summary.textContent, /한국 판매 제품과 같은 배합인지 미확인/)
+  assert.doesNotMatch(document.body.textContent, /전체 목록 보완/)
+  await click('원재료')
+  assert.equal(document.querySelector('.detail-ingredient-list-compact')?.textContent, '참치닭고기')
+  assert.equal(document.querySelector('.detail-ingredient-names-only')?.textContent, '원료명 목록 (원문 미확인)')
+  const supplemental = [...document.querySelectorAll('summary')].find(node => node.textContent === '다른 자료의 전체 원재료')
+  assert.ok(supplemental)
+  await act(async () => { supplemental.parentElement.open = true })
+  assert.match(supplemental.parentElement.textContent, /일본 확인.*한국 판매 제품과 같은 배합인지 미확인/)
+  assert.match(supplemental.parentElement.textContent, /원료명 목록 \(원문 미확인\)/)
+  assert.match(supplemental.parentElement.textContent, /참치, 닭고기, 육수/)
+  assert.doesNotMatch(supplemental.parentElement.textContent, /출처 원문/)
+})
+
 test('ingredient tab falls back to source text when structured ingredient names are absent', async () => {
   handler = async (url) => {
     if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)

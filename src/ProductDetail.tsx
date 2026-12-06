@@ -448,6 +448,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     product.official_recipe_traits.includes('grain_free') ? ['Grain-Free', '제품에 표기됨'] : null,
   ].filter((item): item is [string, string] => item !== null)
   const packageSummaryLoading = resourceProductId.current !== product.product_id || loading.variants
+  const representativePackageSize = product.representative_package_size_text?.trim()
   const showPackageDetails = !packageSummaryLoading && !errors.variants && variants.some((variant) =>
     variant.sales_bundle_status !== 'not_a_bundle'
     || variant.units_per_sale !== 1
@@ -484,7 +485,10 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
           <span>{product.brand}</span>
           <h1>{product.canonical_name}</h1>
           <p>{product.feed_type ?? '형태 미확인'} · {product.life_stage ? valueLabel(product.life_stage, LIFE_STAGE_LABELS) : '대상 연령 미확인'}</p>
-          {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <LoadError message={errors.variants} onRetry={() => loadResource('variants')} /> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSizeLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
+          {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <>
+            {representativePackageSize ? <p className="detail-package-summary">대표 판매 규격 · {representativePackageSize}</p> : null}
+            <LoadError message={errors.variants} onRetry={() => loadResource('variants')} />
+          </> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSizeLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
           {canShare ? <PublicLinkCopy key={product.product_id} getUrl={() => publicProductUrl(product.product_id).href} title="제품 링크 복사" linkLabel="제품 링크" copiedMessage="제품 링크를 복사했습니다." /> : null}
         </div>
         <ProductImage product={product} />

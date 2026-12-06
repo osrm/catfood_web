@@ -303,7 +303,16 @@ export function lookupCatalog(products: CatalogProduct[], query: string): Catalo
   const originalNeedle = normalizedText(nameQuery)
   const lookupNeedle = normalizedLookupText(nameQuery)
   if (!lookupNeedle) return []
-  const terms = [...new Set(nameQuery.trim().split(/\s+/u).map(normalizedLookupText).filter(Boolean))]
+  const words = nameQuery.trim().split(/\s+/u).map(normalizedLookupText).filter(Boolean)
+  const terms = [...new Set(words)]
+  // A brand written last is exact only at an actual name/brand boundary.
+  const separatedNeedle = words.join('')
+  const nameBoundaries = new Set<number>()
+  let end = 0
+  for (const word of words.slice(0, -1)) {
+    end += word.length
+    nameBoundaries.add(end)
+  }
 
   // Only move exact identities ahead of partial matches. Keep the original
   // catalog order in both groups; this is not a quality ranking.
@@ -314,7 +323,9 @@ export function lookupCatalog(products: CatalogProduct[], query: string): Catalo
     const name = normalizedLookupText(product.canonical_name)
     const values = brandLabels.map(brand => `${brand} ${product.canonical_name}`)
     const normalizedLabels = values.map(normalizedLookupText)
-    if (name === lookupNeedle || normalizedLabels.includes(lookupNeedle)) {
+    const exactSuffix = nameBoundaries.has(name.length) && separatedNeedle.startsWith(name)
+      && brandLabels.some((brand) => normalizedLookupText(brand) === separatedNeedle.slice(name.length))
+    if (name === lookupNeedle || normalizedLabels.includes(lookupNeedle) || exactSuffix) {
       exact.push(product)
       return false
     }

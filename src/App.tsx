@@ -658,6 +658,7 @@ export default function App() {
   const lookupNameOnly = useMemo(() => lookupQueryWithoutPackage(lookupQuery), [lookupQuery])
   const lookupNameMatches = useMemo(() => mode === 'lookup' && lookupNameOnly ? lookupCatalog(products, lookupNameOnly) : [], [mode, lookupNameOnly, products])
   const lookupPackageIncomplete = packageStatus !== 'loaded' && lookupNameMatches.length > 0
+  const lookupPackageErrorProduct = packageStatus === 'error' && lookupNameMatches.length === 1 ? lookupNameMatches[0] : null
   const lookupResults = useMemo(() => lookupCatalog(products, lookupQuery), [products, lookupQuery])
   const brandOptions = useMemo(() => {
     const counts = new Map<string, number>()
@@ -808,8 +809,9 @@ export default function App() {
   }, [compareOpen, screen, mode, selectedId, detailProductId])
 
   useEffect(() => {
-    if (!pendingRestore.current || editingConditions || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading || lookupPackageIncomplete) return
+    if (!pendingRestore.current || editingConditions || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading) return
     const restore = pendingRestore.current
+    if (lookupPackageIncomplete && (!lookupPackageErrorProduct || lookupPackageErrorProduct.product_id !== restore.focusId)) return
     if (visibleProducts.length < Math.min(restore.visibleCount, resultProducts.length)) return
     pendingRestore.current = null
     window.setTimeout(() => {
@@ -822,7 +824,7 @@ export default function App() {
       }
       if (restore.documentScrollTop != null && restore.documentScrollTop !== window.scrollY) window.scrollTo({ top: restore.documentScrollTop, behavior: 'instant' })
     }, 0)
-  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete, editingConditions])
+  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete, lookupPackageErrorProduct?.product_id, editingConditions])
 
   useEffect(() => {
     if (selectedProduct || !quickViewFocusReturnPending.current || detailProductId || compareOpen) return
@@ -1296,6 +1298,11 @@ export default function App() {
     if (lookupPackageIncomplete && lookupNameOnly) return <div className="state-message">
         <strong>{packageStatus === 'error' ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
         <span>{packageStatus === 'error' ? '아직 입력한 규격의 검색 결과를 확인할 수 없습니다.' : '이름만으로는 지금 검색할 수 있습니다.'}</span>
+        {lookupPackageErrorProduct ? <div className="lookup-package-alternative">
+          <span>제품명으로 확인한 제품</span>
+          <strong>{lookupPackageErrorProduct.brand} · {lookupPackageErrorProduct.canonical_name}</strong>
+          <button className="state-retry" type="button" data-product-id={lookupPackageErrorProduct.product_id} onClick={() => openDetail(lookupPackageErrorProduct.product_id)}>제품 상세 보기</button>
+        </div> : null}
         {packageStatus === 'error' ? <button className="state-retry" type="button" onClick={retryResultPackages}>판매 규격 다시 불러오기</button> : null}
         <button className="state-retry" type="button" onClick={() => { changeLookupQuery(lookupNameOnly); focusLookupInput() }}>용량 빼고 검색</button>
       </div>

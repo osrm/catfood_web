@@ -790,6 +790,35 @@ test('comparison overview retries sale packages without dropping the pair or rel
   assert.equal(readCount('effective_product_catalog_summary'), 1)
 })
 
+test('a package lookup outage still opens one clearly identified product without changing the query', async () => {
+  products=catalog(2)
+  packageFailureOffset=0
+  const id=products[0].product_id
+  const compare=[products[1].product_id]
+  const inputQuery='Product 000 2kg'
+  window.history.replaceState(null,'','/?'+new URLSearchParams({view:'workspace',mode:'lookup',q:inputQuery,compare:compare[0]}))
+  await act(async()=>root.render(createElement(app.App)))
+  const recovery=()=>document.querySelector('.lookup-package-alternative')
+  assert.match(document.querySelector('.state-message').textContent,/판매 규격을 불러오지 못했습니다/)
+  assert.ok(recovery(),'one name match should be available for independent detail lookup')
+  assert.match(recovery().textContent,/제품명으로 확인.*Product 000/)
+  assert.equal(rows('.research-result-card').length,0,'a name match is not a verified package result')
+  assert.doesNotMatch(recovery().textContent,/2 kg|2kg/)
+  const action=recovery().querySelector('button')
+  assert.equal(action.dataset.productId,id)
+  action.focus()
+  await click(action)
+  await waitForUi(()=>document.querySelector('.detail-stage'), 'product detail opens while global package evidence is still down')
+  assert.match(document.querySelector('.detail-identity h1').textContent,/Product 000/)
+  await click(document.querySelector('.detail-return-action'))
+  await waitForUi(()=>document.activeElement===recovery()?.querySelector('button'), 'back restores focus to the recovery action')
+  assert.equal(document.querySelector('.lookup-input').value,inputQuery)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,compare)
+  const input=document.querySelector('.lookup-input')
+  await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'Product 2kg');input.dispatchEvent(new window.Event('input',{bubbles:true}))})
+  assert.equal(recovery(),null,'an ambiguous name lookup gets no guessed product shortcut')
+})
+
 test('Back waits to restore the focused package-qualified result until packaging is loaded', async () => {
   products = catalog(2)
   const first = products[0].product_id, previousFocus = '.research-result-card[data-product-id="' + first + '"]'

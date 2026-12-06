@@ -108,6 +108,7 @@ type HistoryPayload = {
   catfoodComparePair?: string[]
   catfoodCompareEdited?: boolean
   catfoodList?: ListRestore
+  catfoodConditionEdit?: { list: ListRestore; fromEmpty: boolean }
   catfoodGeneral?: string
   catfoodSwitch?: SwitchSessionSnapshot
   catfoodSwitchEntry?: SwitchHistoryEntry
@@ -305,6 +306,8 @@ export default function App() {
   const packageRequest = useRef<AbortController | null>(null)
   const moreResultsFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const pendingRestore = useRef<ListRestore | null>(null)
+  const conditionEditFocus = useRef(false)
+  const conditionReturnFocus = useRef<'bar' | 'empty' | null>(null)
   const quickViewListRestore = useRef<ListRestore | null>(initialNavigation.selectedId
     ? ((typeof window !== 'undefined' ? window.history.state : null) as HistoryPayload | null)?.catfoodList ?? null : null)
   const pendingCompareReturnIds = useRef<string[] | null>(
@@ -766,6 +769,20 @@ export default function App() {
     overview.scrollIntoView({ block: 'start', behavior: 'instant' })
   }, [])
   useLayoutEffect(() => {
+    if (editingConditions && conditionEditFocus.current) {
+      conditionEditFocus.current = false
+      document.querySelector<HTMLElement>('.condition-return')?.focus()
+      return
+    }
+    const target = conditionReturnFocus.current
+    if (!target || editingConditions) return
+    conditionReturnFocus.current = null
+    const origin = target === 'empty' ? document.querySelector<HTMLElement>('[data-condition-empty-edit]') : null
+    const trigger = origin ?? document.querySelector<HTMLElement>('.criteria-bar > button')
+    trigger?.focus({ preventScroll: true })
+  }, [editingConditions])
+
+  useLayoutEffect(() => {
     const pending = moreResultsFocus.current
     if (!pending) return
     moreResultsFocus.current = null
@@ -787,7 +804,7 @@ export default function App() {
   }, [compareOpen, screen, mode, selectedId, detailProductId])
 
   useEffect(() => {
-    if (!pendingRestore.current || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading || lookupPackageIncomplete) return
+    if (!pendingRestore.current || editingConditions || screen !== 'workspace' || selectedId || detailProductId || compareOpen || loading || lookupPackageIncomplete) return
     const restore = pendingRestore.current
     if (visibleProducts.length < Math.min(restore.visibleCount, resultProducts.length)) return
     pendingRestore.current = null
@@ -801,7 +818,7 @@ export default function App() {
       }
       if (restore.documentScrollTop != null && restore.documentScrollTop !== window.scrollY) window.scrollTo({ top: restore.documentScrollTop, behavior: 'instant' })
     }, 0)
-  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete])
+  }, [visibleProducts.length, screen, selectedId, detailProductId, compareOpen, loading, lookupPackageIncomplete, editingConditions])
 
   useEffect(() => {
     if (selectedProduct || !quickViewFocusReturnPending.current || detailProductId || compareOpen) return
@@ -989,10 +1006,22 @@ export default function App() {
     pushHistory(snapshot({ search: nextSearch, visibleCount: 40 }))
     window.setTimeout(() => document.getElementById('research-results-title')?.focus(), 0)
   }
-  function editConditions() {
+  function editConditions(event: MouseEvent<HTMLButtonElement>) {
+    const payload = (window.history.state ?? {}) as HistoryPayload
+    const list = captureListRestore(null)
+    conditionEditFocus.current = true
     setDraftSearch(search); setSelectedId(null); setEditingConditions(true)
     setMobileAdditionalOpen(countAdditionalConditions(search) > 0)
-    replaceHistory(snapshot({ selectedId: null, editingConditions: true }))
+    replaceHistory(snapshot({ selectedId: null, editingConditions: true }), {
+      ...payload, catfoodConditionEdit: { list, fromEmpty: event.currentTarget.hasAttribute('data-condition-empty-edit') },
+    })
+  }
+  function cancelConditionEdit() {
+    const { catfoodConditionEdit, ...payload } = (window.history.state ?? {}) as HistoryPayload
+    pendingRestore.current = catfoodConditionEdit?.list ?? null
+    conditionReturnFocus.current = catfoodConditionEdit?.fromEmpty ? 'empty' : 'bar'
+    setDraftSearch(search); setEditingConditions(false)
+    replaceHistory(snapshot({ editingConditions: false }), payload)
   }
   function resetDraft() { setDraftSearch(INITIAL_SEARCH) }
   function restartSwitch(confirmed = false) {
@@ -1249,7 +1278,7 @@ export default function App() {
     }
     if (!resultProducts.length) return mode === 'lookup'
       ? <div className="state-message"><strong>검색 결과가 없습니다.</strong><span>검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요.</span><span>정보 확인 중인 일부 제품은 현재 검색 결과에서 제외되어 있어, 제품명을 정확히 입력해도 보이지 않을 수 있습니다.</span><button className="state-retry" type="button" onClick={focusLookupInput}>검색어 수정</button></div>
-      : <div className="state-message"><strong>조건에 맞는 제품이 없습니다.</strong><span>조건을 바꾸어 다시 찾아보세요.</span>{energyMax != null ? <button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button> : null}{refine.brands?.length ? <button className="state-retry" type="button" onClick={() => changeBrandRefine([], true)}>브랜드 선택 지우기</button> : null}{refine.recipeDetails.length ? <button className="state-retry" type="button" onClick={() => changeRecipeRefine([], true)}>레시피 선택 지우기</button> : null}<button className="state-retry" type="button" onClick={editConditions}>조건 수정</button></div>
+      : <div className="state-message"><strong>조건에 맞는 제품이 없습니다.</strong><span>조건을 바꾸어 다시 찾아보세요.</span>{energyMax != null ? <button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button> : null}{refine.brands?.length ? <button className="state-retry" type="button" onClick={() => changeBrandRefine([], true)}>브랜드 선택 지우기</button> : null}{refine.recipeDetails.length ? <button className="state-retry" type="button" onClick={() => changeRecipeRefine([], true)}>레시피 선택 지우기</button> : null}<button className="state-retry" type="button" data-condition-empty-edit onClick={editConditions}>조건 수정</button></div>
     const renderProduct = (product: CatalogProduct) => {
       const evaluation = mode === 'explore' ? evaluated.find((item) => item.product.product_id === product.product_id) ?? null : null
       const hasExploreCriteria = mode === 'explore' && activeEvidenceConditions > 0
@@ -1361,6 +1390,8 @@ export default function App() {
   const paneTitle = mode === 'explore' ? '조건으로 찾기' : '제품 찾기'
   const paneDescription = mode === 'explore' ? '필요한 항목만 골라주세요. 선택하지 않아도 전체 제품을 볼 수 있습니다.' : null
   const waitingForConditions = mode === 'explore' && editingConditions
+  const canReturnToResults = waitingForConditions && (comparisonCriteriaApplied
+    || (typeof window !== 'undefined' && Boolean((window.history.state as HistoryPayload | null)?.catfoodConditionEdit)))
   const resultCountText = visibleProducts.length < resultProducts.length ? `${resultProducts.length}개 중 ${visibleProducts.length}개 표시` : `${resultProducts.length}개의 제품`
   function resultSummary() {
     if (error || loading || (mode === 'lookup' && !lookupQuery.trim())) return null
@@ -1389,5 +1420,5 @@ export default function App() {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
       event.preventDefault()
       closeMobileRefine()
-    } : undefined}><div className="research-pane-heading"><div>{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong id="research-results-title" tabIndex={-1}>제품 목록</strong><span role="status" aria-atomic="true" className={resultSummaryText ? undefined : 'visually-hidden'}>{resultSummaryText}</span>{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions && !unavailableSharedCompare && !(sharedCompareWithoutList && (loading || error)) ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button ref={compareDockButtonRef} type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
+    } : undefined}><div className="research-pane-heading"><div>{canReturnToResults ? <button className="condition-return" type="button" onClick={cancelConditionEdit}>← 이전 결과로 돌아가기</button> : null}{waitingForConditions ? <div className="condition-heading-line"><strong>{paneTitle}</strong>{countActiveConditions(draftSearch) > 0 ? <span className="condition-draft-count">선택한 조건 {countActiveConditions(draftSearch)}개</span> : null}</div> : <strong>{paneTitle}</strong>}{paneDescription ? <span>{paneDescription}</span> : null}</div></div><div className="research-filter-scroll">{waitingForConditions && loading ? <div className="catalog-inline-state" role="status"><strong>제품 목록을 불러오는 중입니다.</strong><span>조건은 먼저 고를 수 있습니다.</span></div> : null}{waitingForConditions && error ? <div className="catalog-inline-state is-error" role="alert"><strong>제품 목록을 불러오지 못했습니다.</strong><span>선택한 조건은 그대로 유지됩니다.</span><button className="state-retry" type="button" onClick={loadCatalog}>다시 시도</button></div> : null}{renderLeftPane()}</div>{waitingForConditions ? <div className="condition-actions"><button className="secondary-action" type="button" onClick={resetDraft}>초기화</button><button className="primary-action" type="button" onClick={applyConditions}>이 조건으로 찾기</button></div> : null}</aside> : null}{!waitingForConditions ? <section className="research-results"><div className="research-results-heading"><div><strong id="research-results-title" tabIndex={-1}>제품 목록</strong><span role="status" aria-atomic="true" className={resultSummaryText ? undefined : 'visually-hidden'}>{resultSummaryText}</span>{!loading && !error && resultProducts.length > 0 && resultPriorityText ? <p className="result-priority-note">{resultPriorityText}</p> : null}{mode === 'explore' && !loading && !error && search.lifeStage.includes('adult') && !search.lifeStage.includes('all_life_stages') ? <p className="field-note" role="note">전연령 표기 제품은 현재 연령 조건에서 제외됩니다. 함께 보려면 조건 수정에서 전연령을 추가하세요. 연령 미확인 제품은 표시될 수 있습니다.</p> : null}</div></div><div className="research-results-scroll">{mode === 'explore' && !ingredientConditionsPending && !loading && !error && resultProducts.length > 0 && search.ingredientAvoidTerms?.length ? <p className="field-note" role="note">선택한 원료가 확인된 제품은 제외했습니다. 원료표만으로 포함 여부를 판단하기 어려운 제품은 목록에 남겨 두었어요.</p> : null}{renderResultList()}</div></section> : null}{renderQuickView()}</main>{compareIds.length && !waitingForConditions && !unavailableSharedCompare && !(sharedCompareWithoutList && (loading || error)) ? <div className="switch-compare-dock" role="status"><strong>비교 {compareIds.length}/5</strong><div className="switch-compare-dock-list">{comparedNames.join(' · ')}</div><button ref={compareDockButtonRef} type="button" onClick={openCompare}>비교 보기 →</button></div> : null}</>}</div>
 }

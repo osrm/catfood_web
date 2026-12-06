@@ -2135,6 +2135,7 @@ test('a later failed source batch leaves all candidates visible without partial 
   catalogProducts=[current,...many]
   questionSources=many.map(p=>({product_id:p.product_id,raw_text:'Fish Oil',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}))
   await renderApp(); await reachSourceResults(); await click('원료표 상태로 살펴보기')
+  assert.equal(document.activeElement, document.querySelector('.ingredient-source-filter h2'), 'opening moves focus to the new panel')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source status ready')
   await click(sourceButton('missing')); assert.equal(candidateIds().length,0)
   sourceBatchFailureId=many[80].product_id
@@ -2156,12 +2157,14 @@ test('a later failed source batch leaves all candidates visible without partial 
   sourceBatchFailureId=null
   const readsBeforeRetry=sourceRequestIds.length
   await click('원료표 상태 다시 불러오기')
+  assert.equal(document.activeElement, document.querySelector('.ingredient-source-filter h2'), 'retry preserves a connected target')
   await waitForUi(()=>sourceButton('missing')?.disabled===false,'source-only retry completes')
   assert.equal(candidateIds().length,0)
   assert.deepEqual(sourceRequestIds.slice(readsBeforeRetry),[[many[80].product_id]],'retry reads only the unresolved candidate')
   assert.equal(resourceRequests.filter(p=>p.endsWith('/catalog_ingredient_term_facts')).length,facts)
   await click('원료표 기준 모두 보기'); assert.equal(candidateIds().length,40)
   await click('원료표 보기 닫기')
+  assert.equal(document.activeElement, exactButton('원료표 상태로 살펴보기'), 'closing returns focus to the entry')
   assert.deepEqual(journey().retained[0].context,saved,'retry and closing do not rewrite the historical failure context')
   assert.equal(decisions.length,0)
 })

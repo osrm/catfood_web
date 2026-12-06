@@ -111,6 +111,7 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   const purposeChanged = (pastPurpose?.focus ?? null) !== (currentPurpose?.focus ?? null)
     || (pastPurpose?.reason ?? '') !== (currentPurpose?.reason ?? '')
     || (pastPurpose?.positives ?? '') !== (currentPurpose?.positives ?? '')
+  const currentOutcome = outcomeInCurrentContext && !purposeChanged ? recordedOutcome : null
   return <details className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change) || !storageAvailable}>
     <summary>남긴 후보와 이번 정리 <span>{active.length}/5</span></summary>
     <div className="journey-panel-heading"><button className="secondary-action" type="button" onClick={() => setCopy(true)}>기록 복사</button></div>
@@ -156,8 +157,8 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
       </li>
     })}</ul> : <p>아직 남긴 후보가 없습니다. 후보 상세나 비교 화면에서 남길 수 있습니다.</p>}
     <div className="journey-outcome"><strong>{changeInCurrentContext ? '검토 단계의 판단 (선택)' : '이번에는 어떻게 정리할까요? (선택)'}</strong><DecisionPurposeSummary purpose={currentPurpose} compact /><div className="journey-outcome-actions">
-      <button className="secondary-action" type="button" aria-pressed={records.outcome?.kind === 'keep_current' && records.outcome.context.selectionKey === selectionKey} onClick={() => onOutcome('keep_current')}>지금 사료 유지</button>
-      <button className="secondary-action" type="button" aria-pressed={records.outcome?.kind === 'undecided' && records.outcome.context.selectionKey === selectionKey} onClick={() => onOutcome('undecided')}>아직 못 고름</button></div><small>고른 뒤에도 계속 살펴볼 수 있습니다.</small>
+      <button className="secondary-action" type="button" aria-pressed={currentOutcome?.kind === 'keep_current'} onClick={() => onOutcome('keep_current')}>지금 사료 유지</button>
+      <button className="secondary-action" type="button" aria-pressed={currentOutcome?.kind === 'undecided'} onClick={() => onOutcome('undecided')}>아직 못 고름</button></div><small>고른 뒤에도 계속 살펴볼 수 있습니다.</small>
       {recordedOutcome && (!outcomeInCurrentContext || purposeChanged) ? <div className="journey-past-outcome">
         <p>{outcomeInCurrentContext ? '앞서 기록한 정리' : '이전 기준의 정리'}: {recordedOutcome.kind === 'keep_current' ? '지금 사료 유지' : '아직 못 고름'} · {recordedOutcome.context.current.brand} {recordedOutcome.context.current.name}</p>
         {purposeChanged ? <DecisionPurposeSummary purpose={pastPurpose} compact historical /> : null}

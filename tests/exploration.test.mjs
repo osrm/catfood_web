@@ -869,6 +869,12 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   const packageText = () => document.querySelector('.research-result-packages')?.textContent
   assert.deepEqual(await submitLookup('AATU 연어 1kg'), [products[0].product_id], 'product lookup')
   assert.deepEqual(emphasis(), ['1 kg'])
+  await click(document.querySelector('.research-result-card'))
+  const matchingQuickView = () => [...document.querySelectorAll('.research-quick-view dt')]
+    .find(term => term.textContent === '검색 규격과 일치')?.nextElementSibling?.textContent
+  assert.equal(matchingQuickView(), '1 kg', 'the exact result evidence remains visible in the quick view')
+  assert.match(document.querySelector('.research-quick-view').textContent, /2.5 kg/, 'the complete list is still shown separately')
+  await click('닫기 ×')
   const originalPackageText = packageText()
   assert.deepEqual(await submitLookup('AATU 연어 5kg'), [products[0].product_id])
   assert.deepEqual(emphasis(), ['5 kg'], '15 kg must not be emphasized by a partial number')
@@ -880,6 +886,9 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.deepEqual(await submitLookup('AATU 연어'), [products[0].product_id])
   assert.deepEqual(emphasis(), [], 'name-only search has no emphasis')
   assert.equal(packageText(), originalPackageText)
+  await click(document.querySelector('.research-result-card'))
+  assert.equal(matchingQuickView(), undefined, 'a name-only quick view does not suggest a confirmed size match')
+  await click('닫기 ×')
   assert.deepEqual(await submitLookup('Other 현재 사료 500g'), [products[1].product_id])
   assert.deepEqual(emphasis(), ['500 g × 2'], 'existing representative bundle label is emphasized as one option')
   assert.deepEqual(await submitLookup('Other 현재 사료 500 g × 2'), [products[1].product_id])

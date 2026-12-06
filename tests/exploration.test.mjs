@@ -1351,6 +1351,39 @@ test('comparison evaluates excluded ingredients without deleting manual products
   assert.equal(app.INGREDIENT_AVOID_OPTIONS.length, 23)
 })
 
+test('comparison opened from LOOKUP retains the source wording of applied ingredient conditions', async () => {
+  products = catalog(3)
+  products.forEach(product => { product.recipe_details = ['tuna'] })
+  const ids = [products[0].product_id, products[1].product_id]
+  products[0].reviewed_not_found_ingredient_terms = ['salmon']
+  products[1].reviewed_not_found_ingredient_terms = ['salmon']
+  const fetchFixture = globalThis.fetch
+  globalThis.fetch = window.fetch = async (input, init) => {
+    const result = await fetchFixture(input, init)
+    if (!new URL(input).pathname.endsWith('/list_product_ingredient_sources')) return result
+    return Response.json(ids.map((product_id, i) => ({
+      product_id, raw_text: i ? '참치' : '어유, 쌀', completeness_status: 'full',
+      observation_scope: 'product', market_code: 'KR', is_manufacturer_source: true,
+    })))
+  }
+  const sourceReads = () => requests.filter(r => r.path.endsWith('/list_product_ingredient_sources'))
+  window.history.replaceState(null, '', '/?' + new URLSearchParams({
+    view: 'workspace', mode: 'lookup', q: 'Product', applied: '1', avoidIngredients: 'salmon', compare: ids.join(','),
+  }))
+  await act(async () => root.render(createElement(app.App)))
+  assert.equal(sourceReads().length, 0, 'LOOKUP results themselves do not fetch ingredient source wording')
+  await click('비교 보기')
+  const card = (id) => document.querySelector('.compare-highlights-desktop article[data-product-id="' + id + '"]')
+  await waitForUi(() => card(ids[0]), 'general comparison opens')
+  assert.match(card(ids[0]).textContent, /어종 미표기.*어유/, 'only the matching source reveals the unresolved fish species')
+  assert.doesNotMatch(card(ids[1]).textContent, /어종 미표기/)
+  assert.match(card(ids[1]).textContent, /확인한 원료표에 표기 없음/)
+  assert.equal(sourceReads().length, 1)
+  assert.deepEqual(JSON.parse(new URLSearchParams(sourceReads()[0].query).get('p_product_ids').replace('{', '[').replace('}', ']')), ids)
+  assert.equal(requests.some(r => /compare_product_ingredients_scoped|compare_product_nutrition/.test(r.path)), false)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, ids)
+})
+
 test('ingredient editor, results and analytics preserve verdicts with bounded list reasons and selected-product composition reads', async () => {
   products = products.slice(0, 4)
   products[0].confirmed_present_ingredient_terms = ['chicken']

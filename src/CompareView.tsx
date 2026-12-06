@@ -244,7 +244,7 @@ function ingredientDetailContext(detail: CompareIngredients | undefined, variant
   const context = detailContext(detail, variants, failed, loading)
   const hasSupplemental = Boolean(detail?.supplemental_full_raw_text?.trim() || detail?.supplemental_full_ingredient_names?.length)
   if (!hasSupplemental) return context
-  return `${context} · ${detail?.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록 보완' : '보조 전체 목록 보완'}`
+  return `${context} · ${detail?.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록 보완' : '별도 참고 전체 목록'}`
 }
 const PACKAGE_INGREDIENT_REFERENCE = '참고용 원료표 · 포장 확인 필요'
 
@@ -385,13 +385,23 @@ function IngredientSourceDisclosure({ row, context }: { row: CompareIngredients 
   const primaryText = primaryRaw || row.ingredient_names.join(', ')
   const supplementalText = supplementalRaw || row.supplemental_full_ingredient_names?.join(', ')
   const namesOnlyLabel = '원료명 목록 (원문 미확인)'
+  const supplementalMarket = row.supplemental_market_code
+  const supplementalScope = ingredientSourceScope({
+    market_code: supplementalMarket,
+    observation_scope: row.supplemental_observation_scope ?? undefined,
+    is_current_resolved_formula: row.supplemental_is_current_resolved_formula,
+  })
+  const supplementalContext = [
+    supplementalMarket ? `${countryNames.of(supplementalMarket) ?? supplementalMarket} 자료` : '자료 국가 미확인',
+    supplementalScope.needsCheck ? '한국 판매 제품과 같은 배합인지 미확인' : '',
+  ].filter(Boolean).join(' · ')
   if (!primaryText && !supplementalText) return <span className="compare-muted">확인된 목록 없음</span>
   return <CompareDisclosure label={primaryRaw || supplementalRaw ? '출처 원문 보기' : '원료명 목록 보기'} className="compare-evidence-disclosure">
     <p className="compare-muted">{ingredientDisclosureReading(row).listLabel}</p>
     <p className="compare-muted">{context}</p>
     <div className="compare-source-layers">
       {primaryText ? <div><span className="compare-muted">대표 확인 자료 · {primaryRaw ? '출처 원문' : namesOnlyLabel}</span><p className="compare-ingredient-text">{primaryText}</p></div> : null}
-      {supplementalText ? <div><span className="compare-muted">{row.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록' : '보조 전체 목록'} · {supplementalRaw ? '출처 원문' : namesOnlyLabel}</span><p className="compare-ingredient-text">{supplementalText}</p></div> : null}
+      {supplementalText ? <div><span className="compare-muted">{row.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록' : '보조 전체 목록'} · {supplementalRaw ? '출처 원문' : namesOnlyLabel}</span><p className="compare-ingredient-text">{supplementalText}</p><p className="compare-muted">{supplementalContext}</p></div> : null}
     </div>
   </CompareDisclosure>
 }

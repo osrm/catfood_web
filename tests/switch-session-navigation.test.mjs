@@ -2661,11 +2661,21 @@ test('five retained records expose a removal path instead of silently dropping o
   await renderApp(); await reachResultsWithConditions()
   const context = { selectionKey: 'old', current: { productId: current.product_id, brand: current.brand, name: current.canonical_name }, variantId: null, variantLabel: '사용 규격 모름', criteria: [], labels: [] }
   app.writeJourneyRecords({ memo: '', outcome: null, retained: Array.from({ length: 5 }, (_, i) => ({ id: `saved-${i}`, revision: 1, active: true, candidate: { productId: `saved-product-${i}`, brand: '기존 후보', name: `후보 ${i}` }, context, note: '', createdAt: '2026-10-23', searchRunId: null })) })
-  await remountApp(); await selectCandidate(); await click('상세 보기'); await click('후보로 남기기')
+  await remountApp(); await selectCandidate(); await click('상세 보기')
+  const panel = document.getElementById('journey-records')
+  const scrolls = []
+  panel.scrollIntoView = ({ block }) => scrolls.push(block)
+  panel.open = false
+  await click('후보로 남기기')
   assert.equal(journey().retained.filter((row) => row.active).length, 5)
   assert.match(document.body.textContent, /남긴 후보는 최대 5개/)
-  assert.ok(button('남긴 후보 정리'))
-  assert.equal(document.activeElement.id, 'journey-records')
+  assert.equal(panel.open, true)
+  assert.equal(document.activeElement, panel)
+  panel.open = false
+  await click('남긴 후보 정리')
+  assert.equal(panel.open, true)
+  assert.equal(document.activeElement, panel)
+  assert.deepEqual(scrolls, ['start', 'start'])
 })
 
 test('outcome reload preserves acknowledged server revision before switching to undecided', async () => {

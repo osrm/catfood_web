@@ -3444,3 +3444,21 @@
   outline: 2px solid #567c70;
   outline-offset: 2px;
 }
+
+.lookup-package-alternative {
+  display: grid;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--research-line-soft);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.state-message .lookup-package-alternative .state-retry {
+  justify-self: start;
+  max-width: 100%;
+  min-height: 44px;
+}

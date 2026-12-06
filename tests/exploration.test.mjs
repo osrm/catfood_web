@@ -744,7 +744,7 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
     brand: 'AATU', canonical_name: '연어',
     available_package_labels: ['1 kg', '2.5 kg', '3 kg', '5 kg', '15 kg'], representative_package_size_text: '1 kg',
   })
-  Object.assign(products[1], { brand: 'Other', canonical_name: '현재 사료', representative_package_size_text: '500 g', representative_units_per_sale: 2 })
+  Object.assign(products[1], { brand: 'Other', canonical_name: '현재 사료', variant_count: 3, representative_package_size_text: '500 g', representative_units_per_sale: 2 })
   packageOptions = [1000, 2500, 3000, 5000, 15000].map((weight) => ({
     product_id: products[0].product_id, variant_id: `variant_${weight}`,
     package_size_text: `${weight / 1000} kg`, package_weight_g: weight, units_per_sale: 1,
@@ -780,11 +780,19 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.deepEqual(await submitLookup('Other 현재 사료 500g'), [products[1].product_id])
   assert.deepEqual(emphasis(), ['500 g × 2'], 'existing representative bundle label is emphasized as one option')
   assert.deepEqual(await submitLookup('Other 현재 사료 1kg'), [], 'bundle total is not a matching size')
+  assert.match(document.querySelector('.lookup-package-alternative')?.textContent ?? '', /대표 판매 규격 · 500 g × 2/)
   assert.deepEqual(await submitLookup('Other 현재 사료 500그램'), [products[1].product_id])
   assert.deepEqual(emphasis(), ['500 g × 2'])
   assert.deepEqual(await submitLookup('Other 현재 사료 1키로'), [], 'Korean units still do not add bundle weights')
   assert.deepEqual(await submitLookup('AATU 연어 11kg'), [], 'product lookup rejects unlisted package')
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
+  const recovered = document.querySelector('.lookup-package-alternative')
+  assert.ok(recovered, 'show the unique product with verified alternatives separately from exact results')
+  assert.match(recovered.textContent, /AATU · 연어/)
+  assert.match(recovered.textContent, /1 kg · 2.5 kg · 3 kg · 5 kg/)
+  assert.match(recovered.textContent, /외 1개/)
+  assert.doesNotMatch(recovered.textContent, /11 kg/)
+  assert.equal(recovered.querySelector('button').getAttribute('data-product-id'), products[0].product_id)
   await click('용량 빼고 검색')
   assert.equal(document.querySelector('.lookup-input').value, 'AATU 연어')
   assert.equal(document.activeElement, document.querySelector('.lookup-input'))

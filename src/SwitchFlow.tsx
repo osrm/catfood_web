@@ -839,15 +839,16 @@ export default function SwitchFlow({
     else updateSession(fallback)
   }
   function openSwitchCompare(preferredTab?: 'nutrition') {
-    if (!compareIds.length) return
+    if (!compareItems.length) return
+    const eligibleIds = compareItems.map(({ product }) => product.product_id)
     requestExplicitScroll('compare')
     const defaultTab = purposeFocus === 'disclosure' || purposeFocus === 'ingredients' ? 'ingredients' : purposeFocus === 'energy' ? 'nutrition' : 'overview'
     updateSession((current) => {
-      const resume = current.compareCandidateId && current.compareIds.includes(current.compareCandidateId)
-      const fromInspector = current.selectedCandidateId && current.compareIds.includes(current.selectedCandidateId)
+      const resume = current.compareCandidateId && eligibleIds.includes(current.compareCandidateId)
+      const fromInspector = current.selectedCandidateId && eligibleIds.includes(current.selectedCandidateId)
       return {
         ...current, compareOpen: true,
-        compareCandidateId: resume ? current.compareCandidateId : fromInspector ? current.selectedCandidateId : current.compareIds[0] ?? null,
+        compareCandidateId: resume ? current.compareCandidateId : fromInspector ? current.selectedCandidateId : eligibleIds[0] ?? null,
         compareTab: preferredTab ?? (resume ? current.compareTab : defaultTab),
         detailProductId: null, detailTab: 'overview',
       }
@@ -2087,7 +2088,12 @@ export default function SwitchFlow({
       : visibleCandidates.length < searchedCandidates.length
         ? `${searchedCandidates.length}개 중 ${visibleCandidates.length}개 표시`
         : `${searchedCandidates.length}개의 제품`
-    const comparedNames = compareItems.map((item) => `${item.product.brand} · ${item.product.canonical_name}`)
+    const comparableIds = new Set(compareItems.map(({ product }) => product.product_id))
+    const basketEntries = compareIds.flatMap((id) => {
+      const product = products.find((item) => item.product_id === id)
+      return product ? [{ id, name: `${product.brand} · ${product.canonical_name}`, eligible: comparableIds.has(id) }] : []
+    })
+    const basketHasExcluded = basketEntries.some(({ eligible }) => !eligible)
     const sharedKeep = candidates[0]?.keepMatches.filter((label) => candidates.every((item) => item.keepMatches.includes(label))) ?? []
     const sharedChange = candidates[0]?.changeMatches.filter((label) => candidates.every((item) => item.changeMatches.includes(label))) ?? []
     const unresolvedCandidates = visibleCandidates.filter((item) => {
@@ -2388,14 +2394,21 @@ export default function SwitchFlow({
                 event.currentTarget.open = false
                 event.currentTarget.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
               }}>
-                <summary><span>{comparedNames[0]}{comparedNames.length > 1 ? ` 외 ${comparedNames.length - 1}개` : ''}</span><small><span className="switch-selection-expand">전체 보기 ⌃</span><span className="switch-selection-collapse">접기 ⌄</span></small></summary>
+                <summary><span>{basketEntries[0]?.name}{basketEntries.length > 1 ? ` 외 ${basketEntries.length - 1}개` : ''}{basketHasExcluded ? ` · 비교 가능 ${compareItems.length}개` : ''}</span><small><span className="switch-selection-expand">전체 보기 ⌃</span><span className="switch-selection-collapse">접기 ⌄</span></small></summary>
                 <div className="switch-compare-selection-panel">
                   <p>현재 사료 · {currentProduct.brand} · {currentProduct.canonical_name} · {currentVariantText}</p>
-                  <ol>{compareItems.map(({ product }) => <li key={product.product_id}>{product.brand} · {product.canonical_name}</li>)}</ol>
+                  <ol>{basketEntries.map(({ id, name, eligible }) => <li key={id}>{name}{!eligible ? <> · 현재 조건에서 제외 <button type="button" className="switch-excluded-basket-remove" aria-label={`${name} 비교 목록에서 제거`} onClick={(event) => {
+                    if (compareIds.length > 1) event.currentTarget.closest('details')?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+                    else candidateSearchInputRef.current?.focus({ preventScroll: true })
+                    updateSession(current => ({
+                      ...current, compareIds: current.compareIds.filter(value => value !== id),
+                      compareCandidateId: current.compareCandidateId === id ? null : current.compareCandidateId, compareOpen: false,
+                    }))
+                  }}>제거</button></> : null}</li>)}</ol>
                 </div>
               </details>
             </div>
-            <button ref={compareDockButtonRef} type="button" onClick={() => openSwitchCompare()}>현재 사료와 비교 →</button>
+            <button ref={compareDockButtonRef} type="button" disabled={!compareItems.length} onClick={() => openSwitchCompare()}>{compareItems.length ? '현재 사료와 비교 →' : '비교할 후보 없음'}</button>
           </div>
         ) : null}
       </main>

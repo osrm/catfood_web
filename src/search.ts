@@ -123,7 +123,9 @@ const QUERY_UNIT_ALIASES: Record<string, string> = {
   그램: 'g', 그람: 'g',
   밀리리터: 'ml', '㎖': 'ml', 리터: 'l', 'ℓ': 'l',
 }
-const PACKAGE_QUERY_AMOUNT = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)(?:\s*[×x]\s*([1-9]\d*)(?![\p{L}\p{N}]|[.,]\d))?`
+// Neutral Korean count suffixes are allowed only after explicit multiplication.
+// Do not interpret a package type or an unattached count as a verified bundle.
+const PACKAGE_QUERY_AMOUNT = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)(?:\s*[×x]\s*([1-9]\d*)(?:\s*개(?:입)?)?(?![\p{L}\p{N}]|[.,]\d))?`
 const PACKAGE_QUERY_SIZE = new RegExp(String.raw`(^|[^\p{L}\p{N}])${PACKAGE_QUERY_AMOUNT}(?=$|[^\p{L}\p{N}])`, 'giu')
 const PARENTHESIZED_PACKAGE_QUERY_SIZE = new RegExp(String.raw`([(（])\s*${PACKAGE_QUERY_AMOUNT}\s*([)）])(?=$|[^\p{L}\p{N}])`, 'giu')
 const PACKAGE_LABEL_SIZE = /^(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|ml|l)(?=$|[^\p{L}\p{N}])/iu

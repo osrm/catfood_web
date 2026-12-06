@@ -690,6 +690,24 @@ test('lookup requires the size and bundle count on the same confirmed package la
   assert.deepEqual(ids('연어 레시피 85g × 12.5'), [])
 })
 
+test('lookup accepts a neutral Korean count suffix on a copied explicit bundle', () => {
+  const base = { brand: '모의브랜드', canonical_name: '연어 레시피' }
+  const entries = [
+    ['single', ['85 g']],
+    ['exact', ['85 g × 12', '85 g × 6']],
+    ['split', ['85 g × 6', '100 g × 12']],
+    ['aggregate', ['1020 g']],
+    ['volume', ['85 ml × 12']],
+    ['unknown', []],
+  ].map(([product_id, available_package_labels]) => ({...base, product_id, available_package_labels}))
+  for (const query of ['연어 레시피 85g x 12개', '연어 레시피 (85g × 12 개)', '연어 레시피（８５ｇ Ｘ １２개입）']) {
+    assert.deepEqual(app.lookupCatalog(entries, query).map(row => row.product_id), ['exact'], query)
+  }
+  for (const query of ['연어 레시피 85g x 13개', '연어 레시피 85g x 12.5개', '연어 레시피 85g 12개', '연어 레시피 85g x 12캔', '연어 레시피 85g x 12개입팩']) {
+    assert.deepEqual(app.lookupCatalog(entries, query).map(row => row.product_id), [], query)
+  }
+})
+
 test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
   products = catalog(2)
   const first = products[0].product_id

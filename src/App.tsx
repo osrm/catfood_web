@@ -697,7 +697,11 @@ export default function App() {
   const activeComparisonCriteria = comparisonCriteriaApplied && activeConditions > 0
   const compareCriteria = useMemo(() => activeComparisonCriteria ? comparisonCriteriaLabels(search, refine) : [], [activeComparisonCriteria, search, refine])
   const visibleProducts = resultProducts.slice(0, visibleCount)
-  const ingredientSourcesEnabled = screen === 'workspace' && mode === 'explore' && Boolean(search.ingredientAvoidTerms?.length) && !ingredientConditionsPending && !loading && !error && !editingConditions && !detailProductId
+  // The same applied avoidance criteria and source wording carry into general
+  // comparison from either entry point, but ordinary LOOKUP never preloads them.
+  const ingredientSourcesEnabled = screen === 'workspace' && !detailProductId && !loading && !error
+    && Boolean(search.ingredientAvoidTerms?.length) && !ingredientConditionsPending
+    && (mode === 'explore' && !editingConditions || mode === 'lookup' && compareOpen && activeComparisonCriteria)
   const listReasonsEnabled = ingredientSourcesEnabled && !compareOpen
   const listReasons = useIngredientListReasons(ingredientSourcesEnabled ? compareOpen ? compareIds : [
     ...visibleProducts.map(product => product.product_id),

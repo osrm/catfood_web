@@ -758,6 +758,38 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
 })
 
+test('comparison overview retries sale packages without dropping the pair or reloading the catalog', async () => {
+  products = catalog(2)
+  const ids = products.map(product => product.product_id)
+  products[1].representative_package_size_text = '85 g'
+  packageFailureOffset = 0
+  const readCount = endpoint => requests.filter(request => request.path.endsWith('/' + endpoint)).length
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product')
+  await act(async () => root.render(createElement(app.App)))
+  for (const option of rows('button.research-result-compare[aria-pressed]')) await click(option)
+  await click('비교 보기')
+  const overview = () => document.querySelector('#compare-panel-overview').textContent
+  const retry = '판매 규격 다시 불러오기'
+  if (button('전체 항목 비교하기')) await click('전체 항목 비교하기')
+  assert.match(overview(), /85 g/)
+  assert.doesNotMatch(overview(), /100 g/)
+  assert.ok(button(retry), 'comparison offers an in-place sale-package retry')
+  await click(document.querySelector('#compare-tab-nutrition'))
+  assert.equal(button(retry), undefined, 'nutrition has its own evidence recovery')
+  await click(document.querySelector('#compare-tab-overview'))
+  packageFailureOffset = null
+  packageOptions = [{ product_id: ids[0], variant_id: 'v100', package_size_text: '100 g', package_weight_g: 100, units_per_sale: 1 }]
+  await click(retry)
+  assert.equal(document.activeElement.id, 'compare-tab-overview')
+  if (button('전체 항목 비교하기')) await click('전체 항목 비교하기')
+  assert.match(overview(), /100 g/)
+  assert.match(overview(), /85 g/)
+  assert.equal(button(retry), undefined)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, ids)
+  assert.equal(readCount('catalog_package_options'), 2)
+  assert.equal(readCount('effective_product_catalog_summary'), 1)
+})
+
 test('Back waits to restore the focused package-qualified result until packaging is loaded', async () => {
   products = catalog(2)
   const first = products[0].product_id, previousFocus = '.research-result-card[data-product-id="' + first + '"]'

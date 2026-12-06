@@ -983,6 +983,7 @@ test('ingredient comparison distinguishes ingredient names from source text in e
   assert.match(mixed.textContent, /대표 확인 자료 · 출처 원문참치, 닭고기, 기타 원료/)
   for (const layer of [namesOnly, mixed]) {
     assert.match(layer.textContent, /보조 전체 목록 · 원료명 목록 \(원문 미확인\)참치, 닭고기, 육수, 비타민·미네랄/)
+    assert.match(layer.lastElementChild.textContent, /일본 자료.*한국 판매 제품과 같은 배합인지 미확인/)
   }
 })
 
@@ -1010,7 +1011,7 @@ test('comparison labels non-current supplemental ingredient sources as supportin
   assert.ok(sourceDisclosure)
   assert.equal(sourceDisclosure.open, false)
   sourceDisclosure.open = true
-  assert.match(sourceDisclosure.textContent, /보조 전체 목록 보완/)
+  assert.match(sourceDisclosure.textContent, /별도 참고 전체 목록/)
   assert.doesNotMatch(sourceDisclosure.textContent, /현재 확인 배합 전체 목록 보완/)
   assert.match(sourceDisclosure.textContent, /보조 전체 목록 · 출처 원문Tuna, chicken, broth, vitamins and minerals/)
   assert.doesNotMatch(sourceDisclosure.textContent, /현재 확인 배합 전체 목록 · 출처 원문/)

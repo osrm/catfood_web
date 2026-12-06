@@ -516,6 +516,30 @@ test('restored SWITCH candidate detail does not save before the selected ingredi
  assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['chicken'])
 })
 
+test('restored SWITCH detail cannot retain a candidate that loaded evidence excludes', async () => {
+ rows[1]={...rows[1],confirmed_present_ingredient_terms:['chicken'],direct_evidence_ingredient_terms:['chicken'],reviewed_not_found_ingredient_terms:[]}
+ const session=app.createInitialSwitchSession('Alpha')
+ session.currentProductId=rows[0].product_id
+ session.variantSelection={kind:'unknown',variantId:null}
+ session.step='results'
+ session.detailProductId=rows[1].product_id
+ session.ingredientAvoidTerms=['chicken']
+ app.writeSwitchSession(session,window.sessionStorage)
+ await mount('?view=workspace&mode=switch')
+ assert.match(document.querySelector('.detail-identity h1').textContent,/Beta/)
+ await click('원료 조건 확인')
+ const detail=document.querySelector('.detail-stage')
+ const hasAction=(label)=>[...detail.querySelectorAll('button')].some(button=>button.textContent.trim()===label)
+ assert.match(detail.textContent,/현재 조건에서 제외된 제품/)
+ assert.equal(hasAction('후보로 남기기'),false)
+ assert.equal(hasAction('비교에 추가'),false)
+ assert.equal(facts().filter(req=>!req.url.searchParams.has('product_id')).length,1)
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[])
+ assert.equal(app.readSwitchSession(window.sessionStorage).detailProductId,rows[1].product_id)
+ assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['chicken'])
+ assert.equal((JSON.parse(window.sessionStorage.getItem('catfood.switch-review.v1'))?.retained ?? []).length,0)
+})
+
 function includeHiddenProducts() {
  rows.push(...hiddenIds.map((id,index)=>product(id,`Hidden product ${index}`)))
 }

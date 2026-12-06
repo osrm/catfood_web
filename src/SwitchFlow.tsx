@@ -1403,7 +1403,7 @@ export default function SwitchFlow({
   }, [])
 
   function retainCandidate(product: CatalogProduct) {
-    if (ingredientResultsPending) return
+    if (ingredientResultsPending || !candidates.some(({ product: candidate }) => candidate.product_id === product.product_id)) return
     const context = journeyContext()
     if (!context) return
     if (journeyRef.current.retained.some((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === context.selectionKey)) return
@@ -1495,6 +1495,10 @@ export default function SwitchFlow({
         : <CatalogIngredientNotice load={ingredientLoad} />}
     </div>
     const evaluation = candidates.find((item) => item.product.product_id === product.product_id)
+    if (!evaluation) return <div className="journey-retain">
+      <strong>{product.brand} · {product.canonical_name}</strong>
+      <p>현재 조건에서 제외된 제품입니다. 제품 정보는 볼 수 있지만 이번 비교에 새로 담거나 후보로 남길 수 없습니다.</p>
+    </div>
     const explanation = explanationFor(product)
     const retained = journey.retained.some((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === journeySelectionKey())
     const full = journey.retained.filter((row) => row.active).length >= 5
@@ -2429,7 +2433,10 @@ export default function SwitchFlow({
   }
 
   if (detailProduct && !compareOpen) {
-    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compareIds.includes(detailProduct.product_id)} compareFull={compareIds.length >= 5} onToggleCompare={detailProduct.product_id !== currentProduct?.product_id ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={detailProduct.product_id !== currentProduct?.product_id ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
+    const isCandidate = detailProduct.product_id !== currentProduct?.product_id
+    const compared = compareIds.includes(detailProduct.product_id)
+    const canToggleComparison = isCandidate && (compared || ingredientResultsPending || candidates.some(({ product }) => product.product_id === detailProduct.product_id))
+    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compared} compareFull={compareIds.length >= 5} onToggleCompare={canToggleComparison ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={isCandidate ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
   }
 
   if (currentProductId && !currentProduct) {

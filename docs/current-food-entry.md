@@ -1,6 +1,6 @@
 # Current-food entry and combined criteria editor
 
-The current product and package are selected in one search workspace. Selecting a product opens its package options directly. Only an actual package selection or explicit unknown selection can continue. A repeated click on the same product keeps its loaded package state; changing the product invalidates dependent state and stale responses.
+The current product and package are selected in one search workspace. Selecting a product opens its package options directly. Only an actual package selection or explicit unknown selection can continue. When a search includes a package size, with or without a count, matching confirmed options are marked in the chooser using the same per-unit and explicit-count rules as product search. No option is auto-selected or hidden, and total bundle weight is not treated as the per-unit size. A repeated click on the same product keeps its loaded package state; changing the product invalidates dependent state and stale responses.
 
 CHANGE and KEEP are edited together. KEEP is never inferred from merely viewing current facts. CHANGE clears only conflicting KEEP axes. Applying unchanged criteria retains the candidate basket and search; changed applied criteria use the existing reset policy. Unselected and explicit no-change intent remain distinct.
 

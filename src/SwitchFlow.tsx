@@ -33,7 +33,7 @@ import {
   type ListIngredientSource,
   type ProductVariant,
 } from './api'
-import { hasRepresentativePackageOnly, lookupCatalog, lookupQueryWithoutPackage, toggleValue, type SwitchSearchState as SearchState } from './search'
+import { hasRepresentativePackageOnly, lookupCatalog, lookupQueryWithoutPackage, matchingPackageLabels, toggleValue, type SwitchSearchState as SearchState } from './search'
 import {
   createInitialSwitchSession,
   switchSelectionKey,
@@ -284,11 +284,11 @@ function CriterionSection({ title, hint, selectionHint, children }: { title: str
   )
 }
 
-function variantLabel(variant: ProductVariant | null): string {
+function variantLabel(variant: ProductVariant | null, includeTotal = true): string {
   if (!variant) return '사용 규격 모름'
   const size = variant.package_size_text || '규격 표기 미확인'
   if (variant.units_per_sale && variant.units_per_sale > 1) {
-    const total = formatWeight(variant.sale_total_weight_g)
+    const total = includeTotal ? formatWeight(variant.sale_total_weight_g) : null
     return `${size} × ${variant.units_per_sale}${total ? ` · 총 ${total}` : ''}`
   }
   return size
@@ -1728,6 +1728,7 @@ export default function SwitchFlow({
 
   function renderSkuStep() {
     if (!currentProduct) return null
+    const matchedPackageLabels = matchingPackageLabels(variants.map(variant => variantLabel(variant, false)), query)
     return <section className="switch-sku-step switch-inline-packages" aria-label="사용 중인 포장">
       <h2 ref={packageHeadingRef} tabIndex={-1}>먹이는 포장을 골라주세요.</h2>
           <section className="switch-sku-list">
@@ -1747,7 +1748,7 @@ export default function SwitchFlow({
               >
                 <span>
                   <strong>{variantLabel(variant)}</strong>
-                  {variant.units_per_sale && variant.units_per_sale > 1 ? <small>묶음 판매</small> : null}
+                  {[variant.units_per_sale && variant.units_per_sale > 1 ? '묶음 판매' : null, matchedPackageLabels.has(variantLabel(variant, false)) ? '검색한 규격' : null].filter(Boolean).map(label => <small key={label}>{label}</small>)}
                 </span>
                 <b>{currentVariantId === variant.variant_id ? '선택됨' : '선택'}</b>
               </button>

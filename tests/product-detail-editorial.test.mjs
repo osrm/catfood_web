@@ -833,6 +833,33 @@ for (const [tab, expected] of [
   })
 }
 
+test('detail package failure preserves only the known representative label until a successful retry', async () => {
+  const known = { ...target, representative_package_size_text: '85 g × 12', variant_count: 2 }
+  const unknown = { ...target, product_id: 'product_editorial_unknown_pack', representative_package_size_text: null }
+  let reads = 0
+  handler = async (url) => {
+    if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
+    reads += 1
+    if (url.searchParams.get('product_id') === 'eq.' + unknown.product_id || reads === 1) return new Response('fixture unavailable', { status: 503 })
+    return Response.json([{ ...variants[0], package_size_text: '70 g', package_weight_g: 70 }, { ...variants[1], package_size_text: '100 g', package_weight_g: 100 }])
+  }
+  const summary = () => document.querySelector('.detail-package-summary')
+  const alert = () => document.querySelector('.detail-identity [role="alert"]')
+  await render({ product: known, initialTab: 'overview' })
+  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.equal(summary()?.textContent, '대표 판매 규격 · 85 g × 12')
+  assert.equal(document.querySelector('.detail-variant-list'), null)
+  await click('다시 시도')
+  assert.equal(summary().textContent, '한국 판매 규격 · 70 g · 100 g')
+  assert.equal(alert(), null)
+  assert.equal(reads, 2)
+  await render({ product: unknown, initialTab: 'overview' })
+  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.equal(summary(), null)
+  assert.doesNotMatch(document.querySelector('.detail-identity').textContent, /85 g|70 g|100 g/)
+  assert.equal(reads, 3)
+})
+
 test('shared package summary preserves API order, wraps long lists and resets during product changes', async () => {
   const nextProduct = { ...target, product_id: 'product_editorial0002', canonical_name: '다음 제품' }
   const finalProduct = { ...target, product_id: 'product_editorial0003', canonical_name: '규격 없는 제품' }

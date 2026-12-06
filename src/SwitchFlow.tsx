@@ -1402,6 +1402,7 @@ export default function SwitchFlow({
   }, [])
 
   function retainCandidate(product: CatalogProduct) {
+    if (ingredientResultsPending) return
     const context = journeyContext()
     if (!context) return
     if (journeyRef.current.retained.some((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === context.selectionKey)) return
@@ -1486,6 +1487,12 @@ export default function SwitchFlow({
   }, [step, activeSession.appliedCriteriaKey, currentVariantText, candidateFeedTypes, candidateRecipeFamilies, candidateSource, sourceViewLabel, journey.purpose])
 
   function renderRetainAction(product: CatalogProduct) {
+    if (ingredientResultsPending && ingredientLoad) return <div className="journey-retain">
+      <strong>{product.brand} · {product.canonical_name}</strong>
+      <p>선택한 원료 정보를 확인한 뒤 후보로 남길 수 있습니다.</p>
+      {ingredientLoad.status === 'idle' ? <button className="primary-action" type="button" onClick={ingredientLoad.onRequest}>원료 조건 확인</button>
+        : <CatalogIngredientNotice load={ingredientLoad} />}
+    </div>
     const evaluation = candidates.find((item) => item.product.product_id === product.product_id)
     const explanation = explanationFor(product)
     const retained = journey.retained.some((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === journeySelectionKey())

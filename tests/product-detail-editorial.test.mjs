@@ -1110,7 +1110,11 @@ for (const [resource, endpoint, tab] of [
     assert.ok(error, 'failed data offers a manual retry')
     const selectedTab = document.querySelector('.detail-tabs [aria-selected="true"]').textContent
     const firstCalls = new Map(calls)
-    await act(async () => { error.querySelector('button').click(); error.querySelector('button').click() })
+    const trigger = error.querySelector('button')
+    const focusAnchor = resource === 'variants' ? document.querySelector('.detail-identity h1') : document.querySelector('.detail-body')
+    trigger.focus()
+    await act(async () => { trigger.click(); trigger.click() })
+    assert.ok(document.activeElement === focusAnchor, 'focus stays in the detail section when the retry button unmounts')
     assert.equal(document.querySelector('.detail-tabs [aria-selected="true"]').textContent, selectedTab)
     for (const [key, count] of firstCalls) {
       const retried = key === endpoint || (resource === 'manufacturing' && key === 'product_detail_manufacturing_scope')
@@ -1119,7 +1123,10 @@ for (const [resource, endpoint, tab] of [
     await click('개요')
     if (resource !== 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/, 'loaded nutrition stays visible')
     if (resource !== 'ingredients') assert.match(document.body.textContent, /일부 목록 · 2개/, 'loaded ingredients stay visible')
+    const movedFocus = document.querySelector('.detail-tabs [aria-selected="true"]')
+    movedFocus.focus()
     await act(async () => { resolveRetry(await normal(new URL('https://api.test/' + endpoint))); await Promise.resolve() })
+    assert.ok(document.activeElement === movedFocus, 'a late response does not move focus back')
     assert.equal(document.querySelectorAll('[role="alert"]').length, 0)
     if (resource === 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/)
     assert.equal(calls.get(endpoint), 2, 'no automatic or duplicate retries')

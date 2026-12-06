@@ -677,6 +677,31 @@ test('SWITCH distinguishes a representative package from the full sale list', as
   assert.match(document.querySelector('.switch-candidate-inspector').textContent, /85 g × 12 · 총 1.02 kg \(대표 규격\)/)
 })
 
+test('SWITCH flags the exact searched bundle in the package chooser without selecting it', async () => {
+  const pack = (id, units) => ({...variant(current.product_id, id, '85 g', units), package_weight_g:85, units_per_sale:units, sale_total_weight_g:85*units})
+  variantsByProduct.set(current.product_id, [pack('single',1), pack('bundle12',12), pack('bundle24',24)])
+  catalogProducts = catalogProducts.map(row => row.product_id === current.product_id ? {...row, representative_package_size_text:'85 g', representative_units_per_sale:12, representative_sale_total_weight_g:1020} : row)
+  await renderApp()
+  const input = document.querySelector('.switch-find-search input')
+  await inputValue(input, current.canonical_name + ' 85g x 12개')
+  await waitForUi(() => all('.switch-find-result').length === 1, 'exact named bundle found')
+  await click(all('.switch-find-result')[0])
+  await waitForUi(() => all('.switch-sku-option').length === 3, 'full list including nonmatching pack choices')
+  const marked=all('.switch-sku-option').filter(row=>row.textContent.includes('검색한 규격'))
+  assert.equal(marked.length,1)
+  assert.match(marked[0].textContent,/85 g × 12 · 총 1.02 kg/)
+  assert.equal(marked[0].getAttribute('aria-pressed'),'false')
+  assert.equal(exactButton('다음 →').disabled,true)
+  await click(marked[0])
+  assert.equal(session().variantSelection.variantId,'bundle12')
+  assert.equal(exactButton('다음 →').disabled,false)
+  await inputValue(input, current.canonical_name)
+  await waitForUi(() => all('.switch-find-result').length === 1, 'name-only search found')
+  await click(all('.switch-find-result')[0])
+  await waitForUi(() => all('.switch-sku-option').length === 3, 'name-only result can still choose every package')
+  assert.equal(all('.switch-sku-option').some(row=>row.textContent.includes('검색한 규격')),false)
+})
+
 test('SWITCH candidate search scans the full evaluated pool and preserves comparison state, paging, and keyboard return focus', async () => {
   const bulk = Array.from({ length: 50 }, (_, index) => product(
     `product_search_${String(index).padStart(2, '0')}`,

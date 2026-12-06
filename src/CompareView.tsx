@@ -711,7 +711,7 @@ function AppliedCriteriaSummary({ labels }: { labels: string[] }) {
   return <div className="compare-applied-criteria" aria-label="현재 적용한 조건"><strong>적용 조건</strong><div>{labels.map((label) => <span key={label}>{label}</span>)}</div></div>
 }
 
-export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates, mobileOverviewRef, generalHeadingRef }: {
+export default function CompareView({ ingredientConditionsPending = false, ingredientLoad, ingredientAvoidTerms = [], items, criteriaLabels = [], decisionPurpose, sourceViewLabel, currentProduct, currentVariantId, currentVariantText, onClose, onRemove, initialTab = 'overview', onTabChange, detailProductId: controlledDetailProductId, initialPairIds, detailTab = 'overview', onDetailOpen, onDetailClose, onDetailTabChange, switchDetailNavigation, requestedCandidateId, onCandidateChange, detailContext, reviewActions, reviewSummary, reviewShortcut, onDisplayedCandidates, mobileOverviewRef, generalHeadingRef, catalogPackages }: {
   decisionPurpose?: DecisionPurpose
   sourceViewLabel?: string
   requestedCandidateId?: string | null
@@ -724,6 +724,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   onDisplayedCandidates?: (ids: string[]) => void
   mobileOverviewRef?: (overview: HTMLDivElement | null) => void
   generalHeadingRef?: (heading: HTMLHeadingElement | null) => void
+  catalogPackages?: { status: 'loading' | 'loaded' | 'error'; onRetry: () => void }
   ingredientConditionsPending?: boolean
   ingredientLoad?: CatalogIngredientLoad
   ingredientAvoidTerms?: string[]
@@ -1648,6 +1649,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     >{label}</button>)}</nav>
     {TABS.filter(([key]) => key !== tab).map(([key]) => <div key={key} id={`compare-panel-${key}`} role="tabpanel" aria-labelledby={`compare-tab-${key}`} hidden />)}
 
+    {tab === 'overview' && catalogPackages?.status === 'error' ? <div className="compare-state is-error">
+      <p role="status">판매 규격 목록을 불러오지 못했습니다. 확인된 대표 규격은 그대로 표시됩니다.</p>
+      <button type="button" onClick={() => { focusActiveEvidenceTab(); catalogPackages.onRetry() }}>판매 규격 다시 불러오기</button>
+    </div> : null}
     {failedVisibleEvidencePackages ? (variantsLoading
       ? <div className="compare-state" role="status">포장 용량 다시 확인 중입니다.</div>
       : <div className="compare-state is-error" role="alert">

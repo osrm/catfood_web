@@ -758,13 +758,14 @@ export default function SwitchFlow({
   const [journeyClearFailed, setJourneyClearFailed] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [retainNotice, setRetainNotice] = useState('')
-  function updateJourney(updater: (value: JourneyRecords) => JourneyRecords) {
-    if (!journeyMounted.current) return
+  function updateJourney(updater: (value: JourneyRecords) => JourneyRecords, requireStorage = false) {
+    if (!journeyMounted.current) return false
     const next = updater(journeyRef.current)
+    const saved = writeJourneyRecords(next, requireStorage)
+    setJourneyStorageAvailable(saved)
+    if (requireStorage && !saved) return false
     journeyRef.current = next
     setJourney(next)
-    const saved = writeJourneyRecords(next)
-    setJourneyStorageAvailable(saved)
     return saved
   }
   const [variants, setVariants] = useState<ProductVariant[]>([])
@@ -1474,7 +1475,7 @@ export default function SwitchFlow({
   function renderJourneyRecords() {
     return <>{retainNotice ? <p role="status">{retainNotice}</p> : null}<JourneyRecordsPanel records={journey} ingredientSources={listReasons.sources}
       selectionKey={journeySelectionKey()} storageAvailable={journeyStorageAvailable}
-      onNote={(id, note) => updateJourney((value) => ({ ...value, retained: value.retained.map((row) => row.id === id ? { ...row, note } : row) }))}
+      onNote={(id, note) => updateJourney((value) => ({ ...value, retained: value.retained.map((row) => row.id === id ? { ...row, note } : row) }), true)}
       onQuestions={(id, checkQuestions) => updateJourney(value => ({ ...value, retained: value.retained.map(row => row.id === id ? { ...row, checkQuestions } : row) }))}
       onRemove={removeRetained} onOutcome={setJourneyOutcome} onConfirmSwitch={confirmSwitch} /></>
   }
@@ -1523,7 +1524,7 @@ export default function SwitchFlow({
     updateSession((current) => ({ ...current, selectedCandidateId: productId, compareIds: current.compareIds.includes(productId) ? current.compareIds : [...current.compareIds, productId], compareCandidateId: productId, compareOpen: true, compareTab: tab, detailProductId: null, detailTab: 'overview' }), 'push', 'compare')
   }
   function renderJourneyOverlays() {
-    return <>{memoOpen ? <JourneyMemo value={journey.memo} onSave={(memo) => updateJourney((value) => ({ ...value, memo, context: journeyContext() }))} onClose={() => setMemoOpen(false)} /> : null}
+    return <>{memoOpen ? <JourneyMemo value={journey.memo} onSave={(memo) => updateJourney((value) => ({ ...value, memo, context: journeyContext() }), true)} onClose={() => setMemoOpen(false)} /> : null}
       {restartOpen ? <JourneyDialog title="새로 찾아볼까요?" onClose={() => setRestartOpen(false)}><p>탐색 메모, 남긴 후보와 교체 기록이 지워집니다. 필요하면 먼저 복사해 두세요.</p>{journeyClearFailed ? <JourneyClearError /> : null}<button className="secondary-action" type="button" onClick={() => setCopyOpen(true)}>기록 복사</button><button className="primary-action" type="button" onClick={confirmLocalRestart}>새로 찾기</button></JourneyDialog> : null}
       {copyOpen ? <JourneyCopy records={journey} onClose={() => setCopyOpen(false)} /> : null}</>
   }

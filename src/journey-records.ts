@@ -108,11 +108,12 @@ function persistJourneyRecords(value: JourneyRecords): boolean {
     return true
   } catch { return false }
 }
-export function writeJourneyRecords(value: JourneyRecords): boolean {
+export function writeJourneyRecords(value: JourneyRecords, requireStorage = false): boolean {
+  const saved = persistJourneyRecords(value)
+  if (requireStorage && !saved) return false
   memory = value
-  if (persistJourneyRecords(value)) return true
-  unstoredChanges = true
-  return false
+  if (!saved) unstoredChanges = true
+  return saved
 }
 
 // A failed replacement keeps the previous report in view and in storage.

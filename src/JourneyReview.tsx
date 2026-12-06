@@ -53,11 +53,14 @@ export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onC
   </JourneyDialog>
 }
 
-export function JourneyMemo({ value, onSave, onClose, title = '찾으면서 기억해 둘 점' }: { title?: string; value: string; onSave: (value: string) => void; onClose: () => void }) {
+export function JourneyMemo({ value, onSave, onClose, title = '찾으면서 기억해 둘 점' }: { title?: string; value: string; onSave: (value: string) => boolean; onClose: () => void }) {
   const [draft, setDraft] = useState(value)
+  const [failed, setFailed] = useState(false)
   return <JourneyDialog title={title} onClose={onClose}><p>기억해 둘 내용이 있으면 적어 두세요. 조건이나 결과는 바뀌지 않습니다.</p>
     <label>내 메모 <span>(선택, 200자)</span><textarea maxLength={200} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="예: 요즘 잘 안 먹어서 다른 사료도 알아보는 중" /></label>
-    <p className="journey-note">메모는 이 탭 안에만 남고 서버로 보내지 않습니다.</p><button type="button" className="primary-action" onClick={() => { onSave(draft); onClose() }}>메모 남기기</button></JourneyDialog>
+    <p className="journey-note">메모는 이 탭 안에만 남고 서버로 보내지 않습니다.</p>
+    {failed ? <p role="alert">메모를 저장하지 못했습니다. 기존 메모는 그대로입니다. 다시 시도하거나 입력한 내용을 복사해 두세요.</p> : null}
+    <button type="button" className="primary-action" onClick={() => { if (onSave(draft)) onClose(); else setFailed(true) }}>메모 남기기</button></JourneyDialog>
 }
 export function JourneyRecordsShortcut({ count, hasSwitch = false }: { count: number; hasSwitch?: boolean }) {
   if (!count && !hasSwitch) return null
@@ -85,7 +88,7 @@ function savedIngredientEvidence({ context, explanation }: RetainedCandidate): s
 export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, storageAvailable, onNote, onRemove, onOutcome, onQuestions, onConfirmSwitch }: {
   ingredientSources: ReadonlyMap<string, ListIngredientSource | null>
   records: JourneyRecords; selectionKey: string; storageAvailable: boolean
-  onNote: (id: string, value: string) => void; onRemove: (id: string) => void
+  onNote: (id: string, value: string) => boolean; onRemove: (id: string) => void
   onOutcome: (kind: 'keep_current' | 'undecided') => void
   onConfirmSwitch: (retainedId: string | null) => boolean
   onQuestions?: (id: string, value?: IngredientQuestions) => void

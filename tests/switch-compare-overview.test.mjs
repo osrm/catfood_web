@@ -570,6 +570,33 @@ test('paired highlight layout does not apply to applied conditions, avoidance, S
   assert.equal(document.querySelectorAll('.compare-highlights-desktop .highlight-cards article').length, 3)
 })
 
+test('general comparison summary does not hide applied-condition differences for its reference product', async () => {
+  const difference = '브랜드 · 비교용 브랜드 (선택 필터 브랜드)'
+  const unknown = '대상 연령 미확인'
+  const third = product('reference_other', '다른 브랜드', '세 번째 비교 제품', { recipe_details: ['salmon'] })
+  await renderCompare({
+    currentProduct: null, criteriaLabels: ['브랜드 · 필터 브랜드', '연령 · 성묘'],
+    items: [
+      { product: candidateA, conditionDifferences: [difference], unknowns: [unknown], confirmedMatches: ['건식'] },
+      { product: candidateB, confirmedMatches: ['건식', '성묘'] },
+      { product: third, conditionDifferences: ['대상 연령 · 전연령 (선택 성묘)'], confirmedMatches: ['건식'] },
+    ],
+  })
+  for (const className of ['compare-highlights-desktop', 'compare-highlights-mobile']) {
+    const summary = document.querySelector('.' + className + ' .comparison-highlights')
+    const reference = summary.querySelector('article[data-product-id="' + candidateA.product_id + '"]')
+    const lines = [...reference.querySelectorAll('.highlight-conditions li')].map(node => node.textContent)
+    assert.deepEqual(lines, ['조건 미확인 · ' + unknown, '선택 조건과 표기 다름 · ' + difference])
+    assert.match(summary.querySelector('.highlight-common').textContent, /제품 모두에서 확인 · 선택 조건 확인 · 건식/)
+  }
+  const left = document.querySelector('.compare-mobile-general-pair-picker select')
+  await act(async () => { left.value = third.product_id; left.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  const mobile = document.querySelector('.compare-highlights-mobile .comparison-highlights')
+  assert.match(mobile.querySelector('article').textContent, /비교 기준.*선택 조건과 표기 다름 · 대상 연령/s)
+  assert.doesNotMatch(mobile.textContent, /비교용 브랜드|대상 연령 미확인/)
+  assert.equal(requests.length, 0, 'the overview uses already evaluated rows')
+})
+
 test('general mobile highlights follow its chosen pair without retaining the original reference', async () => {
   const candidateC = product('product_candidate_c', '셋째브랜드', '세 번째 후보', { feed_type: '동결건조' })
   const listed = { label: '연어', summary: '확인한 원료표에 표기 없음' }

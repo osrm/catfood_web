@@ -143,7 +143,7 @@ export default function ComparisonHighlights({ items, baseline, facts, criteriaL
       const confirmedLines = differences.filter(fact => fact.bothKnown).map(fact => `${fact.label}: ${fact.before} → ${fact.value}`)
       const oneSidedLines = differences.filter(fact => !fact.bothKnown).map(fact => `${fact.label}: ${fact.before} → ${fact.value}`)
       const ingredients = ingredientLines(item, !baseline)
-      const conditions = isReference ? ingredients : [...ingredients, ...conditionsByItem[index].filter(value => !commonConditions.includes(value))]
+      const conditions = [...ingredients, ...conditionsByItem[index].filter(value => !commonConditions.includes(value))]
       return <article key={item.product.product_id} data-product-id={item.product.product_id}>
         {item.product.display_image_url ? <ProductThumbnail className="highlight-product-image" src={item.product.display_image_url} /> : null}
         <h3><span>{item.product.brand}{isReference ? ' · 비교 기준' : ''}</span>{item.product.canonical_name}</h3>

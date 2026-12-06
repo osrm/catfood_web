@@ -1650,3 +1650,11 @@
   .compare-stage .compare-mobile-aligned-ingredients .compare-disclosure summary { min-height: 44px; overflow-wrap: anywhere; }
   .compare-stage .compare-mobile-aligned-ingredients .compare-ingredient-text { overflow-wrap: anywhere; }
 }
+
+.compare-manufacturing-evidence .secondary-action {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+  min-height: 44px;
+  white-space: normal;
+}

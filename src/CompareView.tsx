@@ -105,7 +105,7 @@ function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode
   if (field === 'grainFree') return product.official_recipe_traits.includes('grain_free') ? '확인됨' : '공식 표기 미확인'
   if (field === 'packages') return representativePackageLabel(product)
   const countries = product.manufacturing_country_codes.map((code) => countryNames.of(code) ?? code).join(' · ') || '미확인'
-  return product.manufacturing_has_variant_scope && product.manufacturing_country_codes.length ? `${countries} · 확인된 포장 기준` : countries
+  return product.manufacturing_has_variant_scope && product.manufacturing_country_codes.length ? `${countries} · 포장별 자료 포함` : countries
 }
 function additionalNutrient(row: CompareNutrition | undefined, key: string) { return (row?.additional_nutrients ?? []).find((item) => item.nutrient_key === key) }
 function additionalNutrientLabel(key: string, rows: CompareNutrition[]) {
@@ -516,7 +516,7 @@ function MobileTwoProductHeads({ items, onDetail, onRemove }: { items: CompareIt
   </div>
 }
 
-function MobileTwoProductOverview({ items, onDetail, onRemove, renderComposition }: { items: CompareItem[]; onDetail: (productId: string) => void; onRemove: (productId: string) => void; renderComposition?: (product: CatalogProduct) => ReactNode }) {
+function MobileTwoProductOverview({ items, onDetail, onRemove, renderComposition, renderCountry }: { items: CompareItem[]; onDetail: (productId: string) => void; onRemove: (productId: string) => void; renderComposition?: (product: CatalogProduct) => ReactNode; renderCountry: (product: CatalogProduct) => ReactNode }) {
   const collapseTargets = items.length > 0 && items.every((item) => !hasOverviewListValue(item.product, 'targets'))
   const collapseFeatures = items.length > 0 && items.every((item) => !hasOverviewListValue(item.product, 'features'))
   return <div className="compare-mobile-two-product-overview">
@@ -553,7 +553,7 @@ function MobileTwoProductOverview({ items, onDetail, onRemove, renderComposition
       {renderComposition ? <MobileTwoProductOverviewField fieldKey="ingredient-composition" label="원료 구성" items={items} render={(item) => renderComposition(item.product)} /> : null}
       <MobileTwoProductOverviewField fieldKey="grain-free" label="Grain-Free 표기" items={items} render={(item) => overviewValue(item.product, 'grainFree')} />
       <MobileTwoProductOverviewField fieldKey="packages" label="판매 규격" items={items} render={(item) => overviewValue(item.product, 'packages')} />
-      <MobileTwoProductOverviewField fieldKey="country" label="제조국" items={items} render={(item) => overviewValue(item.product, 'country')} />
+      <MobileTwoProductOverviewField fieldKey="country" label="제조국" items={items} render={(item) => renderCountry(item.product)} />
     </table>
   </div>
 }
@@ -735,7 +735,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   detailProductId?: string | null
   initialPairIds?: string[]
   detailTab?: import('./navigation-state').DetailTab
-  onDetailOpen?: (productId: string, pair: string[]) => void
+  onDetailOpen?: (productId: string, pair: string[], tab: import('./navigation-state').DetailTab) => void
   onDetailClose?: () => void
   onDetailTabChange?: (tab: import('./navigation-state').DetailTab) => void
   switchDetailNavigation?: SwitchDetailNavigation
@@ -769,6 +769,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const [nutritionError, setNutritionError] = useState<string | null>(null)
   const [ingredientsError, setIngredientsError] = useState<string | null>(null)
   const [localDetailProductId, setLocalDetailProductId] = useState<string | null>(null)
+  const [localDetailTab, setLocalDetailTab] = useState(detailTab)
   const [mobileCandidateId, setMobileCandidateId] = useState<string | null>(() => items.some((item) => item.product.product_id === requestedCandidateId) ? requestedCandidateId ?? null : items[0]?.product.product_id ?? null)
   const [mobileCandidatePickerOpen, setMobileCandidatePickerOpen] = useState(false)
   const [mobilePairIds, setMobilePairIds] = useState<[string | null, string | null]>(() => {
@@ -1210,11 +1211,21 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return () => { active = false; controller.abort() }
   }, [currentProduct?.product_id, tab, currentIngredientsReload, needsComposition, detailProductId])
 
-  function openDetail(productId: string) {
+  function openDetail(productId: string, initialDetailTab: import('./navigation-state').DetailTab = 'overview') {
     const index = detailButtons(productId).findIndex(button => button === document.activeElement)
     detailOrigin.current = { productId, index }
-    if (onDetailOpen) onDetailOpen(productId, mobilePairProductIds)
-    else setLocalDetailProductId(productId)
+    if (onDetailOpen) onDetailOpen(productId, mobilePairProductIds, initialDetailTab)
+    else { setLocalDetailProductId(productId); setLocalDetailTab(initialDetailTab) }
+  }
+  function renderCountry(product: CatalogProduct) {
+    const value = overviewValue(product, 'country')
+    if (!product.manufacturing_has_variant_scope || !product.manufacturing_country_codes.length) return value
+    return <div className="compare-manufacturing-evidence">
+      {value}
+      <button type="button" className="secondary-action" data-compare-detail={product.product_id}
+        aria-label={`제조 자료 범위 보기: ${product.brand} · ${product.canonical_name}`}
+        onClick={() => openDetail(product.product_id, 'context')}>제조 자료 범위 보기</button>
+    </div>
   }
   function selectMobileCandidate(productId: string) {
     setMobileCandidateId(productId)
@@ -1322,7 +1333,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     return <CurrentEnergyDifference current={currentNutrition} candidate={nutritionByProduct.get(productId)} />
   }
 
-  if (detailProduct) return <ProductDetailRoute embedded={!switchDetailNavigation} focusBackOnOpen product={detailProduct} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={!isBaselineDetail && detailContext ? (selectTab) => detailContext(detailProduct, selectTab) : undefined} reviewActions={isBaselineDetail ? undefined : reviewActions?.(detailProduct)} reviewSummary={reviewSummary} />
+  if (detailProduct) return <ProductDetailRoute embedded={!switchDetailNavigation} focusBackOnOpen product={detailProduct} onClose={() => onDetailClose ? onDetailClose() : setLocalDetailProductId(null)} backLabel="← 비교로 돌아가기" initialTab={controlledDetailProductId === undefined ? localDetailTab : detailTab} onTabChange={onDetailTabChange} switchNavigation={switchDetailNavigation} selectionContext={!isBaselineDetail && detailContext ? (selectTab) => detailContext(detailProduct, selectTab) : undefined} reviewActions={isBaselineDetail ? undefined : reviewActions?.(detailProduct)} reviewSummary={reviewSummary} />
 
   const panelId = `compare-panel-${tab}`
   const tabId = `compare-tab-${tab}`
@@ -1443,7 +1454,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
           {needsComposition ? <SwitchOverviewRow label="원료 구성" currentProduct={currentProduct} items={items} currentValue={renderComposition} candidateValue={item => renderComposition(item.product)} /> : null}
           <SwitchOverviewRow label="Grain-Free 표기" currentProduct={currentProduct} items={items} currentValue={(product) => overviewValue(product, 'grainFree')} candidateValue={(item) => overviewValue(item.product, 'grainFree')} />
           <SwitchOverviewRow label="판매 규격" currentProduct={currentProduct} items={items} currentValue={(product) => overviewValue(product, 'packages')} candidateValue={(item) => overviewValue(item.product, 'packages')} />
-          <SwitchOverviewRow label="제조국" currentProduct={currentProduct} items={items} currentValue={(product) => overviewValue(product, 'country')} candidateValue={(item) => overviewValue(item.product, 'country')} />
+          <SwitchOverviewRow label="제조국" currentProduct={currentProduct} items={items} currentValue={renderCountry} candidateValue={(item) => renderCountry(item.product)} />
           <CompareSection title="선택한 조건" note="조건 확인 결과는 후보에만 표시합니다." />
           <SwitchOverviewRow label="후보 조건 확인" currentProduct={currentProduct} items={items} currentValue={() => <BaselineSummary />} candidateValue={(item) => <RelationSummary item={item} />} />
         </div>
@@ -1464,7 +1475,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
           {needsComposition ? <MobileOverviewRow label="원료 구성" current={renderComposition(currentProduct)} candidate={renderComposition(mobileCandidate.product)} /> : null}
           <MobileOverviewRow label="Grain-Free 표기" current={overviewValue(currentProduct, 'grainFree')} candidate={overviewValue(mobileCandidate.product, 'grainFree')} />
           <MobileOverviewRow label="판매 규격" current={overviewValue(currentProduct, 'packages')} candidate={overviewValue(mobileCandidate.product, 'packages')} />
-          <MobileOverviewRow label="제조국" current={overviewValue(currentProduct, 'country')} candidate={overviewValue(mobileCandidate.product, 'country')} />
+          <MobileOverviewRow label="제조국" current={renderCountry(currentProduct)} candidate={renderCountry(mobileCandidate.product)} />
           <CompareSection title="선택한 조건" note="조건 확인 결과는 후보에만 표시합니다." />
           <MobileOverviewRow label="후보 조건 확인" current={<BaselineSummary />} candidate={<RelationSummary item={mobileCandidate} />} />
         </div> : null}
@@ -1563,7 +1574,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
         </div>
       </> : <>
         {items.length > 2 && tab === 'nutrition' ? renderMobileGeneralPairPicker() : null}
-        {twoProductOverview ? <MobileTwoProductOverview items={mobilePairItems} onDetail={openDetail} onRemove={removeComparedProduct} renderComposition={needsComposition ? renderComposition : undefined} /> : null}
+        {twoProductOverview ? <MobileTwoProductOverview renderCountry={renderCountry} items={mobilePairItems} onDetail={openDetail} onRemove={removeComparedProduct} renderComposition={needsComposition ? renderComposition : undefined} /> : null}
         {twoProductNutrition ? <MobileTwoProductNutrition items={mobilePairItems} nutrition={mobilePairNutrition} nutritionByProduct={nutritionByProduct} additionalNutrientKeys={mobilePairAdditionalNutrientKeys} variantsByProduct={variantsByProduct} variantLookupFailures={variantLookupFailures} variantsLoading={variantsLoading} hasBasisSpecificNutrition={mobilePairHasBasisSpecificNutrition} showEnergyGraph={showEnergyGraph} onDetail={openDetail} onRemove={removeComparedProduct} /> : null}
         <div className={`compare-table${tab === 'ingredients' ? ' compare-ingredient-wide' : ''}${twoProductOverview ? ' compare-two-product-overview-desktop' : ''}${twoProductNutrition ? ' compare-two-product-nutrition-desktop' : ''}`} style={{ '--compare-count': items.length } as CSSProperties}>
         <div className="compare-head-row"><div className="compare-corner">비교 항목</div>{items.map((item) => <ProductHead key={item.product.product_id} item={item} roleLabel={currentProduct ? '후보' : undefined} onRemove={() => removeComparedProduct(item.product.product_id)} onDetail={() => openDetail(item.product.product_id)} />)}</div>
@@ -1582,7 +1593,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
           {needsComposition ? <CompareRow label="원료 구성" items={items} render={item => renderComposition(item.product)} /> : null}
           <CompareRow label="Grain-Free 표기" items={items} render={(item) => overviewValue(item.product, 'grainFree')} />
           <CompareRow label="판매 규격" items={items} render={(item) => overviewValue(item.product, 'packages')} />
-          <CompareRow label="제조국" items={items} render={(item) => overviewValue(item.product, 'country')} />
+          <CompareRow label="제조국" items={items} render={(item) => renderCountry(item.product)} />
         </> : null}
 
         {tab === 'nutrition' && !nutritionLoading && !activeNutritionError ? <>

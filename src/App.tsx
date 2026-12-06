@@ -937,10 +937,10 @@ export default function App() {
   }
   function changeCompareTab(nextTab: CompareTab) { setCompareTab(nextTab); replaceHistory(snapshot({ compareTab: nextTab })) }
   function captureListRestore(focusId: string | null): ListRestore { return { scrollTop: document.querySelector<HTMLElement>('.research-results-scroll')?.scrollTop ?? 0, documentScrollTop: window.scrollY, visibleCount, focusId } }
-  function openComparisonDetail(productId: string, pair: string[]) {
+  function openComparisonDetail(productId: string, pair: string[], tab: DetailTab) {
     setDetailProductId(productId)
-    setDetailTab('overview')
-    pushHistory(snapshot({ detailProductId: productId, detailTab: 'overview' }), { catfoodDetailEntry: true, catfoodComparePair: pair, catfoodCompareEdited: pendingCompareReturnIds.current !== null })
+    setDetailTab(tab)
+    pushHistory(snapshot({ detailProductId: productId, detailTab: tab }), { catfoodDetailEntry: true, catfoodComparePair: pair, catfoodCompareEdited: pendingCompareReturnIds.current !== null })
   }
   function openDetail(productId: string) {
     const restore = quickViewListRestore.current ?? captureListRestore(productId)

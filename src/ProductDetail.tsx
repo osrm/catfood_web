@@ -214,7 +214,19 @@ function ProductImage({ product }: { product: CatalogProduct }) {
   return <img className="detail-product-image" src={product.display_image_url} alt="" />
 }
 function Fact({ label, value }: { label: string; value: string }) { return <div className="detail-fact"><span>{label}</span><strong>{value}</strong></div> }
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) { return <div className="detail-state is-error" role="alert"><p>{message}</p><button type="button" onClick={onRetry}>다시 시도</button></div> }
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <div className="detail-state is-error" role="alert"><p>{message}</p><button type="button" onClick={(event) => {
+    const trigger = event.currentTarget
+    if (document.activeElement === trigger) {
+      // The retry button unmounts while loading. Move focus now, not when the
+      // response arrives, so a later tab change or navigation isn't interrupted.
+      const anchor = trigger.closest<HTMLElement>('[role="tabpanel"]')
+        ?? trigger.closest('.detail-identity')?.querySelector<HTMLElement>('h1')
+      anchor?.focus({ preventScroll: true })
+    }
+    onRetry()
+  }}>다시 시도</button></div>
+}
 
 export default function ProductDetail({ product, onClose, backLabel = '← 돌아가기 · 제품 목록', initialTab = 'overview', onTabChange, onHome, switchNavigation, onToggleCompare, onFindAlternatives, compared = false, compareFull = false, embedded = false, focusBackOnOpen = false, selectionContext, reviewActions, reviewSummary }: {
   selectionContext?: (selectTab: (tab: DetailTab) => void) => ReactNode
@@ -483,7 +495,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
       <aside className="detail-identity">
         <div className="detail-identity-copy">
           <span>{product.brand}</span>
-          <h1>{product.canonical_name}</h1>
+          <h1 tabIndex={-1}>{product.canonical_name}</h1>
           <p>{product.feed_type ?? '형태 미확인'} · {product.life_stage ? valueLabel(product.life_stage, LIFE_STAGE_LABELS) : '대상 연령 미확인'}</p>
           {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <>
             {representativePackageSize ? <p className="detail-package-summary">대표 판매 규격 · {representativePackageSize}</p> : null}

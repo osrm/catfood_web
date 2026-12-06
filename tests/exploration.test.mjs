@@ -672,6 +672,24 @@ test('package-qualified lookup matches confirmed individual sizes, retains numer
   assert.deepEqual(ids('Test 습식 1kg'), [], 'volume is not equivalent to weight')
 })
 
+test('lookup requires the size and bundle count on the same confirmed package label', () => {
+  const base = { brand: '모의브랜드', canonical_name: '연어 레시피' }
+  const fixture = [
+    { ...base, product_id: 'twelve', available_package_labels: ['85 g × 6', '85 g × 12'] },
+    { ...base, product_id: 'split', available_package_labels: ['85 g × 6', '100 g × 12'] },
+    { ...base, product_id: 'single', available_package_labels: ['85 g'] },
+    { ...base, product_id: 'volume', available_package_labels: ['85 ml × 12'] },
+    { ...base, product_id: 'unknown' },
+  ]
+  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
+  assert.deepEqual(ids('모의브랜드 85 g × 12'), ['twelve'])
+  assert.deepEqual(ids('연어 레시피(85gX12)'), ['twelve'])
+  assert.deepEqual(ids('연어 레시피 85g'), ['twelve', 'split', 'single'])
+  assert.deepEqual(ids('연어 레시피 1020g'), [])
+  assert.deepEqual(ids('연어 레시피 85g × 120'), [])
+  assert.deepEqual(ids('연어 레시피 85g × 12.5'), [])
+})
+
 test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
   products = catalog(2)
   const first = products[0].product_id
@@ -779,6 +797,10 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.equal(packageText(), originalPackageText)
   assert.deepEqual(await submitLookup('Other 현재 사료 500g'), [products[1].product_id])
   assert.deepEqual(emphasis(), ['500 g × 2'], 'existing representative bundle label is emphasized as one option')
+  assert.deepEqual(await submitLookup('Other 현재 사료 500 g × 2'), [products[1].product_id])
+  assert.deepEqual(emphasis(), ['500 g × 2'], 'the representative bundle supports its displayed count')
+  assert.deepEqual(await submitLookup('Other 현재 사료 500 g × 3'), [])
+  assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
   assert.deepEqual(await submitLookup('Other 현재 사료 1kg'), [], 'bundle total is not a matching size')
   assert.match(document.querySelector('.lookup-package-alternative')?.textContent ?? '', /대표 판매 규격 · 500 g × 2/)
   assert.deepEqual(await submitLookup('Other 현재 사료 500그램'), [products[1].product_id])

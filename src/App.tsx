@@ -464,6 +464,10 @@ export default function App() {
       if (packageRequest.current === controller) packageRequest.current = null
     })
   }
+  function retryResultPackages() {
+    document.getElementById('research-results-title')?.focus()
+    loadPackageLabels()
+  }
   function loadCatalog() {
     if (catalogRequest.current) return
     restoredSwitchCatalogIds.current = null
@@ -1292,7 +1296,7 @@ export default function App() {
     if (lookupPackageIncomplete && lookupNameOnly) return <div className="state-message">
         <strong>{packageStatus === 'error' ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
         <span>{packageStatus === 'error' ? '아직 입력한 규격의 검색 결과를 확인할 수 없습니다.' : '이름만으로는 지금 검색할 수 있습니다.'}</span>
-        {packageStatus === 'error' ? <button className="state-retry" type="button" onClick={() => { document.getElementById('research-results-title')?.focus(); loadPackageLabels() }}>판매 규격 다시 불러오기</button> : null}
+        {packageStatus === 'error' ? <button className="state-retry" type="button" onClick={retryResultPackages}>판매 규격 다시 불러오기</button> : null}
         <button className="state-retry" type="button" onClick={() => { changeLookupQuery(lookupNameOnly); focusLookupInput() }}>용량 빼고 검색</button>
       </div>
     if (mode === 'lookup' && !resultProducts.length && lookupNameOnly && lookupNameMatches.length) {
@@ -1339,6 +1343,10 @@ export default function App() {
           /^\d+(?:[.,]\d+)?\s+(?:kg|g|ml|l)$/i.test(part)
             ? <span className="research-package-unit" key={index}>{part}</span> : part)
         : packageLabel
+      const shownPackages = packageLabel !== '판매 규격 미확인' ? <>{catalogPackageHeading(product)} · {packages}</>
+        : packageStatus === 'loading' ? '판매 규격 확인 중'
+        : mode === 'lookup' && packageStatus === 'error' ? '판매 규격 조회 실패'
+        : packages
       return <div className={isCompared ? 'research-result-row is-compared' : 'research-result-row'} key={product.product_id}>
         <button
           data-product-id={product.product_id}
@@ -1352,7 +1360,7 @@ export default function App() {
             <span className="research-result-brand">{product.brand}</span>
             <strong>{product.canonical_name}</strong>
             <span className="research-result-meta">{product.feed_type ?? '형태 미확인'} · {product.life_stage ? optionLabel(product.life_stage, LIFE_STAGE_LABELS) : '연령 미확인'}</span>
-            <span className="research-result-packages">{packageStatus === 'loading' && packageLabel === '판매 규격 미확인' ? '판매 규격 확인 중' : packageLabel === '판매 규격 미확인' ? packages : <>{catalogPackageHeading(product)} · {packages}</>}</span>
+            <span className="research-result-packages">{shownPackages}</span>
             {!ingredientVerdicts.length ? ingredientNote : null}
           </span>
           {evaluation ? hasExploreCriteria ? <RelationSummary evaluation={evaluation} ingredientVerdicts={ingredientVerdicts}>
@@ -1383,7 +1391,11 @@ export default function App() {
       || hasUnspecifiedAvoidanceIngredient(product, avoidTerms, listReasons.byProduct.get(product.product_id)))
     const unverifiedIds = new Set(unverified.map(product => product.product_id))
     const confirmed = visibleProducts.filter(product => !unverifiedIds.has(product.product_id))
-    return <div className="research-results-list">{listReasonsEnabled ? <IngredientReasonStatus status={listReasons.status} onRetry={listReasons.retry} /> : null}{grouped ? <>
+    return <div className="research-results-list">{mode === 'lookup' && packageStatus === 'error' ? <div className="catalog-inline-state is-error">
+      <strong role="status">판매 규격을 불러오지 못했습니다.</strong>
+      <span>제품 검색 결과와 비교 목록은 그대로 유지됩니다.</span>
+      <button className="state-retry" type="button" onClick={retryResultPackages}>판매 규격 다시 불러오기</button>
+    </div> : null}{listReasonsEnabled ? <IngredientReasonStatus status={listReasons.status} onRetry={listReasons.retry} /> : null}{grouped ? <>
       {confirmed.length ? <section className="result-evidence-group" aria-label={search.ingredientAvoidTerms?.length ? '확인한 자료에 선택 원료 표기 없음' : '선택한 표기를 확인한 제품'}>
         <div className="result-evidence-heading"><h2>{search.ingredientAvoidTerms?.length ? '확인한 자료에 선택 원료 표기 없음' : '선택한 표기를 확인한 제품'}</h2>{search.ingredientAvoidTerms?.length ? <p>이 표기만으로는 선택한 원료가 들어 있는지 알기 어려워요.</p> : null}</div>
         {confirmed.map(renderProduct)}

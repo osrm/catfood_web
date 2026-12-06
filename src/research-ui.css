@@ -3427,3 +3427,20 @@
   overflow-wrap: anywhere;
   text-decoration: none;
 }
+
+.research-workspace:has(.condition-actions) .condition-return {
+  min-height: 44px;
+  margin: 0 0 6px;
+  padding: 0 8px;
+  border: 1px solid #d8d4cb;
+  border-radius: 8px;
+  background: #fbfaf7;
+  color: #354b40;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.research-workspace:has(.condition-actions) .condition-return:focus-visible {
+  outline: 2px solid #567c70;
+  outline-offset: 2px;
+}

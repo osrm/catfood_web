@@ -2526,6 +2526,44 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   assert.equal(decisions.length, 2)
 })
 
+test('blocked tab writes keep a SWITCH memo draft open and the previous memo intact until retry', async () => {
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  await click('돌아가기')
+  await waitForUi(() => exactButton('내 메모'), 'return to SWITCH results')
+  const cases = [
+    { openLabel:'후보 메모 쓰기', editLabel:'후보 메모 수정', value: () => journey().retained[0].note },
+    { openLabel:'내 메모', editLabel:'내 메모', value: () => journey().memo },
+  ]
+  const storage = Object.getPrototypeOf(sessionStorage)
+  const original = storage.setItem
+  let writesBlocked = false
+  storage.setItem = function (name, value) {
+    if (writesBlocked && name === 'catfood.switch-review.v1') throw new window.DOMException('quota', 'QuotaExceededError')
+    return original.call(this, name, value)
+  }
+  try {
+    for (const item of cases) {
+      await click(exactButton(item.openLabel))
+      await textareaValue(document.querySelector('dialog textarea'), '이전에 저장한 메모')
+      await click('메모 남기기')
+      assert.equal(item.value(), '이전에 저장한 메모')
+      await click(exactButton(item.editLabel))
+      await textareaValue(document.querySelector('dialog textarea'), '다시 시도할 새 메모')
+      writesBlocked = true
+      await click('메모 남기기')
+      assert.equal(document.querySelector('dialog textarea')?.value, '다시 시도할 새 메모', 'blocked write must not dismiss the draft')
+      assert.match(document.querySelector('dialog [role="alert"]').textContent, /메모를 저장하지 못했습니다/)
+      assert.equal(item.value(), '이전에 저장한 메모')
+      writesBlocked = false
+      await click('메모 남기기')
+      assert.equal(document.querySelector('dialog'), null)
+      assert.equal(item.value(), '다시 시도할 새 메모')
+    }
+  } finally { storage.setItem = original }
+  await remountApp()
+  for (const item of cases) assert.equal(item.value(), '다시 시도할 새 메모')
+})
+
 test('keeping a candidate distinguishes tab storage from a temporary screen-only choice', async () => {
   await renderApp(); await reachResultsWithConditions()
   const key = 'catfood.switch-review.v1'

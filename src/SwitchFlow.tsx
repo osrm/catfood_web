@@ -33,7 +33,7 @@ import {
   type ListIngredientSource,
   type ProductVariant,
 } from './api'
-import { lookupCatalog, lookupQueryWithoutPackage, toggleValue, type SwitchSearchState as SearchState } from './search'
+import { hasRepresentativePackageOnly, lookupCatalog, lookupQueryWithoutPackage, toggleValue, type SwitchSearchState as SearchState } from './search'
 import {
   createInitialSwitchSession,
   switchSelectionKey,
@@ -214,9 +214,9 @@ function representativePackageLabel(product: CatalogProduct): string {
   if (packageLabels.length > 0) return packageLabels.join(' · ')
   const size = product.representative_package_size_text ?? '판매 규격 미확인'
   const units = product.representative_units_per_sale ?? null
-  if (!units || units <= 1) return size
   const total = formatWeight(product.representative_sale_total_weight_g)
-  return `${size} × ${units}${total ? ` · 총 ${total}` : ''}`
+  const label = units && units > 1 ? `${size} × ${units}${total ? ` · 총 ${total}` : ''}` : size
+  return hasRepresentativePackageOnly(product) ? `${label} (대표 규격)` : label
 }
 
 function ProductImage({ product, className }: { product: CatalogProduct; className: string }) {

@@ -656,6 +656,27 @@ test('browser back/forward restores SWITCH candidate detail and compare detail e
   assert.deepEqual(session().compareIds, [candidateA.product_id, candidateB.product_id])
 })
 
+test('SWITCH distinguishes a representative package from the full sale list', async () => {
+  catalogProducts = [
+    { ...current, representative_package_size_text: '1 kg' },
+    { ...candidateA, variant_count: 2, representative_package_size_text: '85 g', representative_units_per_sale: 12, representative_sale_total_weight_g: 1020 },
+    { ...candidateB, representative_package_size_text: '120 g' },
+  ]
+  await renderApp()
+  const input = document.querySelector('.switch-find-search input')
+  await inputValue(input, current.canonical_name)
+  const currentResult = () => all('.switch-find-result').find(row => row.textContent.includes(current.canonical_name))
+  await waitForUi(currentResult, 'current product search settled')
+  assert.match(currentResult().textContent, /1 kg \(대표 규격\)/)
+  await reachResultsWithConditions({ avoidIngredient: false })
+  const row = id => document.querySelector(`[data-product-id="${id}"]`)
+  assert.match(row(candidateA.product_id).textContent, /85 g × 12 · 총 1.02 kg \(대표 규격\)/)
+  assert.match(row(candidateB.product_id).textContent, /120 g/)
+  assert.doesNotMatch(row(candidateB.product_id).textContent, /대표 규격/)
+  await selectCandidate()
+  assert.match(document.querySelector('.switch-candidate-inspector').textContent, /85 g × 12 · 총 1.02 kg \(대표 규격\)/)
+})
+
 test('SWITCH candidate search scans the full evaluated pool and preserves comparison state, paging, and keyboard return focus', async () => {
   const bulk = Array.from({ length: 50 }, (_, index) => product(
     `product_search_${String(index).padStart(2, '0')}`,

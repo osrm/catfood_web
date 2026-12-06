@@ -1510,7 +1510,7 @@ export default function SwitchFlow({
         {evaluation.keepMatches.length ? <div><dt>유지할 점에서 확인</dt><dd>{evaluation.keepMatches.map(candidateRelationLabel).join(' · ')}</dd></div> : null}
         {evaluation.unknowns.length ? <div><dt>자료로 확인하지 못한 점</dt><dd>{evaluation.unknowns.map(candidateRelationLabel).join(' · ')}</dd></div> : null}
       </dl> : null}
-      <button className="primary-action" type="button" aria-pressed={retained} disabled={retained} onClick={() => retainCandidate(product)}>{retained ? '후보로 남김' : '후보로 남기기'}</button>
+      <button className={retained ? 'secondary-action' : 'primary-action'} type="button" aria-controls={retained ? 'journey-records' : undefined} onClick={retained ? openJourneyRecords : () => retainCandidate(product)}>{retained ? '후보로 남김 · 기록 보기' : '후보로 남기기'}</button>
       {full && !retained ? <p>5개를 남겼습니다. <button className="journey-inline-action" type="button" aria-controls="journey-records" onClick={openJourneyRecords}>남긴 후보 정리</button></p> : null}</div>
   }
   function renderCandidateContext(product: CatalogProduct, selectTab: (tab: SwitchSessionState['detailTab']) => void) {

@@ -2458,6 +2458,30 @@ test('optional memo preserves applied criteria and never enters navigation or ex
   assert.equal(journey().memo, 'PRIVATE_MEMO 잘 안 먹어서 알아보는 중')
   assert.equal(app.switchSelectionKey(session()), key)
 })
+test('after retaining a candidate the same control opens its existing records without a second write', async () => {
+  await renderApp(); await reachResultsWithConditions(); await selectCandidate(); await click('상세 보기')
+  await waitForUi(() => document.querySelector('.journey-retain button'), 'detail retention action')
+  const action = document.querySelector('.journey-retain button')
+  action.focus()
+  await click(action)
+  assert.equal(document.querySelector('.journey-retain button'), action)
+  assert.equal(action.textContent, '후보로 남김 · 기록 보기')
+  assert.equal(document.activeElement, action)
+  assert.equal(action.getAttribute('aria-controls'), 'journey-records')
+  const panel = document.getElementById('journey-records')
+  panel.open = false
+  panel.scrollIntoView = () => {}
+  const before = structuredClone(journey().retained)
+  await waitForUi(() => decisions.length === 1, 'first retention reaches test intake')
+  await click(action)
+  assert.equal(panel.open, true)
+  assert.equal(document.activeElement, panel)
+  assert.equal(journey().retained[0].revision, before[0].revision)
+  assert.equal(decisions.length, 1)
+  assert.match(panel.textContent, new RegExp(candidateA.canonical_name))
+  assert.equal(session().detailProductId, candidateA.product_id)
+})
+
 test('explicit retained candidate is independent of basket, current reselection and changed conditions; restart alone clears it', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   const original = structuredClone(journey().retained[0].context)

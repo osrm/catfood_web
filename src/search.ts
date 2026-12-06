@@ -1,4 +1,4 @@
-import type { CatalogProduct } from './api'
+import { productPackageOptionsLabel, type CatalogProduct } from './api'
 
 export function hasRepresentativePackageOnly(product: CatalogProduct): boolean {
   return product.variant_count > 1 && !product.available_package_labels?.length && Boolean(product.representative_package_size_text)
@@ -113,7 +113,7 @@ function normalizedLookupText(value: string): string {
     .replace(/\s+/g, '')
 }
 
-type PackageAmount = { kind: 'mass' | 'volume'; amount: number }
+type PackageAmount = { kind: 'mass' | 'volume'; amount: number; units?: string }
 
 // A package expression must be an independent token, not digits embedded in a product name.
 // These aliases are accepted only in the query. Official catalog labels and
@@ -123,15 +123,16 @@ const QUERY_UNIT_ALIASES: Record<string, string> = {
   그램: 'g', 그람: 'g',
   밀리리터: 'ml', '㎖': 'ml', 리터: 'l', 'ℓ': 'l',
 }
-const PACKAGE_QUERY_AMOUNT = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)`
+const PACKAGE_QUERY_AMOUNT = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(킬로그램|키로그램|밀리리터|킬로|키로|그램|그람|리터|㎏|㎖|ℓ|kg|g|ml|l)(?:\s*[×x]\s*([1-9]\d*)(?![\p{L}\p{N}]|[.,]\d))?`
 const PACKAGE_QUERY_SIZE = new RegExp(String.raw`(^|[^\p{L}\p{N}])${PACKAGE_QUERY_AMOUNT}(?=$|[^\p{L}\p{N}])`, 'giu')
 const PARENTHESIZED_PACKAGE_QUERY_SIZE = new RegExp(String.raw`([(（])\s*${PACKAGE_QUERY_AMOUNT}\s*([)）])(?=$|[^\p{L}\p{N}])`, 'giu')
 const PACKAGE_LABEL_SIZE = /^(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|ml|l)(?=$|[^\p{L}\p{N}])/iu
 
-function packageAmount(quantity: string, unit: string): PackageAmount | null {
+function packageAmount(quantity: string, unit: string, units?: string): PackageAmount | null {
   const number = Number(quantity.replaceAll(',', ''))
   if (!Number.isFinite(number) || number <= 0) return null
   return {
+    units,
     kind: unit === 'kg' || unit === 'g' ? 'mass' : 'volume',
     amount: number * (unit === 'kg' || unit === 'l' ? 1000 : 1),
   }
@@ -139,18 +140,17 @@ function packageAmount(quantity: string, unit: string): PackageAmount | null {
 
 function separatePackageQuery(query: string): { nameQuery: string; amounts: PackageAmount[] } {
   const amounts: PackageAmount[] = []
-  function rememberAmount(quantity: string, unit: string) {
-    const amount = packageAmount(quantity, QUERY_UNIT_ALIASES[unit] ?? unit.toLowerCase())
+  function rememberAmount(quantity: string, unit: string, units?: string) {
+    const amount = packageAmount(quantity, QUERY_UNIT_ALIASES[unit] ?? unit.toLowerCase(), units)
     if (amount) amounts.push(amount)
     return amount !== null
   }
-  // Keep parentheses that describe the recipe or contain a quantity/bundle
-  // expression. Only a whole, matched pair wrapping a single size is removed.
+  // Only remove matched parentheses around a complete package expression.
   const withoutWrappedSize = normalizeLookupGlyphs(query).replace(PARENTHESIZED_PACKAGE_QUERY_SIZE,
-    (match, open: string, quantity: string, unit: string, close: string) =>
-      (open === '(' ? close === ')' : close === '）') && rememberAmount(quantity, unit) ? ' ' : match)
-  const nameQuery = withoutWrappedSize.replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string) =>
-    rememberAmount(quantity, unit) ? separator : match)
+    (match, open: string, quantity: string, unit: string, units: string | undefined, close: string) =>
+      (open === '(' ? close === ')' : close === '）') && rememberAmount(quantity, unit, units) ? ' ' : match)
+  const nameQuery = withoutWrappedSize.replace(PACKAGE_QUERY_SIZE, (match, separator: string, quantity: string, unit: string, units?: string) =>
+    rememberAmount(quantity, unit, units) ? separator : match)
   return { nameQuery, amounts }
 }
 
@@ -161,12 +161,16 @@ export function lookupQueryWithoutPackage(query: string): string | null {
 }
 
 function packageLabelAmount(label: string): PackageAmount | null {
-  const size = PACKAGE_LABEL_SIZE.exec(label.trim())
-  return size ? packageAmount(size[1], size[2].toLowerCase()) : null
+  const text = label.trim()
+  const size = PACKAGE_LABEL_SIZE.exec(text)
+  if (!size) return null
+  const bundle = /^\s*[×x]\s*([1-9]\d*)$/i.exec(text.slice(size[0].length))
+  return packageAmount(size[1], size[2].toLowerCase(), bundle?.[1])
 }
 
-function samePackageAmount(a: PackageAmount, b: PackageAmount): boolean {
-  return a.kind === b.kind && a.amount === b.amount
+function matchesPackageAmount(requested: PackageAmount, available: PackageAmount): boolean {
+  return requested.kind === available.kind && requested.amount === available.amount
+    && (requested.units === undefined || requested.units === available.units)
 }
 
 // Use exactly the same explicit per-package amount semantics as lookup.
@@ -174,7 +178,7 @@ export function matchingPackageLabels(labels: readonly string[], query: string):
   const { amounts } = separatePackageQuery(query)
   return new Set(labels.filter(label => {
     const size = packageLabelAmount(label)
-    return size !== null && amounts.some(requested => samePackageAmount(requested, size))
+    return size !== null && amounts.some(requested => matchesPackageAmount(requested, size))
   }))
 }
 
@@ -184,10 +188,10 @@ function matchesConfirmedPackages(product: CatalogProduct, requested: PackageAmo
   // fallback shown in the UI when there are no loaded package options.
   const labels = product.available_package_labels?.length
     ? product.available_package_labels
-    : [product.representative_package_size_text ?? '']
+    : [productPackageOptionsLabel(product)]
   const available = labels.map(packageLabelAmount).filter((size): size is PackageAmount => size !== null)
   // Compare explicit per-package sizes, never a sum derived from bundle counts.
-  return requested.every((size) => available.some((option) => samePackageAmount(option, size)))
+  return requested.every((size) => available.some((option) => matchesPackageAmount(size, option)))
 }
 
 // Search labels only: keep catalog identities unchanged. See docs/brand-search-aliases.md.

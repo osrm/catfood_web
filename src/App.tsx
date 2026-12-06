@@ -306,6 +306,7 @@ export default function App() {
   const packageRequest = useRef<AbortController | null>(null)
   const moreResultsFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const pendingRestore = useRef<ListRestore | null>(null)
+  const conditionApplyFocus = useRef(false)
   const conditionEditFocus = useRef(false)
   const conditionReturnFocus = useRef<'bar' | 'empty' | null>(null)
   const quickViewListRestore = useRef<ListRestore | null>(initialNavigation.selectedId
@@ -783,6 +784,11 @@ export default function App() {
       document.querySelector<HTMLElement>('.condition-return')?.focus()
       return
     }
+    if (!editingConditions && conditionApplyFocus.current) {
+      conditionApplyFocus.current = false
+      document.getElementById('research-results-title')?.focus({ preventScroll: true })
+      return
+    }
     const target = conditionReturnFocus.current
     if (!target || editingConditions) return
     conditionReturnFocus.current = null
@@ -995,6 +1001,7 @@ export default function App() {
   }
   function changeDetailTab(nextTab: DetailTab) { setDetailTab(nextTab); replaceHistory(snapshot({ detailTab: nextTab })) }
   function applyConditions() {
+    conditionApplyFocus.current = true
     const nextSearch = draftSearch
     const sameAppliedConditions = exploreRunKey(nextSearch, INITIAL_REFINE) === exploreRunKey(search, INITIAL_REFINE)
     const nextRefine = sameAppliedConditions ? refine : INITIAL_REFINE

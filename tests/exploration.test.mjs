@@ -1739,6 +1739,31 @@ test('basic alternatives use OR within form/age and AND across axes without infe
   assert.equal(app.canRefineEnergy({...search,feedType:['건식'],features:['weight_management']}),true)
 })
 
+test('EXPLORE moves keyboard focus to the list when applying conditions', async () => {
+  products = catalog(3)
+  dom.reconfigure({ url: 'https://catfood.test/?view=workspace' })
+  await act(async () => root.render(createElement(app.App)))
+  async function apply() {
+    const trigger = button('이 조건으로 찾기')
+    trigger.focus()
+    await click(trigger)
+    assert.ok(document.activeElement === document.getElementById('research-results-title'), 'applying conditions moves from the removed button to the result title')
+  }
+  await click('건식')
+  await apply()
+  assert.equal(rows('.research-result-card').length, 3)
+  await click(document.querySelector('.research-result-compare'))
+  await click('조건 수정')
+  await apply()
+  assert.equal(app.parseNavigationState(window.location.search).compareIds.length, 1)
+  await click('조건 수정')
+  await click('초기화')
+  await click('습식')
+  await apply()
+  assert.match(document.querySelector('.research-results .state-message').textContent, /조건에 맞는 제품이 없습니다/)
+  assert.equal(app.parseNavigationState(window.location.search).compareIds.length, 0)
+})
+
 test('adult-only EXPLORE can explicitly include all-life-stage labels without changing age evidence', async () => {
   products = catalog(3)
   products[1].life_stage = 'all_life_stages'

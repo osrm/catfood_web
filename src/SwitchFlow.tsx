@@ -4,7 +4,7 @@ import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientL
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
 import ProductDetailRoute from './ProductDetailRoute'
@@ -788,6 +788,8 @@ export default function SwitchFlow({
   const variantRequestId = useRef(0)
   const variantRequest = useRef<{ id: number; productId: string; controller: AbortController } | null>(null)
   const candidateButtonRefs = useRef(new Map<string, HTMLButtonElement>())
+  const candidateListRef = useRef<HTMLDivElement>(null)
+  const moreCandidatesFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const currentSearchInputRef = useRef<HTMLInputElement>(null)
   const candidateSearchInputRef = useRef<HTMLInputElement>(null)
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -1088,6 +1090,33 @@ export default function SwitchFlow({
   const sourceReady = sourceReviewRequested && sourceRequestEnabled && listReasons.status === 'loaded'
   const searchedCandidates = sourceReady ? unfilteredCandidates.filter(item => matchesSourceFilter(listReasons.byProduct.get(item.product.product_id), candidateSource)) : unfilteredCandidates
   const visibleCandidates = searchedCandidates.slice(0, visibleCandidateCount)
+  function loadMoreCandidates(event: MouseEvent<HTMLButtonElement>) {
+    const nextCount = visibleCandidateCount + 40
+    // Keyboard and assistive-technology activation should enter the new rows
+    // rather than remaining after them (or losing focus on the final batch).
+    if (event.detail === 0) moreCandidatesFocus.current = {
+      trigger: event.currentTarget,
+      added: new Set(searchedCandidates.slice(visibleCandidateCount, nextCount).map(item => item.product.product_id)),
+    }
+    setVisibleCandidateCount(nextCount)
+  }
+  useLayoutEffect(() => {
+    const pending = moreCandidatesFocus.current
+    if (!pending) return
+    moreCandidatesFocus.current = null
+    if (document.activeElement !== pending.trigger && document.activeElement !== document.body) return
+    // Evidence groups can insert new rows before existing rows in the list.
+    const rows = candidateListRef.current?.querySelectorAll<HTMLButtonElement>('.switch-candidate-row[data-product-id]')
+    const row = rows && Array.from(rows).find(button => pending.added.has(button.dataset.productId ?? ''))
+    if (!row) return
+    row.focus({ preventScroll: true })
+    const bounds = row.getBoundingClientRect()
+    const dock = compareDockButtonRef.current?.closest('.switch-compare-dock')
+    const visibleBottom = Math.min(window.innerHeight, dock?.getBoundingClientRect().top ?? window.innerHeight)
+    if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+      row.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    }
+  }, [visibleCandidateCount])
   const sourceCounts = new Map<IngredientSourceFilter, number>(sourceReady ? SOURCE_FILTERS.map(([key]) => [key, browsedCandidates.filter(item => matchesSourceFilter(listReasons.byProduct.get(item.product.product_id), key)).length]) : [])
   const sourceViewLabel = sourceReviewRequested ? `원료표 보기 · ${sourceFilterLabel(candidateSource)}${sourceReady ? '' : ' (확인 중 또는 불러오기 실패로 미적용)'}` : undefined
   function changeSourceFilter(value: IngredientSourceFilter) {
@@ -2203,7 +2232,7 @@ export default function SwitchFlow({
               </div>
             </div>
             {includeAllLifeStages ? <p className="switch-option-empty" role="note">성묘 표기와 전연령 표기를 함께 살펴봅니다. 전연령을 성묘 전용으로 바꾸어 표시하지 않습니다.</p> : null}
-            <div className="switch-candidate-list">
+            <div className="switch-candidate-list" ref={candidateListRef}>
               {sourceFocusAllowed && currentSource.status === 'error' ? <div className="ingredient-reason-status" role="alert"><span>현재 사료의 원료표를 불러오지 못해 표기 차이는 미확인입니다.</span><button type="button" onClick={currentSource.retry}>현재 사료 원료표 다시 불러오기</button></div> : null}
               {listReasonsEnabled && !sourceReviewRequested ? <IngredientReasonStatus status={listReasons.status} onRetry={listReasons.retry} /> : null}
               {sourceReady && unfilteredCandidates.length > 0 && searchedCandidates.length === 0 ? <div className="switch-state-message"><strong>선택한 원료표 기준에 해당하는 후보가 없습니다.</strong><span>원료표 기준을 모두 보기로 바꾸어 다른 후보를 살펴보세요.</span><button type="button" onClick={() => changeSourceFilter('all')}>원료표 기준 모두 보기</button></div> : null}
@@ -2231,7 +2260,7 @@ export default function SwitchFlow({
                 {browseUnknownCandidates.length ? <section className="switch-candidate-group switch-browse-unknown" aria-label="선택한 표기를 아직 확인하지 못한 제품"><div className="switch-candidate-group-heading"><h2>선택한 표기를 아직 확인하지 못했어요</h2><p>형태나 레시피 종류를 확인할 자료가 부족해 남겨둔 제품입니다.</p></div>{browseUnknownCandidates.map(renderCandidateRow)}</section> : null}
               </> : visibleCandidates.map(renderCandidateRow)}
               {visibleCandidateCount < searchedCandidates.length ? (
-                <button className="load-more" type="button" onClick={() => setVisibleCandidateCount((count) => count + 40)}>
+                <button className="load-more" type="button" onClick={loadMoreCandidates}>
                   제품 더 보기 · {searchedCandidates.length - visibleCandidates.length}개 남음
                 </button>
               ) : null}

@@ -152,7 +152,7 @@ try {
     await waitThroughRetry(allevaRow.locator('.candidate-explanation.is-card-summary').getByText('청어유 표기', { exact: true }), '추가 확인 사항 다시 불러오기', 'alleva-wording')
     await capture('alleva-source', '.switch-results-stage')
     await page.locator(`[data-switch-compare-product-id="${alleva}"]`).click()
-    await page.locator('.switch-compare-dock button').click()
+    await page.locator('.switch-compare-dock > button').click()
     await page.getByRole('tab', { name: '원재료', selected: true }).waitFor()
     await page.locator('.compare-ingredient-reading').getByText(/어유.*세부 어종 미표기/).filter({ visible: true }).first().waitFor({ timeout: 45000 })
     assert.match(await page.locator('.compare-stage > .decision-purpose-summary').textContent(), /QA_PRIVATE_REASON/)

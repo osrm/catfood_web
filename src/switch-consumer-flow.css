@@ -99,7 +99,7 @@
 .switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-compare-selection-panel>p {margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid #dce2df;font-size:13px;line-height:1.6;overflow-wrap:anywhere;}
 .switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-compare-selection-panel ol {margin:0;padding-left:22px;}
 .switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-compare-selection-panel li {padding:6px 0;font-size:14px;line-height:1.6;white-space:normal;overflow-wrap:anywhere;}
-.switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-excluded-basket-remove {display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin-left:4px;border:0;background:transparent;color:#334b40;font:inherit;text-decoration:underline;cursor:pointer;}
+.switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-basket-remove {display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin-left:4px;border:0;background:transparent;color:#334b40;font:inherit;text-decoration:underline;cursor:pointer;}
 .switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-compare-dock>button:disabled {opacity:.65;cursor:not-allowed;}
 
 .switch-workflow-shell .switch-results-stage.switch-results-prototype .switch-compare-selection>summary:focus-visible {outline:2px solid #345c4e;outline-offset:3px;}

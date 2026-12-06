@@ -1406,6 +1406,14 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   function focusActiveEvidenceTab() {
     tabRefs.current[TABS.findIndex(([key]) => key === tab)]?.focus()
   }
+  function retryCurrentEvidencePackage() {
+    if (!currentProduct || currentVariantsLoading) return
+    focusActiveEvidenceTab()
+    currentVariantsLoadedProductRef.current = null
+    setCurrentVariantLookupFailed(false)
+    setCurrentVariantsLoading(true)
+    setCurrentVariantsReload(value => value + 1)
+  }
   function retryCandidateNutrition() {
     focusActiveEvidenceTab()
     nutritionLoadedKeyRef.current = null
@@ -1423,6 +1431,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   }
   const comparisonTable = <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} {...(showOverviewSummary ? {} : panelProps)}>
       {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { focusActiveEvidenceTab(); ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
+      {tab === 'ingredients' && currentProduct && currentVariantId && currentVariantLookupFailed ? <div className="compare-state is-error compare-current-ingredient-package-error" role="alert"><p>현재 사료의 포장 정보를 불러오지 못했습니다. 이미 확인한 원료표와 후보 자료는 그대로입니다.</p><button type="button" onClick={retryCurrentEvidencePackage}>현재 사료 포장 정보 다시 불러오기</button></div> : null}
       {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
       {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
         {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}
@@ -1495,13 +1504,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
         </div> : null}
       </> : switchNutrition && currentProduct && mobileCandidate ? <>
         <div className="compare-switch-nutrition-notices">
-          {currentVariantLookupFailed ? <div className="compare-state is-error" role="alert"><p>영양 수치는 그대로 표시합니다. 수치를 확인한 포장 용량은 다시 불러올 수 있습니다.</p><button type="button" onClick={() => {
-            focusActiveEvidenceTab()
-            currentVariantsLoadedProductRef.current = null
-            setCurrentVariantLookupFailed(false)
-            setCurrentVariantsLoading(true)
-            setCurrentVariantsReload(value => value + 1)
-          }}>현재 사료 포장 용량 다시 불러오기</button></div> : null}
+          {currentVariantLookupFailed ? <div className="compare-state is-error" role="alert"><p>영양 수치는 그대로 표시합니다. 수치를 확인한 포장 용량은 다시 불러올 수 있습니다.</p><button type="button" onClick={retryCurrentEvidencePackage}>현재 사료 포장 용량 다시 불러오기</button></div> : null}
           {activeCurrentNutritionError ? <div className="compare-state is-error" role="alert"><p>{activeCurrentNutritionError}</p><button type="button" onClick={() => { focusActiveEvidenceTab(); currentNutritionLoadedProductRef.current = null; currentNutritionErrorProductRef.current = null; setCurrentNutritionError(null); setCurrentNutritionLoading(true); setCurrentNutritionReload((value) => value + 1) }}>현재 사료 다시 시도</button></div> : null}
           {activeNutritionError ? <div className="compare-state is-error" role="alert"><p>후보 영양 정보를 불러오지 못했습니다.</p><button type="button" onClick={retryCandidateNutrition}>후보 다시 시도</button></div> : null}
         </div>

@@ -922,6 +922,21 @@ test('brand and separated product words match one identity without borrowing mis
   assert.equal(fixture[0].brand,'로얄캐닌')
 })
 
+test('lookup puts an exact product before partial results when a confirmed brand is written last', () => {
+  const fixture = catalog(4)
+  Object.assign(fixture[0], {brand:'로얄캐닌',canonical_name:'인도어 연어 레시피'})
+  Object.assign(fixture[1], {brand:'다른 브랜드',canonical_name:'연어 레시피'})
+  Object.assign(fixture[2], {brand:'로얄캐닌',canonical_name:'연어 레시피'})
+  Object.assign(fixture[3], {brand:'로얄캐닌',canonical_name:'연어 레시피 성묘'})
+  const ids = q => app.lookupCatalog(fixture, q).map(p => p.product_id)
+  const order = [2,0,3].map(i => fixture[i].product_id)
+  for (const q of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
+    assert.deepEqual(ids(q), order, q)
+  }
+  assert.deepEqual(ids('연어레시피로얄캐닌'), [], 'do not guess an unseparated reversed brand')
+  assert.deepEqual(ids('연어 레시피 Royel Canin'), [], 'a misspelled brand is not evidence')
+})
+
 test('EXPLORE direct list compare records compare_add without opening quick view or creating a new search run', async () => {
   await explore()
   const direct = rows('.research-result-compare')[0]

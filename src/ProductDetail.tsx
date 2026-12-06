@@ -540,7 +540,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                 <CatalogIngredientNotice load={ingredientLoad} />
                 {loading.ingredients ? <div className="detail-state">원재료 정보를 불러오는 중입니다.</div> : null}
                 {errors.ingredients ? <LoadError message={errors.ingredients} onRetry={() => loadResource('ingredients')} /> : null}
-                {ingredientLoad.status === 'loaded' && !loading.ingredients && !errors.ingredients && ingredients ? <>
+                {!loading.ingredients && !errors.ingredients && ingredients ? <>
                   {ingredients.completeness_status !== 'full' ? <p className="detail-summary-meta">{completenessLabel(ingredients.completeness_status)}{ingredients.ingredient_count > 0 ? ` · ${ingredients.ingredient_count}개` : ''}</p> : fullIngredientSummaryFallback ? <p className="detail-summary-meta">{fullIngredientSummaryFallback}</p> : null}
                   {showComposition ? <IngredientCompositionValue row={ingredients} /> : null}
                   <p className="detail-summary-meta">원료 표기: {ingredientDisclosureSummary(ingredients)}</p>

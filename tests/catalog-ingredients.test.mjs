@@ -457,10 +457,11 @@ test('scoped facts retry deduplicates active clicks and ignores a late previous 
  await act(async()=>{button.click();button.click()})
  assert.equal(facts().length,3)
  await settle(first,[rows[0]])
- assert.doesNotMatch(text(),/직접 확인 원료|전체 원재료 2개 확인/)
- await settle(retry,[rows[1]])
- assert.match(text(),/전체 원재료 2개 확인/)
+ assert.match(text(),/Beta.*원료 확인 정보를 불러오는 중.*전체 원재료 2개 확인/s)
  assert.doesNotMatch(text(),/직접 확인 원료/)
+ await settle(retry,[rows[1]])
+ assert.match(text(),/Beta.*전체 원재료 2개 확인/s)
+ assert.doesNotMatch(text(),/원료 확인 정보를 불러오는 중|직접 확인 원료/)
 })
 
 test('restored SWITCH detail skips global facts and retains current product and comparison session', async () => {

@@ -22,7 +22,7 @@ No source lens or partial counts apply until every requested batch succeeds. Fai
 
 The consumer can change focus, edit criteria, inspect all source material and use the existing compare tabs. Contextual controls fold after a focus is chosen; selected conditions and their unknown states remain accessible. No arbitrary candidate cutoff or inferred winner is introduced.
 
-Current reading focus, reason and observed positives carry into comparison and are snapshotted when explicitly retaining a candidate or recording an outcome. Later purpose edits do not rewrite saved snapshots. Copy includes the reason and separately identifies observed positives as a consumer experience. Retention is not a purchase or feeding transition. No collection flag is enabled.
+Current reading focus, reason and observed positives carry into comparison and are snapshotted when explicitly retaining a candidate or recording an outcome. Later purpose edits do not rewrite saved snapshots. In the decision panel, the current purpose stays with the new choice controls. If the purpose has changed, the recorded choice and its original reason are shown separately as historical context. Copy includes the reason and separately identifies observed positives as a consumer experience. Retention is not a purchase or feeding transition. No collection flag is enabled.
 
 ## Self-reported feeding change
 

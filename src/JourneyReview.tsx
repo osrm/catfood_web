@@ -104,6 +104,13 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   const changeInCurrentContext = change?.context.selectionKey === selectionKey
   const editing = records.retained.find((row) => row.id === editingId)
   const active = records.retained.filter((row) => row.active)
+  const recordedOutcome = records.outcome
+  const pastPurpose = recordedOutcome?.context.purpose
+  const currentPurpose = records.purpose
+  const outcomeInCurrentContext = recordedOutcome?.context.selectionKey === selectionKey
+  const purposeChanged = (pastPurpose?.focus ?? null) !== (currentPurpose?.focus ?? null)
+    || (pastPurpose?.reason ?? '') !== (currentPurpose?.reason ?? '')
+    || (pastPurpose?.positives ?? '') !== (currentPurpose?.positives ?? '')
   return <details className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change) || !storageAvailable}>
     <summary>남긴 후보와 이번 정리 <span>{active.length}/5</span></summary>
     <div className="journey-panel-heading"><button className="secondary-action" type="button" onClick={() => setCopy(true)}>기록 복사</button></div>
@@ -148,10 +155,13 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         {change?.retainedId !== row.id && row.candidate.productId !== row.context.current.productId ? <button className="secondary-action journey-switch-action" type="button" aria-label={`이 사료로 바꿨다고 기록: ${row.candidate.brand} · ${row.candidate.name}`} onClick={() => setChangeAction({ id: row.id })}>이 사료로 바꿨다고 기록</button> : null}
       </li>
     })}</ul> : <p>아직 남긴 후보가 없습니다. 후보 상세나 비교 화면에서 남길 수 있습니다.</p>}
-    <div className="journey-outcome"><strong>{changeInCurrentContext ? '검토 단계의 판단 (선택)' : '이번에는 어떻게 정리할까요? (선택)'}</strong><DecisionPurposeSummary purpose={records.outcome?.context.purpose ?? records.purpose} compact /><div>
+    <div className="journey-outcome"><strong>{changeInCurrentContext ? '검토 단계의 판단 (선택)' : '이번에는 어떻게 정리할까요? (선택)'}</strong><DecisionPurposeSummary purpose={currentPurpose} compact /><div className="journey-outcome-actions">
       <button className="secondary-action" type="button" aria-pressed={records.outcome?.kind === 'keep_current' && records.outcome.context.selectionKey === selectionKey} onClick={() => onOutcome('keep_current')}>지금 사료 유지</button>
       <button className="secondary-action" type="button" aria-pressed={records.outcome?.kind === 'undecided' && records.outcome.context.selectionKey === selectionKey} onClick={() => onOutcome('undecided')}>아직 못 고름</button></div><small>고른 뒤에도 계속 살펴볼 수 있습니다.</small>
-      {records.outcome && records.outcome.context.selectionKey !== selectionKey ? <p>이전 기준의 정리: {records.outcome.kind === 'keep_current' ? '지금 사료 유지' : '아직 못 고름'} · {records.outcome.context.current.brand} {records.outcome.context.current.name}</p> : null}
+      {recordedOutcome && (!outcomeInCurrentContext || purposeChanged) ? <div className="journey-past-outcome">
+        <p>{outcomeInCurrentContext ? '앞서 기록한 정리' : '이전 기준의 정리'}: {recordedOutcome.kind === 'keep_current' ? '지금 사료 유지' : '아직 못 고름'} · {recordedOutcome.context.current.brand} {recordedOutcome.context.current.name}</p>
+        {purposeChanged ? <DecisionPurposeSummary purpose={pastPurpose} compact historical /> : null}
+      </div> : null}
     </div>{changeAction && (changeAction.id === null ? change : pendingCandidate) ? <JourneyDialog title={changeAction.id === null ? '교체 기록을 지울까요?' : '실제로 사료를 바꿨나요?'} onClose={() => setChangeAction(null)}>
       {pendingCandidate ? <>
         <p><strong>{pendingCandidate.context.current.brand} · {pendingCandidate.context.current.name} → {pendingCandidate.candidate.brand} · {pendingCandidate.candidate.name}</strong></p>

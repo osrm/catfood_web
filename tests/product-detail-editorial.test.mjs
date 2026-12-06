@@ -1126,6 +1126,36 @@ for (const [resource, endpoint, tab] of [
   })
 }
 
+test('overview keeps the sourced ingredient label when independent classification fails', async () => {
+  const normal = handler
+  const product = { ...target, ingredient_term_result_count: null }
+  let resolveFacts
+  const heldFacts = new Promise(resolve => { resolveFacts = resolve })
+  let factReads = 0, labelReads = 0
+  handler = async (url) => {
+    if (url.pathname.endsWith('/effective_product_catalog_summary')) {
+      factReads += 1
+      return factReads === 1 ? heldFacts : Response.json([target])
+    }
+    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) labelReads += 1
+    return normal(url)
+  }
+  await render({ product })
+  const overview = () => [...document.querySelectorAll('.detail-section')].find(section => section.querySelector('h2')?.textContent === '원재료 요약')
+  assert.match(overview().textContent, /원료 표기:.*자료 범위/s, 'the scoped label can render before classification')
+  assert.doesNotMatch(overview().textContent, /직접 확인 원료|향미 연관 원료/)
+  await act(async () => { resolveFacts(new Response('temporary failure', { status: 503 })); await Promise.resolve() })
+  assert.match(overview().querySelector('[role="alert"]').textContent, /원료 확인 정보를 불러오지 못했습니다/)
+  assert.match(overview().textContent, /일부 목록 · 2개.*원료 표기:.*자료 범위/s)
+  await click('원재료 보기')
+  assert.equal(document.querySelector('.detail-tabs [aria-selected="true"]').textContent, '원재료')
+  await click('개요')
+  await act(async () => overview().querySelector('[role="alert"] button').click())
+  assert.match(overview().textContent, /직접 확인 원료.*향미 연관 원료/s)
+  assert.equal(factReads, 2)
+  assert.equal(labelReads, 1, 'the successfully loaded label is reused during tab changes and retry')
+})
+
 test('detail retry ignores a late previous-product response after product change', async () => {
   const normal = handler
   let nutritionCalls = 0, resolveOld, oldSignal

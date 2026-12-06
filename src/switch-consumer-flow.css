@@ -56,7 +56,8 @@
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-current-product {gap:10px;}
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-current-image {width:42px;height:54px;}
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-current strong {font-size:14px;line-height:1.5;}
- .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-bar>button {grid-column:2;grid-row:2;align-self:center;min-height:44px;margin:0;padding:8px 12px;border:1px solid #d0d8d4;border-radius:6px;font-size:13px;}
+ .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-bar>button {align-self:center;min-height:44px;margin:0;padding:8px 12px;border:1px solid #d0d8d4;border-radius:6px;font-size:13px;}
+ .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-session-bar>button:last-child {grid-column:2;grid-row:2;}
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-prototype-criteria {grid-column:1/-1;}
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-candidate-heading {padding:0;min-height:94px;}
  .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-candidate-list {padding-top:12px;}

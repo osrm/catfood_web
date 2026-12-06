@@ -62,15 +62,17 @@ export function JourneyMemo({ value, onSave, onClose, title = '찾으면서 기�
     {failed ? <p role="alert">메모를 저장하지 못했습니다. 기존 메모는 그대로입니다. 다시 시도하거나 입력한 내용을 복사해 두세요.</p> : null}
     <button type="button" className="primary-action" onClick={() => { if (onSave(draft)) onClose(); else setFailed(true) }}>메모 남기기</button></JourneyDialog>
 }
+export function openJourneyRecords() {
+  const panel = document.querySelector<HTMLDetailsElement>('details#journey-records')
+  if (!panel) return
+  panel.open = true
+  panel.focus({ preventScroll: true })
+  panel.scrollIntoView({ block: 'start' })
+}
+
 export function JourneyRecordsShortcut({ count, hasSwitch = false }: { count: number; hasSwitch?: boolean }) {
   if (!count && !hasSwitch) return null
-  return <button type="button" className="journey-inline-action journey-records-shortcut" aria-controls="journey-records" onClick={() => {
-    const panel = document.querySelector<HTMLDetailsElement>('details#journey-records')
-    if (!panel) return
-    panel.open = true
-    panel.focus({ preventScroll: true })
-    panel.scrollIntoView({ block: 'start' })
-  }}>{hasSwitch ? (count ? `교체 기록 · 남긴 후보 ${count}개` : '교체 기록 보기') : `남긴 후보 ${count}개`}</button>
+  return <button type="button" className="journey-inline-action journey-records-shortcut" aria-controls="journey-records" onClick={openJourneyRecords}>{hasSwitch ? (count ? `교체 기록 · 남긴 후보 ${count}개` : '교체 기록 보기') : `남긴 후보 ${count}개`}</button>
 }
 
 function savedIngredientEvidence({ context, explanation }: RetainedCandidate): string | undefined {

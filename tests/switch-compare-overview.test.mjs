@@ -357,6 +357,9 @@ test('selected current package uses its own ingredient evidence and qualifies an
   assert.deepEqual(states(mobile()), ['unknown', 'unknown'])
   assert.deepEqual(desktop().map(node => node.textContent), ['포장 확인 필요', '포장 확인 필요'])
   assert.deepEqual(mobile().map(node => node.textContent), ['포장 확인 필요', '포장 확인 필요'])
+  const classificationNote = () => document.querySelector('.compare-current-package-classification')
+  assert.match(classificationNote()?.textContent ?? '', /선택한 포장에 적용되는 원료 분류는 확인하지 못했습니다/)
+  assert.doesNotMatch(classificationNote().textContent, /원료가 없|미포함/)
   const mobileTerms = () => document.querySelector('.compare-ingredient-pair > div:first-child .compare-ingredient-summary-values').textContent
   assert.equal(mobileTerms(), '')
   const scope = () => [...document.querySelectorAll('.ingredient-source-scope')].map(node => node.textContent)
@@ -367,6 +370,7 @@ test('selected current package uses its own ingredient evidence and qualifies an
   assert.deepEqual(states(desktop()), ['present', 'present'])
   assert.deepEqual(states(mobile()), ['present', 'present'])
   assert.match(mobileTerms(), /계란.*연어/)
+  assert.equal(classificationNote(), null, 'confirmed package terms need no missing-classification note')
   assert.ok(!scope().some(value => value.includes('참고용 원료표 · 포장 확인 필요')))
 })
 

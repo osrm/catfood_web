@@ -46,6 +46,8 @@ Overview starts with known differences and grouped shared conditions; the full r
 
 Ingredient reading shows list coverage, actual wording examples and source applicability first. If the selected current package cannot be loaded, retry that package from the ingredient tab without reloading ingredient or candidate data or changing tabs. General explanations are available in a disclosure. This reduces repetition without removing interpretation-changing exceptions or claiming ingredient absence.
 
+When a selected current package loads but neither its formula link nor any direct or flavor-related classification is confirmed, comparison labels the package classification as unverified. The existing raw source and candidate evidence remain available, and a failed package request still has its separate retry.
+
 ## Validation
 
 App integration tests cover explicit reading focus, unchanged evaluators, source wording, initial comparison tab, historical snapshots, reload, invalid optional data, and absence of private text from history and intake. The browser review uses actual public products and synthetic personal text at 390, 768 and 1440 px, checks source wording, comparisons, retention, undecided outcome, copy, restoration and page overflow. This is automated evidence, not human user validation.

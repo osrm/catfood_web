@@ -887,6 +887,14 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     direct_evidence_ingredient_terms: currentIngredientVariant?.direct_evidence_ingredient_terms ?? [],
     flavor_associated_ingredient_terms: currentIngredientVariant?.flavor_associated_ingredient_terms ?? [],
   } : currentProduct
+  // Product-level ingredient lists remain readable, but an empty package
+  // classification with no confirmed link is not evidence of absence.
+  const currentPackageClassificationUnverified = Boolean(currentProduct && currentVariantId
+    && currentVariantsLoadedProductRef.current === currentProduct.product_id
+    && !currentVariantLookupFailed
+    && currentIngredientVariant?.formula_evidence_status !== 'confirmed'
+    && !currentIngredientVariant?.direct_evidence_ingredient_terms?.length
+    && !currentIngredientVariant?.flavor_associated_ingredient_terms?.length)
   const currentIngredientPackageReference = Boolean(currentVariantId && currentIngredients && (
     currentIngredients.observation_scope === 'formula' && currentIngredientVariant?.formula_evidence_status !== 'confirmed'
     || currentIngredients.observation_scope === 'variant' && currentIngredients.variant_id !== currentVariantId
@@ -1432,6 +1440,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   const comparisonTable = <section className={tab === 'ingredients' && mobileViewport ? undefined : `compare-table-wrap${twoProductOverview ? ' is-mobile-two-product-overview' : ''}${twoProductNutrition || switchNutrition ? ' is-mobile-two-product-nutrition' : ''}`} {...(showOverviewSummary ? {} : panelProps)}>
       {tab === 'ingredients' && activeIngredientsError ? <div className="compare-state is-error" role="alert"><p>{activeIngredientsError}</p><button type="button" onClick={() => { focusActiveEvidenceTab(); ingredientsLoadedKeyRef.current = null; ingredientsErrorKeyRef.current = null; setIngredientsError(null); setIngredientsLoading(true); setReload((value) => value + 1) }}>다시 시도</button></div> : null}
       {tab === 'ingredients' && currentProduct && currentVariantId && currentVariantLookupFailed ? <div className="compare-state is-error compare-current-ingredient-package-error" role="alert"><p>현재 사료의 포장 정보를 불러오지 못했습니다. 이미 확인한 원료표와 후보 자료는 그대로입니다.</p><button type="button" onClick={retryCurrentEvidencePackage}>현재 사료 포장 정보 다시 불러오기</button></div> : null}
+      {tab === 'ingredients' && currentPackageClassificationUnverified ? <p className="compare-state compare-current-package-classification">현재 사료: 선택한 포장에 적용되는 원료 분류는 확인하지 못했습니다. 원료표는 확인된 자료 범위로 표시합니다.</p> : null}
       {tab === 'ingredients' && ingredientsLoading ? <div className="compare-state">원재료 정보를 불러오는 중입니다.</div> : null}
       {tab === 'ingredients' ? <div className="compare-ingredient-mobile-summary">
         {currentProduct ? renderMobileCandidatePicker() : renderMobileGeneralPairPicker()}

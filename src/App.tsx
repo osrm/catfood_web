@@ -1125,17 +1125,39 @@ export default function App() {
   function focusLookupInput() { document.querySelector<HTMLInputElement>('.lookup-input')?.focus() }
 
   function activeCriteria() {
-    const values: string[] = []
-    if (search.feedType.length) values.push(search.feedType.map(value => optionLabel(value, FEED_TYPE_LABELS)).join(' 또는 '))
-    if (search.lifeStage.length) values.push(search.lifeStage.map(value => optionLabel(value, LIFE_STAGE_LABELS)).join(' 또는 '))
-    values.push(...search.officialTargets.map((value) => optionLabel(value, TARGET_LABELS)), ...search.features.map((value) => optionLabel(value, FEATURE_LABELS)), ...search.recipeFamilies.map((value) => optionLabel(value, RECIPE_FAMILY_LABELS)))
-    if (search.grainFree) values.push('Grain-Free 표기')
+    const values: Array<{ id: string; label: string; searchPatch?: Partial<SearchState>; refinePatch?: Partial<RefineState> }> = []
+    if (search.feedType.length) values.push({ id: 'feed', label: search.feedType.map(value => optionLabel(value, FEED_TYPE_LABELS)).join(' 또는 '), searchPatch: { feedType: [] } })
+    if (search.lifeStage.length) values.push({ id: 'age', label: search.lifeStage.map(value => optionLabel(value, LIFE_STAGE_LABELS)).join(' 또는 '), searchPatch: { lifeStage: [] } })
+    for (const [field, labels] of [['officialTargets', TARGET_LABELS], ['features', FEATURE_LABELS], ['recipeFamilies', RECIPE_FAMILY_LABELS]] as const) {
+      for (const value of search[field]) values.push({
+        id: `${field}:${value}`, label: optionLabel(value, labels),
+        searchPatch: { [field]: search[field].filter(item => item !== value) },
+      })
+    }
+    if (search.grainFree) values.push({ id: 'grain', label: 'Grain-Free 표기', searchPatch: { grainFree: false } })
     const avoidanceLabel = avoidanceCriteriaLabel(search.ingredientAvoidTerms)
-    if (avoidanceLabel) values.push(avoidanceLabel)
-    if (energyMax != null) values.push('열량' + ' · ' + energyText(energyMax) + ' 이하 · 미확인 포함')
-    values.push(...(refine.brands ?? []).map((brand) => brand))
-    values.push(...refine.recipeDetails.map((value) => optionLabel(value, RECIPE_DETAIL_LABELS)))
+    if (avoidanceLabel) values.push({ id: 'avoid', label: avoidanceLabel, searchPatch: { ingredientAvoidTerms: [] } })
+    if (energyMax != null) values.push({ id: 'energy', label: '열량 · ' + energyText(energyMax) + ' 이하 · 미확인 포함', refinePatch: { energyMax: undefined } })
+    if (refine.brands?.length) values.push({ id: 'brands', label: refine.brands.join(' 또는 '), refinePatch: { brands: [] } })
+    if (refine.recipeDetails.length) values.push({
+      id: 'recipeDetails', label: refine.recipeDetails.map(value => optionLabel(value, RECIPE_DETAIL_LABELS)).join(' 또는 '), refinePatch: { recipeDetails: [] },
+    })
     return values
+  }
+
+  function removeAppliedCriterion(criterion: ReturnType<typeof activeCriteria>[number], index: number, event: MouseEvent<HTMLButtonElement>) {
+    const nextSearch = { ...search, ...criterion.searchPatch }
+    const nextRefine = { ...refine, ...criterion.refinePatch }
+    nextRefine.energyMax = energyBound(nextSearch, nextRefine)
+    const source = event.currentTarget.closest('.criteria-expanded-values') ? '.criteria-expanded-values' : '.criteria-chips'
+    setSearch(nextSearch); setDraftSearch(nextSearch); setRefine(nextRefine); setSelectedId(null); setVisibleCount(40)
+    beginExploreRun(nextSearch, nextRefine)
+    pushHistory(snapshot({ search: nextSearch, refine: nextRefine, selectedId: null, visibleCount: 40 }))
+    window.setTimeout(() => {
+      const remaining = document.querySelectorAll<HTMLButtonElement>(`${source} .criteria-remove`)
+      const next = remaining[index] ?? remaining[remaining.length - 1] ?? document.querySelector<HTMLButtonElement>('.criteria-bar > button')
+      next?.focus()
+    }, 0)
   }
 
   function renderConditionEditor() {
@@ -1224,12 +1246,18 @@ export default function App() {
   function renderCriteriaBar() {
     if (mode !== 'explore' || editingConditions) return null
     const criteria = activeCriteria()
+    const removeButton = (criterion: typeof criteria[number], index: number) => {
+      const dropsEnergy = energyMax != null && criterion.searchPatch && energyBound({ ...search, ...criterion.searchPatch }, refine) == null
+      return <button className="criteria-remove" key={criterion.id} type="button"
+        aria-label={`${criterion.label} 조건 해제${dropsEnergy ? ' (열량 조건도 해제)' : ''}`}
+        onClick={(event) => removeAppliedCriterion(criterion, index, event)}>{criterion.label}{dropsEnergy ? <small> · 열량도 해제</small> : null}</button>
+    }
     return <div className="criteria-bar">
       <span className="criteria-label">적용된 조건</span>
-      <div className="criteria-chips">{criteria.length ? criteria.map((value) => <span key={value}>{value}</span>) : <span>추가 조건 없음</span>}</div>
+      <div className="criteria-chips">{criteria.length ? criteria.map((criterion, index) => removeButton(criterion, index)) : <span>추가 조건 없음</span>}</div>
       {criteria.length ? <details className="criteria-disclosure">
         <summary>적용된 조건 {countActiveConditions(search, refine)}개</summary>
-        <ul className="criteria-expanded-values" aria-label="적용된 조건 전체">{criteria.map(value => <li key={value}>{value}</li>)}</ul>
+        <ul className="criteria-expanded-values" aria-label="적용된 조건 전체">{criteria.map((criterion, index) => <li key={criterion.id}>{removeButton(criterion, index)}</li>)}</ul>
       </details> : <span className="criteria-empty">적용된 조건 없음</span>}
       <button type="button" onClick={editConditions}>조건 수정</button>
     </div>

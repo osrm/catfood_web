@@ -40,11 +40,11 @@ export function DecisionPurposeEditor({ value, onChange, keepChoice, onViewCandi
   </section>
 }
 
-export function DecisionPurposeSummary({ purpose, compact = false }: { purpose?: DecisionPurpose | null; compact?: boolean }) {
+export function DecisionPurposeSummary({ purpose, compact = false, historical = false }: { purpose?: DecisionPurpose | null; compact?: boolean; historical?: boolean }) {
   if (!purpose || !purpose.focus && !purpose.reason && !purpose.positives) return null
   return <div className={`decision-purpose-summary${compact ? ' is-compact' : ''}${purpose.focus ? '' : ' is-notes-only'}`}>
-    {purpose.focus ? <p><span>이번에 살펴볼 점</span><strong>{purposeLabel(purpose)}</strong></p> : null}
-    {purpose.reason || purpose.positives ? <details><summary>내가 남긴 이유와 경험</summary>
+    {purpose.focus ? <p><span>{historical ? '기록할 때 살펴본 점' : '이번에 살펴볼 점'}</span><strong>{purposeLabel(purpose)}</strong></p> : null}
+    {purpose.reason || purpose.positives ? <details><summary>{historical ? '기록 당시 이유와 경험' : '내가 남긴 이유와 경험'}</summary>
       {purpose.reason ? <p><span>바꾸려는 이유</span>{purpose.reason}</p> : null}
       {purpose.positives ? <><p><span>지금 사료에서 좋았던 점</span>{purpose.positives}</p><small>보호자가 남긴 경험입니다. 다음 제품의 같은 반응을 보장하지 않습니다.</small></> : null}
     </details> : null}

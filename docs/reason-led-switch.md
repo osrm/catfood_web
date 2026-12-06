@@ -44,7 +44,7 @@ Explicit ingredient-avoidance results precede general source and basic-fact diff
 
 Overview starts with known differences and grouped shared conditions; the full record is explicitly expandable. Pair/candidate controls and detail/removal actions remain available before expansion. Nutrition and ingredients use their primary comparisons, without a second stacked summary repeating the same values and source wording. The selected purpose appears once as shared context; long personal text is available in a disclosure.
 
-Ingredient reading shows list coverage, actual wording examples and source applicability first. General explanations are available in a disclosure. This reduces repetition without removing interpretation-changing exceptions or claiming ingredient absence.
+Ingredient reading shows list coverage, actual wording examples and source applicability first. If the selected current package cannot be loaded, retry that package from the ingredient tab without reloading ingredient or candidate data or changing tabs. General explanations are available in a disclosure. This reduces repetition without removing interpretation-changing exceptions or claiming ingredient absence.
 
 ## Validation
 

@@ -443,6 +443,34 @@ test('both failed nutrition reads recover independently while preserving the sel
   assert.match(document.querySelector('.compare-energy-difference').textContent, /52 kcal.*높음/s)
 })
 
+test('SWITCH ingredient tab retries only the failed selected current package lookup', async () => {
+  failCurrentVariants = true
+  const originalFetch = globalThis.fetch
+  const currentIngredientReads = () => requests.filter(url => url.pathname.endsWith('/compare_product_ingredients_scoped')).length
+  const scopedVariantReads = () => requests.filter(url => url.pathname.endsWith('/switch_current_variant_options') && productFilter(url) === `eq.${current.product_id}`).length
+  try {
+    await renderSwitch({initialTab:'ingredients', ingredientAvoidTerms:['salmon']})
+    const panel=document.getElementById('compare-panel-ingredients')
+    const nutritionBefore=requests.filter(url=>url.pathname.endsWith('/compare_product_nutrition_scoped')).length
+    assert.equal(nutritionBefore,0)
+    assert.match(panel.textContent,/선택한 포장 정보 조회 실패/)
+    const retry=[...panel.querySelectorAll('button')].find(b=>b.textContent==='현재 사료 포장 정보 다시 불러오기')
+    assert.ok(retry,'ingredient readers should not have to switch to nutrition to retry the package request')
+    const ingredientCount=currentIngredientReads()
+    const originalCount=scopedVariantReads()
+    failCurrentVariants=false
+    await act(async()=>{retry.focus();retry.click()})
+    await settle()
+    assert.equal(currentIngredientReads(),ingredientCount,'do not reread successful candidate or current ingredient data')
+    assert.equal(scopedVariantReads(),originalCount+1)
+    assert.equal(requests.filter(url=>url.pathname.endsWith('/compare_product_nutrition_scoped')).length,0)
+    assert.equal(document.activeElement.id,'compare-tab-ingredients')
+    assert.doesNotMatch(panel.textContent,/선택한 포장 정보 조회 실패/)
+    assert.equal(panel.querySelector('.compare-current-ingredient-package-error'),null)
+    assert.match(panel.textContent,/사용 규격 · 1 kg/)
+  } finally {globalThis.fetch=originalFetch}
+})
+
 test('unknown current package stays unknown without inventing a package mismatch', async () => {
   await renderSwitch({ currentVariantId: null, currentVariantText: '사용 규격 모름' })
   const mobile = document.querySelector('.compare-switch-mobile-nutrition')

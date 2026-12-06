@@ -15,23 +15,31 @@ export function JourneyClearError() {
 }
 
 export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onClose: () => void }) {
-  const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle')
+  const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual' | 'manual-unfocused'>('idle')
   const inProgress = useRef(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const text = journeyCopyText(records)
   async function copy() {
     if (inProgress.current) return
     inProgress.current = true
+    const focusAtStart = document.activeElement
     setStatus('copying')
     try {
       const clipboard = window.navigator.clipboard
       if (!clipboard?.writeText) throw new Error('Clipboard unavailable')
       await clipboard.writeText(text)
-      setStatus('copied')
+      if (field.current) setStatus('copied')
     } catch {
+      const fallback = field.current
+      if (!fallback) return
+      // A delayed clipboard response must not interrupt keyboard navigation.
+      if (document.activeElement !== focusAtStart) {
+        setStatus('manual-unfocused')
+        return
+      }
+      fallback.focus()
+      fallback.select()
       setStatus('manual')
-      field.current?.focus()
-      field.current?.select()
     } finally {
       inProgress.current = false
     }
@@ -41,7 +49,7 @@ export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onC
       : '브라우저에 저장되지 않았습니다. 새로고침하거나 탭을 닫기 전에 복사해 두세요.'}</p>
     <textarea ref={field} aria-label="복사할 검토 기록" readOnly value={text} onFocus={(event) => event.target.select()} rows={12} />
     <button type="button" className="primary-action" aria-disabled={status === 'copying'} onClick={copy}>기록 복사</button>
-    <p role="status" className={status === 'idle' ? 'visually-hidden' : undefined}>{status === 'copied' ? '복사했습니다.' : status === 'manual' ? '자동으로 복사하지 못했습니다. 선택한 내용을 직접 복사해 주세요.' : status === 'copying' ? '복사 중입니다.' : ''}</p>
+    <p role="status" className={status === 'idle' ? 'visually-hidden' : undefined}>{status === 'copied' ? '복사했습니다.' : status === 'manual' ? '자동으로 복사하지 못했습니다. 선택한 내용을 직접 복사해 주세요.' : status === 'manual-unfocused' ? '자동으로 복사하지 못했습니다. 기록을 직접 선택해 복사해 주세요.' : status === 'copying' ? '복사 중입니다.' : ''}</p>
   </JourneyDialog>
 }
 

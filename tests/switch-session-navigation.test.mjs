@@ -2483,9 +2483,12 @@ test('self-reported feeding change needs confirmation and stays separate from sh
   const copyAction = copyDialog.querySelector('.primary-action')
   const clipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
   let deny = false
+  let delayed = false
+  let rejectCopy
   let copiedText
   try {
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => {
+      if (delayed) await new Promise((_, reject) => { rejectCopy = reject })
       if (deny) throw new Error('fixture: blocked clipboard')
       copiedText = text
     } } })
@@ -2496,6 +2499,14 @@ test('self-reported feeding change needs confirmation and stays separate from sh
     await click(copyAction)
     assert.match(copyDialog.querySelector('[role="status"]').textContent, /자동으로 복사하지 못했습니다/)
     assert.equal(document.activeElement, copyDialog.querySelector('textarea'))
+    deny = false; delayed = true
+    copyAction.focus()
+    await click(copyAction)
+    const closeCopy = copyDialog.querySelector('button[aria-label="닫기"]')
+    closeCopy.focus()
+    await act(async () => rejectCopy(new Error('fixture: delayed rejection')))
+    assert.equal(document.activeElement, closeCopy)
+    assert.match(copyDialog.querySelector('[role="status"]').textContent, /기록을 직접 선택/)
   } finally {
     if (clipboard) Object.defineProperty(window.navigator, 'clipboard', clipboard)
     else delete window.navigator.clipboard

@@ -2235,7 +2235,11 @@ export default function SwitchFlow({
             <div className="switch-candidate-list" ref={candidateListRef}>
               {sourceFocusAllowed && currentSource.status === 'error' ? <div className="ingredient-reason-status" role="alert"><span>현재 사료의 원료표를 불러오지 못해 표기 차이는 미확인입니다.</span><button type="button" onClick={currentSource.retry}>현재 사료 원료표 다시 불러오기</button></div> : null}
               {listReasonsEnabled && !sourceReviewRequested ? <IngredientReasonStatus status={listReasons.status} onRetry={listReasons.retry} /> : null}
-              {sourceReady && unfilteredCandidates.length > 0 && searchedCandidates.length === 0 ? <div className="switch-state-message"><strong>선택한 원료표 기준에 해당하는 후보가 없습니다.</strong><span>원료표 기준을 모두 보기로 바꾸어 다른 후보를 살펴보세요.</span><button type="button" onClick={() => changeSourceFilter('all')}>원료표 기준 모두 보기</button></div> : null}
+              {sourceReady && unfilteredCandidates.length > 0 && searchedCandidates.length === 0 ? <div className="switch-state-message">
+                <strong>{candidateSearchActive ? '검색 결과 중 선택한 원료표 기준에 해당하는 후보가 없습니다.' : '현재 범위에서 선택한 원료표 기준에 해당하는 후보가 없습니다.'}</strong>
+                <span>{candidateSearchActive ? '검색어와 다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.' : '다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.'}</span>
+                <button type="button" onClick={() => { changeSourceFilter('all'); candidateSearchInputRef.current?.focus() }}>원료표 기준 모두 보기</button>
+              </div> : null}
               {lowerEnergyActive && nameMatchedCandidates.length > 0 && unfilteredCandidates.length === 0 ? <div className="switch-state-message"><strong>이 범위에서 낮은 표기 열량의 후보를 찾지 못했습니다.</strong><span>열량 좁히기를 해제하거나 검색어와 다른 조건을 바꿔 살펴보세요.</span></div> : null}
               {candidates.length === 0 ? <div className="switch-state-message"><strong>조건에 맞는 후보가 없습니다.</strong><span>바꿀 점이나 유지할 점을 수정해 보세요.</span><button className="state-retry" type="button" onClick={() => { requestExplicitScroll('change'); updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step') }}>조건 수정</button></div> : null}
               {candidateWithoutPackage ? <PackageSearchRecovery failed={packageStatus === 'error'}

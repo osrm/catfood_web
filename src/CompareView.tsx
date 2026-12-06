@@ -380,15 +380,18 @@ function MobileTwoProductIngredients({ items, terms, load, sourceFor, loading, e
 
 function IngredientSourceDisclosure({ row, context }: { row: CompareIngredients | undefined; context: string }) {
   if (!row) return <span className="compare-muted">확인된 목록 없음</span>
-  const primaryText = row.raw_text?.trim() || row.ingredient_names.join(', ')
-  const supplementalText = row.supplemental_full_raw_text?.trim() || row.supplemental_full_ingredient_names?.join(', ')
+  const primaryRaw = row.raw_text?.trim()
+  const supplementalRaw = row.supplemental_full_raw_text?.trim()
+  const primaryText = primaryRaw || row.ingredient_names.join(', ')
+  const supplementalText = supplementalRaw || row.supplemental_full_ingredient_names?.join(', ')
+  const namesOnlyLabel = '원료명 목록 (원문 미확인)'
   if (!primaryText && !supplementalText) return <span className="compare-muted">확인된 목록 없음</span>
-  return <CompareDisclosure label="출처 원문 보기" className="compare-evidence-disclosure">
+  return <CompareDisclosure label={primaryRaw || supplementalRaw ? '출처 원문 보기' : '원료명 목록 보기'} className="compare-evidence-disclosure">
     <p className="compare-muted">{ingredientDisclosureReading(row).listLabel}</p>
     <p className="compare-muted">{context}</p>
     <div className="compare-source-layers">
-      {primaryText ? <div><span className="compare-muted">대표 확인 자료 · 출처 원문</span><p className="compare-ingredient-text">{primaryText}</p></div> : null}
-      {supplementalText ? <div><span className="compare-muted">{row.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록 · 출처 원문' : '보조 전체 목록 · 출처 원문'}</span><p className="compare-ingredient-text">{supplementalText}</p></div> : null}
+      {primaryText ? <div><span className="compare-muted">대표 확인 자료 · {primaryRaw ? '출처 원문' : namesOnlyLabel}</span><p className="compare-ingredient-text">{primaryText}</p></div> : null}
+      {supplementalText ? <div><span className="compare-muted">{row.supplemental_is_current_resolved_formula ? '현재 확인 배합 전체 목록' : '보조 전체 목록'} · {supplementalRaw ? '출처 원문' : namesOnlyLabel}</span><p className="compare-ingredient-text">{supplementalText}</p></div> : null}
     </div>
   </CompareDisclosure>
 }
@@ -1570,7 +1573,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
             candidateValue={(item) => ingredientsLoading ? '불러오는 중' : activeIngredientsError ? '조회 실패' : ingredientsByProduct.has(item.product.product_id) ? renderIngredientReading(item.product, ingredientsByProduct.get(item.product.product_id)) : '원재료 자료 없음'} />
           <SwitchOverviewRow label="직접 확인 원료" currentProduct={currentIngredientProduct ?? currentProduct} items={items} currentValue={(product) => product.direct_evidence_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(product.direct_evidence_ingredient_terms, RECIPE_LABELS)} candidateValue={(item) => item.product.direct_evidence_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(item.product.direct_evidence_ingredient_terms, RECIPE_LABELS)} />
           <SwitchOverviewRow label="향미 연관 원료" currentProduct={currentIngredientProduct ?? currentProduct} items={items} currentValue={(product) => product.flavor_associated_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(product.flavor_associated_ingredient_terms, RECIPE_LABELS)} candidateValue={(item) => item.product.flavor_associated_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(item.product.flavor_associated_ingredient_terms, RECIPE_LABELS)} />
-          <SwitchOverviewRow label="출처 원문" currentProduct={currentProduct} items={items} currentValue={() => currentIngredientsLoading ? '불러오는 중' : currentIngredientsError ? '조회 실패' : <IngredientSourceDisclosure row={currentIngredients ?? undefined} context={currentIngredientPackageReference ? PACKAGE_INGREDIENT_REFERENCE : ingredientDetailContext(currentIngredients ?? undefined, currentVariants, currentVariantLookupFailed, currentVariantsLoading)} />} candidateValue={(item) => ingredientsLoading ? '불러오는 중' : activeIngredientsError ? '조회 실패' : <IngredientSourceDisclosure row={ingredientsByProduct.get(item.product.product_id)} context={ingredientDetailContext(ingredientsByProduct.get(item.product.product_id), variantsByProduct[item.product.product_id], variantLookupFailures.includes(item.product.product_id), variantsLoading)} />} />
+          <SwitchOverviewRow label="원재료 자료" currentProduct={currentProduct} items={items} currentValue={() => currentIngredientsLoading ? '불러오는 중' : currentIngredientsError ? '조회 실패' : <IngredientSourceDisclosure row={currentIngredients ?? undefined} context={currentIngredientPackageReference ? PACKAGE_INGREDIENT_REFERENCE : ingredientDetailContext(currentIngredients ?? undefined, currentVariants, currentVariantLookupFailed, currentVariantsLoading)} />} candidateValue={(item) => ingredientsLoading ? '불러오는 중' : activeIngredientsError ? '조회 실패' : <IngredientSourceDisclosure row={ingredientsByProduct.get(item.product.product_id)} context={ingredientDetailContext(ingredientsByProduct.get(item.product.product_id), variantsByProduct[item.product.product_id], variantLookupFailures.includes(item.product.product_id), variantsLoading)} />} />
         </div>
       </> : <>
         {items.length > 2 && tab === 'nutrition' ? renderMobileGeneralPairPicker() : null}
@@ -1620,7 +1623,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
           <CompareRow label="세부 원료 표시" items={items} render={(item) => renderIngredientReading(item.product, ingredientsByProduct.get(item.product.product_id))} />
           <CompareRow label="직접 확인 원료" items={items} render={(item) => item.product.direct_evidence_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(item.product.direct_evidence_ingredient_terms, RECIPE_LABELS)} />
           <CompareRow label="향미 연관 원료" items={items} render={(item) => item.product.flavor_associated_ingredient_terms == null ? ingredientLoad?.status === 'error' ? '조회 실패' : '불러오는 중' : labels(item.product.flavor_associated_ingredient_terms, RECIPE_LABELS)} />
-          <CompareRow label="출처 원문" items={items} render={(item) => <IngredientSourceDisclosure row={ingredientsByProduct.get(item.product.product_id)} context={ingredientDetailContext(ingredientsByProduct.get(item.product.product_id), variantsByProduct[item.product.product_id], variantLookupFailures.includes(item.product.product_id), variantsLoading)} />} />
+          <CompareRow label="원재료 자료" items={items} render={(item) => <IngredientSourceDisclosure row={ingredientsByProduct.get(item.product.product_id)} context={ingredientDetailContext(ingredientsByProduct.get(item.product.product_id), variantsByProduct[item.product.product_id], variantLookupFailures.includes(item.product.product_id), variantsLoading)} />} />
         </> : null}
       </div></>}
       </div>

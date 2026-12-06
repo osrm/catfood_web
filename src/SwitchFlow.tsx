@@ -2402,14 +2402,14 @@ export default function SwitchFlow({
                 <summary><span>{basketEntries[0]?.name}{basketEntries.length > 1 ? ` 외 ${basketEntries.length - 1}개` : ''}{basketHasExcluded ? ` · 비교 가능 ${compareItems.length}개` : ''}</span><small><span className="switch-selection-expand">전체 보기 ⌃</span><span className="switch-selection-collapse">접기 ⌄</span></small></summary>
                 <div className="switch-compare-selection-panel">
                   <p>현재 사료 · {currentProduct.brand} · {currentProduct.canonical_name} · {currentVariantText}</p>
-                  <ol>{basketEntries.map(({ id, name, eligible }) => <li key={id}>{name}{!eligible ? <> · 현재 조건에서 제외 <button type="button" className="switch-excluded-basket-remove" aria-label={`${name} 비교 목록에서 제거`} onClick={(event) => {
-                    if (compareIds.length > 1) event.currentTarget.closest('details')?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
-                    else candidateSearchInputRef.current?.focus({ preventScroll: true })
-                    updateSession(current => ({
-                      ...current, compareIds: current.compareIds.filter(value => value !== id),
-                      compareCandidateId: current.compareCandidateId === id ? null : current.compareCandidateId, compareOpen: false,
-                    }))
-                  }}>제거</button></> : null}</li>)}</ol>
+                  <ol>{basketEntries.map(({ id, name, eligible }) => <li key={id}>
+                    {name}{!eligible ? ' · 현재 조건에서 제외' : null}
+                    <button type="button" className="switch-basket-remove" aria-label={`${name} 비교 목록에서 제거`} onClick={(event) => {
+                      if (compareIds.length > 1) event.currentTarget.closest('details')?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+                      else candidateSearchInputRef.current?.focus({ preventScroll: true })
+                      removeSwitchCompare(id)
+                    }}>제거</button>
+                  </li>)}</ol>
                 </div>
               </details>
             </div>

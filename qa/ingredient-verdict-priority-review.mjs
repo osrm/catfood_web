@@ -78,7 +78,7 @@ try {
   assert.match(await unknown.locator('.is-unknowns > span > span').first().innerText(),/^연어 포함 여부.*(?:어종 표시 없음|포함 여부를 알기 어려워요)/)
   await unknown.locator('.is-unknowns').getByText(/어분.*세부 어종 미표기/).first().waitFor({timeout:45000})
   await capture('unresolved',unknown)
-  await page.locator(`[data-switch-compare-product-id="${unresolved}"]`).click(); await page.locator('.switch-compare-dock button').click()
+  await page.locator(`[data-switch-compare-product-id="${unresolved}"]`).click(); await page.locator('.switch-compare-dock > button').click()
   const retain=page.locator('.journey-retain').filter({has:page.locator('> strong').filter({hasText:'Equilibrium Indoor'})})
   const picker=page.locator('.compare-mobile-candidate-toggle')
   // The comparison loads asynchronously. Resolve the visible candidate UI

@@ -652,8 +652,8 @@ export default function App() {
   }), [baseEvaluated, energyMax, energyPending, energyByProduct, search.feedType])
   const energyKnown = baseEvaluated.filter(item => item.product.feed_type === search.feedType[0] && usableEnergy(energyByProduct.get(item.product.product_id)) != null).length
   const lookupNameOnly = useMemo(() => lookupQueryWithoutPackage(lookupQuery), [lookupQuery])
-  const lookupPackageIncomplete = useMemo(() => mode === 'lookup' && packageStatus !== 'loaded' && lookupNameOnly !== null
-    && lookupCatalog(products, lookupNameOnly).length > 0, [mode, packageStatus, lookupNameOnly, products])
+  const lookupNameMatches = useMemo(() => mode === 'lookup' && lookupNameOnly ? lookupCatalog(products, lookupNameOnly) : [], [mode, lookupNameOnly, products])
+  const lookupPackageIncomplete = packageStatus !== 'loaded' && lookupNameMatches.length > 0
   const lookupResults = useMemo(() => lookupCatalog(products, lookupQuery), [products, lookupQuery])
   const brandOptions = useMemo(() => {
     const counts = new Map<string, number>()
@@ -1267,11 +1267,20 @@ export default function App() {
         {packageStatus === 'error' ? <button className="state-retry" type="button" onClick={() => { document.getElementById('research-results-title')?.focus(); loadPackageLabels() }}>판매 규격 다시 불러오기</button> : null}
         <button className="state-retry" type="button" onClick={() => { changeLookupQuery(lookupNameOnly); focusLookupInput() }}>용량 빼고 검색</button>
       </div>
-    if (mode === 'lookup' && !resultProducts.length) {
-      const nameQuery = lookupQueryWithoutPackage(lookupQuery)
-      if (nameQuery && lookupCatalog(products, nameQuery).length) return <div className="state-message">
+    if (mode === 'lookup' && !resultProducts.length && lookupNameOnly && lookupNameMatches.length) {
+      const nameQuery = lookupNameOnly
+      // Do not attach one product's packs to an ambiguous name-only search.
+      const product = lookupNameMatches.length === 1 ? lookupNameMatches[0] : null
+      const packages = product && (product.available_package_labels?.length || product.representative_package_size_text?.trim())
+        ? packageOptionLabels(product).filter(label => label.trim() && label !== '판매 규격 미확인') : []
+      return <div className="state-message">
         <strong>입력한 판매 규격을 확인하지 못했습니다.</strong>
-        <span>제품명만으로 다시 찾아 확인된 판매 규격을 볼 수 있습니다.</span>
+        {product ? <div className="lookup-package-alternative">
+          <strong>{product.brand} · {product.canonical_name}</strong>
+          {packages.length ? <span>{catalogPackageHeading(product)} · {packages.slice(0, 4).join(' · ')}{packages.length > 4 ? ` 외 ${packages.length - 4}개` : ''}</span>
+            : <span>검색 목록에 표시된 판매 규격이 없습니다.</span>}
+          <button className="state-retry" type="button" data-product-id={product.product_id} onClick={() => openDetail(product.product_id)}>제품 상세 보기</button>
+        </div> : <span>제품명만으로 다시 찾아 제품별 판매 규격을 확인할 수 있습니다.</span>}
         <button className="state-retry" type="button" onClick={() => { changeLookupQuery(nameQuery); focusLookupInput() }}>용량 빼고 검색</button>
         <button className="state-retry" type="button" onClick={focusLookupInput}>검색어 수정</button>
       </div>
@@ -1396,6 +1405,7 @@ export default function App() {
   function resultSummary() {
     if (error || loading || (mode === 'lookup' && !lookupQuery.trim())) return null
     if (lookupPackageIncomplete) return packageStatus === 'error' ? '판매 규격 조회 실패' : '판매 규격 확인 중'
+    if (mode === 'lookup' && !resultProducts.length && lookupNameMatches.length) return '입력한 판매 규격 미확인'
     if (mode === 'explore' && ingredientConditionsPending) return ingredientStatus === 'error' ? '원료 정보 조회 실패' : '원료 정보 확인 중'
     if (mode === 'explore' && energyPending) return energyError ? '열량 조회 실패 · 조건 유지 중' : '열량 확인 중'
     if (mode === 'explore' && activeConditions > 0 && !search.ingredientAvoidTerms?.length && resultProducts.length > 0) {

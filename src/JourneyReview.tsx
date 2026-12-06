@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ListIngredientSource } from './api'
-import { journeyCopyText, journeyRecordsStorageAvailable, type JourneyRecords, type RetainedCandidate } from './journey-records'
+import { journeyCopyText, journeyRecordsStorageAvailable, type ConfirmedSwitch, type JourneyRecords, type RetainedCandidate } from './journey-records'
 import { JourneyDialog } from './JourneyDialog'
 import IngredientQuestionsButton from './IngredientQuestions'
 import type { IngredientQuestions } from './ingredient-questions'
@@ -87,6 +87,11 @@ function savedIngredientEvidence({ context, explanation }: RetainedCandidate): s
     : undefined
 }
 
+function FeedingChangePair({ candidate, context }: Pick<ConfirmedSwitch, 'candidate' | 'context'>) {
+  return <p><strong>{context.current.brand} · {context.current.name} → {candidate.brand} · {candidate.name}</strong><br />
+    <span>교체 전 사용 규격 · {context.variantLabel || '미확인'}</span></p>
+}
+
 export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, storageAvailable, onNote, onRemove, onOutcome, onQuestions, onConfirmSwitch }: {
   ingredientSources: ReadonlyMap<string, ListIngredientSource | null>
   records: JourneyRecords; selectionKey: string; storageAvailable: boolean
@@ -119,7 +124,7 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
     <div className="journey-switch-confirmation" ref={changeSummary} tabIndex={-1}>
       {change ? <>
         <strong>{changeInCurrentContext ? '실제 교체 기록' : '이전 기준의 실제 교체 기록'}</strong>
-        <p>{change.context.current.brand} · {change.context.current.name} → {change.candidate.brand} · {change.candidate.name}</p>
+        <FeedingChangePair candidate={change.candidate} context={change.context} />
         <button className="secondary-action" type="button" onClick={() => setChangeAction({ id: null })}>교체 기록 지우기</button>
       </> : null}
     </div>
@@ -165,10 +170,10 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
       </div> : null}
     </div>{changeAction && (changeAction.id === null ? change : pendingCandidate) ? <JourneyDialog title={changeAction.id === null ? '교체 기록을 지울까요?' : '실제로 사료를 바꿨나요?'} onClose={() => setChangeAction(null)}>
       {pendingCandidate ? <>
-        <p><strong>{pendingCandidate.context.current.brand} · {pendingCandidate.context.current.name} → {pendingCandidate.candidate.brand} · {pendingCandidate.candidate.name}</strong></p>
+        <FeedingChangePair candidate={pendingCandidate.candidate} context={pendingCandidate.context} />
         <p>이미 이 사료로 바꿨다면 기록하세요. 비교 목록과 탐색 기준은 그대로입니다.</p>
-        {change ? <p>이 탭에 남아 있는 기존 교체 기록을 새 기록으로 바꿉니다.</p> : null}
-      </> : <p>실제 교체 기록만 지웁니다. 남긴 후보와 메모는 그대로입니다.</p>}
+        {change ? <div><p>이 탭의 기존 교체 기록을 새 기록으로 바꿉니다.</p><FeedingChangePair candidate={change.candidate} context={change.context} /></div> : null}
+      </> : change ? <><FeedingChangePair candidate={change.candidate} context={change.context} /><p>실제 교체 기록만 지웁니다. 남긴 후보와 메모는 그대로입니다.</p></> : null}
       <p className="journey-note">실제 교체 기록은 이 탭에만 보관하며 서버로 보내지 않습니다.</p>
       {changeAction.failed ? <p role="alert">{changeAction.id === null
         ? '브라우저가 삭제를 막았습니다. 저장된 교체 기록은 그대로입니다. 다시 시도하거나 닫을 수 있습니다.'

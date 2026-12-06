@@ -26,7 +26,7 @@ Current reading focus, reason and observed positives carry into comparison and a
 
 ## Self-reported feeding change
 
-In saved candidates, the guardian can explicitly confirm that they have already switched to a candidate. This is a separate tab-local record, not a shortlist event, purchase, recommendation, or automatic change to the current-food baseline. The last confirmed record shows both products, is included in the copy, and survives same-tab reload and removal of the shortlist entry. Replacing or deleting the record requires confirmation; restarting clears it. Existing keep-current/undecided actions still describe the review. The record never enters history, URLs or decision intake.
+In saved candidates, the guardian can explicitly confirm that they have already switched to a candidate. This is a separate tab-local record, not a shortlist event, purchase, recommendation, or automatic change to the current-food baseline. The last confirmed record shows both products and the earlier food’s package as captured at retention. This stays with the record when the current selection changes, survives same-tab reload and removal of the shortlist entry, and is included in the copy. No package is inferred for the replacement food. Confirmation shows the product pair and captured package; replacement or deletion also identifies the exact existing record before applying. Restarting clears it. Existing keep-current/undecided actions still describe the review. The record never enters history, URLs or decision intake.
 
 ## Candidate decision explanations
 

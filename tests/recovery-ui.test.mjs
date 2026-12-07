@@ -282,15 +282,19 @@ test('catalog 503 retries once, preserves LOOKUP query, and opens quick view', a
 
   assert.doesNotMatch(document.body.textContent, /인터넷 연결을 확인/, 'a server error is not reported as a connectivity diagnosis')
   const retryButton = button('다시 시도')
+  retryButton.focus()
   await act(async () => {
     retryButton.click()
     retryButton.click()
   })
   assert.equal(catalogCalls(), 2, 'duplicate retry must not create another catalog request')
   assert.match(document.body.textContent, /제품 데이터를 불러오는 중입니다/)
+  assert.equal(document.activeElement.id, 'research-results-title')
+  document.querySelector('.lookup-input').focus()
 
   await resolveInAct(retry, Response.json(rows))
   await waitForUi(() => all('.research-result-card').length === 1, 'lookup retry success')
+  assert.equal(document.activeElement, document.querySelector('.lookup-input'), 'late result must not steal focus')
   assert.equal(catalogCalls(), 2)
   assert.equal(document.querySelector('.lookup-input').value, 'Needle')
   assert.equal(button('제품 찾기').getAttribute('aria-current'), 'page')

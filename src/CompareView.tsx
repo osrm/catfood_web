@@ -387,8 +387,13 @@ function IngredientSourceDisclosure({ row, context }: { row: CompareIngredients 
     observation_scope: row.supplemental_observation_scope ?? undefined,
     is_current_resolved_formula: row.supplemental_is_current_resolved_formula,
   })
+  const supplementalScopeLabel = row.supplemental_observation_scope === 'variant'
+    ? '특정 포장 자료 (용량 미확인)'
+    : row.supplemental_observation_scope === 'formula' ? '배합 자료'
+      : row.supplemental_observation_scope === 'product' ? '제품 자료' : '자료 적용 범위 미확인'
   const supplementalContext = [
     supplementalMarket ? `${countryNames.of(supplementalMarket) ?? supplementalMarket} 자료` : '자료 국가 미확인',
+    supplementalScopeLabel,
     supplementalScope.needsCheck ? '한국 판매 제품과 같은 배합인지 미확인' : '',
   ].filter(Boolean).join(' · ')
   if (!primaryText && !supplementalText) return <span className="compare-muted">확인된 목록 없음</span>

@@ -17,6 +17,8 @@
 .journey-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }.journey-panel-heading strong { overflow-wrap:anywhere; }
 .journey-records .journey-panel-heading { flex-wrap:wrap; }
 .journey-records .journey-panel-heading > strong { flex:1 1 180px; min-width:0; }
+.journey-retained-heading { scroll-margin-block-start:16px; }
+.journey-retained-heading:focus-visible { outline:2px solid var(--atlas-primary,#23463c); outline-offset:3px; }
 .journey-records .journey-panel-heading > button { white-space:normal; }
 .compare-review-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:24px; margin:16px 40px; }
 .compare-stage > .journey-records { margin-left:40px; margin-right:40px; }

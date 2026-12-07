@@ -2,7 +2,7 @@ import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
-import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError, openJourneyRecords } from './JourneyReview'
+import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
@@ -1504,7 +1504,7 @@ export default function SwitchFlow({
       <p>현재 조건에서 제외된 제품입니다. 제품 정보는 볼 수 있지만 이번 비교에 새로 담거나 후보로 남길 수 없습니다.</p>
     </div>
     const explanation = explanationFor(product)
-    const retained = journey.retained.some((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === journeySelectionKey())
+    const retained = journey.retained.find((row) => row.active && row.candidate.productId === product.product_id && row.context.selectionKey === journeySelectionKey())
     const full = journey.retained.filter((row) => row.active).length >= 5
     return <div className="journey-retain"><strong>{product.brand} · {product.canonical_name}</strong>
       {currentProduct ? <p>지금 사료: {currentProduct.brand} · {currentProduct.canonical_name} · {currentVariantText}</p> : null}
@@ -1514,8 +1514,8 @@ export default function SwitchFlow({
         {evaluation.keepMatches.length ? <div><dt>유지할 점에서 확인</dt><dd>{evaluation.keepMatches.map(candidateRelationLabel).join(' · ')}</dd></div> : null}
         {evaluation.unknowns.length ? <div><dt>자료로 확인하지 못한 점</dt><dd>{evaluation.unknowns.map(candidateRelationLabel).join(' · ')}</dd></div> : null}
       </dl> : null}
-      <button className={retained ? 'secondary-action' : 'primary-action'} type="button" aria-controls={retained ? 'journey-records' : undefined} onClick={retained ? openJourneyRecords : () => retainCandidate(product)}>{retained ? '후보로 남김 · 기록 보기' : '후보로 남기기'}</button>
-      {full && !retained ? <p>5개를 남겼습니다. <button className="journey-inline-action" type="button" aria-controls="journey-records" onClick={openJourneyRecords}>남긴 후보 정리</button></p> : null}</div>
+      <button className={retained ? 'secondary-action' : 'primary-action'} type="button" aria-controls={retained ? retainedCandidateHeadingId(retained.id) : undefined} onClick={() => retained ? openJourneyRecords(retained.id) : retainCandidate(product)}>{retained ? '후보로 남김 · 기록 보기' : '후보로 남기기'}</button>
+      {full && !retained ? <p>5개를 남겼습니다. <button className="journey-inline-action" type="button" aria-controls="journey-records" onClick={() => openJourneyRecords()}>남긴 후보 정리</button></p> : null}</div>
   }
   function renderCandidateContext(product: CatalogProduct, selectTab: (tab: SwitchSessionState['detailTab']) => void) {
     const evaluation = candidates.find((item) => item.product.product_id === product.product_id)

@@ -666,6 +666,7 @@ export default function SwitchFlow({
   loading,
   error,
   initialQuery = '',
+  missingCurrent = false,
   packageStatus = 'loaded',
   onRetryPackages,
   session: controlledSession,
@@ -681,6 +682,7 @@ export default function SwitchFlow({
   loading: boolean
   error: string | null
   initialQuery?: string
+  missingCurrent?: boolean
   packageStatus?: CatalogPackageStatus
   onRetryPackages?: () => void
   session?: SwitchSessionState
@@ -1722,6 +1724,7 @@ export default function SwitchFlow({
 
           <h1>현재 먹이는 사료를 찾으세요.</h1>
           <p>제품과 포장을 고른 뒤, 바꿀 점과 유지할 점을 정합니다.</p>
+          {missingCurrent && !currentProductId ? <p role="status">저장된 현재 사료가 목록에 없어 검색 화면으로 돌아왔어요. 현재 사료를 다시 고르면 됩니다. 남긴 기록은 지우지 않았어요.</p> : null}
           <label className="switch-find-search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
             <input

@@ -722,6 +722,36 @@ test('SWITCH flags the exact searched bundle in the package chooser without sele
   assert.equal(all('.switch-sku-option').some(row=>row.textContent.includes('검색한 규격')),false)
 })
 
+test('a confirmed LOOKUP package match stays marked when detail starts SWITCH without selecting a package', async () => {
+  const pack=(id,units)=>({...variant(current.product_id,id,'85 g',units),package_weight_g:85,units_per_sale:units,sale_total_weight_g:85*units})
+  const packs=[pack('single',1),pack('bundle12',12),pack('bundle24',24)]
+  variantsByProduct.set(current.product_id,packs)
+  const mockFetch=globalThis.fetch
+  globalThis.fetch=window.fetch=(input,init)=>{
+    if(new URL(input instanceof Request ? input.url : String(input)).pathname.endsWith('/catalog_package_options')) return Promise.resolve(Response.json(packs))
+    return mockFetch(input,init)
+  }
+  const q=current.canonical_name+' 85g x 12개'
+  window.history.replaceState(null,'',`${BASE}?view=workspace&mode=lookup&q=${encodeURIComponent(q)}`)
+  await renderApp({preserveHistory:true})
+  await waitForUi(()=>document.querySelector('.research-package-match'),'confirmed LOOKUP package')
+  await click(document.querySelector(`[data-product-id="${current.product_id}"]`))
+  await click('상세 보기')
+  await waitForUi(()=>document.querySelector('.detail-stage'),'product detail')
+  await click('이 사료에서 후보 찾기')
+  await waitForUi(()=>all('.switch-sku-option').length===3,'package chooser')
+  assert.equal(session().query,q)
+  assert.equal(session().currentProductId,current.product_id)
+  assert.equal(session().variantSelection.kind,'unselected')
+  const marked=all('.switch-sku-option').filter(row=>row.textContent.includes('검색한 규격'))
+  assert.equal(marked.length,1)
+  assert.match(marked[0].textContent,/85 g × 12/)
+  assert.equal(marked[0].getAttribute('aria-pressed'),'false')
+  assert.equal(exactButton('다음 →').disabled,true)
+  await browserBack(()=>document.querySelector('.detail-stage'),'returns to original detail query')
+  assert.equal(new URL(window.location.href).searchParams.get('q'),q)
+})
+
 test('SWITCH candidate search scans the full evaluated pool and preserves comparison state, paging, and keyboard return focus', async () => {
   const bulk = Array.from({ length: 50 }, (_, index) => product(
     `product_search_${String(index).padStart(2, '0')}`,

@@ -1069,7 +1069,11 @@ export default function App() {
     switchHistoryEntryRef.current = null
     const next = createInitialSwitchSession('', crypto.randomUUID())
     next.currentProductId = product.product_id
-    next.query = `${product.brand} ${product.canonical_name}`
+    // Preserve a verified LOOKUP package cue, without turning it into a usage selection.
+    const matchedLookupPackage = mode === 'lookup' && packageStatus === 'loaded'
+      && lookupResults.some(row => row.product_id === product.product_id)
+      && matchingPackageLabels(product.available_package_labels ?? [], lookupQuery).size > 0
+    next.query = matchedLookupPackage ? lookupQuery : `${product.brand} ${product.canonical_name}`
     next.step = 'sku'
     restoreSwitchSession(next)
     setPendingSwitchProductId(null)

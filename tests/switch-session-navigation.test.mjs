@@ -1180,7 +1180,10 @@ test('restored actual SKU reports variant API failure and retries without becomi
   assert.deepEqual(session().compareIds, [candidateA.product_id])
   assert.match(document.querySelector('.switch-compare-dock')?.textContent ?? '', /전환 습식 A/)
 
-  await click(document.querySelector('.switch-variant-status .state-retry'))
+  const retry = document.querySelector('.switch-variant-status .state-retry')
+  retry.focus()
+  await click(retry)
+  assert.equal(document.activeElement, document.querySelector('.switch-results-title h1'))
   await waitForUi(() => (document.querySelector('.switch-session-bar')?.textContent ?? '').includes('1 kg'), 'restored variant retry success')
   assert.equal(document.querySelector('.switch-variant-status[role="alert"]'), null)
   assert.equal(session().variantSelection.kind, 'variant')

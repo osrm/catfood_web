@@ -1027,7 +1027,15 @@ export default function SwitchFlow({
       return <div className="switch-state-message switch-variant-status">선택한 판매 규격을 확인하는 중입니다.</div>
     }
     if (variantError) {
-      return <div className="switch-state-message switch-variant-status is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={() => loadVariants(currentProduct.product_id)}>다시 시도</button></div>
+      return <div className="switch-state-message switch-variant-status is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={event => {
+        if (document.activeElement === event.currentTarget) {
+          const shell = event.currentTarget.closest('.switch-workflow-shell')
+          const target = shell?.querySelector<HTMLElement>('.switch-results-title h1, .switch-step-header h1, .compare-header h1')
+            ?? shell?.querySelector<HTMLElement>('.switch-task-navigation')
+          target?.focus()
+        }
+        loadVariants(currentProduct.product_id)
+      }}>다시 시도</button></div>
     }
     return null
   }
@@ -1691,7 +1699,7 @@ export default function SwitchFlow({
   }
 
   function renderNavigation() {
-    return <div className="switch-task-navigation">
+    return <div className="switch-task-navigation" tabIndex={-1} role="group" aria-label="교체 비교 진행 상태">
       <SwitchTopbar productCount={products.length} loading={loading} error={error} onHome={onHome} onModeChange={onModeChange} onRestart={restartTask} />
       {renderVariantRestoreStatus()}
     </div>
@@ -1907,7 +1915,7 @@ export default function SwitchFlow({
         <main className="switch-step-main">
           <div className="switch-step-header">
             <span>바꿀 점</span>
-            <h1>무엇을 바꾸고 싶나요?</h1>
+            <h1 tabIndex={-1}>무엇을 바꾸고 싶나요?</h1>
             <p>달라졌으면 하는 점을 골라주세요.</p>
             {showBrowseFirst ? <button className="journey-inline-action" type="button" onClick={applySwitchCriteria}>후보부터 보기 →</button> : null}
           </div>
@@ -2225,7 +2233,7 @@ export default function SwitchFlow({
     return (
       <main className={`switch-results-stage switch-results-language switch-results-prototype${purposeFocus ? ' is-purpose-led' : ''}`}>
         <div className="switch-session-bar">
-          <div className="switch-results-title"><h1>다음 사료 살펴보기</h1>{reviewShortcut}</div>
+          <div className="switch-results-title"><h1 tabIndex={-1}>다음 사료 살펴보기</h1>{reviewShortcut}</div>
           <div className="switch-session-current">
             <span>지금 먹이는 사료</span>
             <div className="switch-session-current-product">

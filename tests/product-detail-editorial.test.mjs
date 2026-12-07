@@ -636,6 +636,7 @@ test('overview falls back to a full ingredient count when no summary facts exist
 test('overview keeps package details unless the API confirms a matching single unit', async () => {
   const cases = [
     { key: 'bundle', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 6, sale_total_weight_g: 486 },
+    { key: 'conflict', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 12, sale_total_weight_g: 972 },
     { key: 'unknown-status', package_size_text: '82 g', sales_bundle_status: null, package_weight_g: 82, units_per_sale: 1, sale_total_weight_g: 82 },
     { key: 'unknown-weight', package_size_text: '83 g', sales_bundle_status: 'not_a_bundle', package_weight_g: null, units_per_sale: 1, sale_total_weight_g: 83 },
     { key: 'mismatched-weight', package_size_text: '84 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 84, units_per_sale: 1, sale_total_weight_g: 94 },
@@ -649,8 +650,14 @@ test('overview keeps package details unless the API confirms a matching single u
       root.render(createElement(app.ProductDetail, { key: values.key, product: target, onClose() {} }))
       await Promise.resolve()
     })
-    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}`)
+    const conflict = values.key === 'conflict'
+    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}${conflict ? ' · 묶음 수량 확인 필요' : ''}`)
     assert.ok([...document.querySelectorAll('summary')].some((node) => node.textContent.includes('판매 단위와 총중량')))
+    if (conflict) {
+      const row = document.querySelector('.detail-variant-row')
+      assert.match(row.textContent, /81 g × 6.*12개 · 표기와 다름.*묶음 수량 확인 후 판단/s)
+      assert.doesNotMatch(row.textContent, /972 g/)
+    }
   }
 })
 

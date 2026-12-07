@@ -1,4 +1,4 @@
-import { packageLabelWithCount, variantSaleLabel } from './package-evidence'
+import { PACKAGE_COUNT_UNVERIFIED, packageLabelWithCount, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -1378,6 +1378,8 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
   function highlightFacts(product: CatalogProduct): HighlightFact[] {
     const chosen = new Set(criteriaLabels.flatMap(value => value.split(' · ')))
     const representativeOnly = hasRepresentativePackageOnly(product)
+    const packageLabel = representativePackageLabel(product)
+    const packageCountUnverified = packageLabel.includes(PACKAGE_COUNT_UNVERIFIED)
     const fields: Array<[OverviewField, string, boolean]> = [
       ['feedType', '사료 형태', Boolean(product.feed_type)],
       ['lifeStage', '대상 연령', Boolean(product.life_stage)],
@@ -1386,10 +1388,12 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       ['recipeFamilies', '레시피 종류', Boolean(product.recipe_families.length)],
       ['recipeDetails', '주요 레시피', Boolean(product.recipe_details.length)],
       ['grainFree', 'Grain-Free 표기', product.official_recipe_traits.includes('grain_free')],
-      ['packages', '판매 규격', !representativeOnly && Boolean(product.available_package_labels?.length || product.representative_package_size_text)],
+      ['packages', '판매 규격', !representativeOnly && !packageCountUnverified && Boolean(product.available_package_labels?.length || product.representative_package_size_text?.trim())],
     ]
     return [{ key: 'brand', label: '브랜드', value: product.brand, known: Boolean(product.brand), priority: criteriaLabels.some(label => /브랜드/.test(label)) }, ...fields.map(([key, label, known]) => {
-      const value = known || (key === 'packages' && representativeOnly) ? String(overviewValue(product, key)).split(' · ').sort().join(' · ') : '미확인'
+      const value = key === 'packages' && packageCountUnverified
+        ? packageLabel
+        : known || (key === 'packages' && representativeOnly) ? String(overviewValue(product, key)).split(' · ').sort().join(' · ') : '미확인'
       return { key, label, value, known, priority: chosen.has(label) || value.split(' · ').some(part => chosen.has(part)) }
     })]
   }

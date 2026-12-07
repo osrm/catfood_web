@@ -305,13 +305,13 @@ async function renderApp({ preserveHistory = false } = {}) {
   await waitForUi(() => document.body.textContent.includes(`제품 ${catalogProducts.length}개`) || document.body.textContent.includes('연결 오류'), 'catalog settles')
 }
 
-async function remountApp() {
+async function remountApp(ready = () => document.body.textContent.includes(`제품 ${catalogProducts.length}개`) || document.body.textContent.includes('연결 오류')) {
   await act(async () => root.unmount())
   root = null
   document.body.innerHTML = '<div id="root"></div>'
   root = createRoot(document.getElementById('root'))
   await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => document.body.textContent.includes(`제품 ${catalogProducts.length}개`) || document.body.textContent.includes('연결 오류'), 'remounted catalog settles')
+  await waitForUi(ready, 'remounted catalog settles')
 }
 
 async function chooseCurrent(productName = current.canonical_name) {
@@ -1201,8 +1201,24 @@ test('restored actual SKU reports variant API failure and retries without becomi
   assert.equal(session().variantSelection.variantId, 'variant_current_1')
   assert.deepEqual(session().compareIds, [candidateA.product_id])
 
+  // Restoring candidate detail must not hide recovery for the current food.
+  app.writeSwitchSession({ ...session(), detailProductId: candidateA.product_id, detailTab: 'ingredients' }, sessionStorage)
+  window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
+  failVariantCount = 1
+  await remountApp(() => document.querySelector('.detail-stage'))
+  await waitForUi(() => document.querySelector('.detail-stage .switch-variant-status button'), 'current package retry inside candidate detail')
+  const detailRetry = document.querySelector('.detail-stage .switch-variant-status button')
+  assert.equal(detailRetry.textContent, '현재 사료 판매 규격 다시 불러오기')
+  detailRetry.focus()
+  await click(detailRetry)
+  assert.equal(document.activeElement, document.querySelector('.detail-identity h1'))
+  assert.equal(session().detailProductId, candidateA.product_id)
+  assert.equal(session().detailTab, 'ingredients')
+  assert.equal(session().variantSelection.variantId, 'variant_current_1')
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
+
   // The same saved ID is not enough to advance from the package chooser.
-  app.writeSwitchSession({ ...session(), step: 'sku' }, sessionStorage)
+  app.writeSwitchSession({ ...session(), step: 'sku', detailProductId: null }, sessionStorage)
   window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
   failVariantCount = 1
   await remountApp()

@@ -104,10 +104,11 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   onNote: (id: string, value: string) => boolean; onRemove: (id: string) => void
   onOutcome: (kind: 'keep_current' | 'undecided') => void
   onConfirmSwitch: (retainedId: string | null) => boolean
-  onQuestions?: (id: string, value?: IngredientQuestions) => void
+  onQuestions?: (id: string, value?: IngredientQuestions) => boolean
 }) {
   const [copy, setCopy] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [questionDeleteErrorId, setQuestionDeleteErrorId] = useState<string | null>(null)
   const [changeAction, setChangeAction] = useState<{ id: string | null; failed?: boolean } | null>(null)
   const changeSummary = useRef<HTMLDivElement>(null)
   const recordsPanel = useRef<HTMLDetailsElement>(null)
@@ -176,8 +177,17 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
           <button className="journey-inline-action" type="button" onClick={() => setEditingId(row.id)}>후보 메모 {row.note ? '수정' : '쓰기'}</button>
         </details>
         <div className="saved-ingredient-questions">{row.checkQuestions ? <><strong>확인하려고 남긴 질문</strong><p>직접 확인할 때 사용할 질문 초안입니다.</p><p>질문을 남길 때 살펴본 자료 · {row.checkQuestions.source}</p><ol>{row.checkQuestions.items.map(item => <li key={item}>{item}</li>)}</ol></> : null}
-          <IngredientQuestionsButton product={row.candidate} source={ingredientSources.get(row.candidate.productId)} saved={row.checkQuestions} avoidLabels={row.context.criteria.filter(item => item.axis === 'ingredient' && item.role === 'ingredient_avoid').map(item => INGREDIENT_AVOID_LABELS[item.value] ?? item.value)} onSave={onQuestions ? value => onQuestions(row.id, value) : undefined} />
-          {row.checkQuestions && onQuestions ? <button className="journey-inline-action" type="button" onClick={() => onQuestions(row.id)}>저장한 질문 지우기</button> : null}
+          <IngredientQuestionsButton product={row.candidate} source={ingredientSources.get(row.candidate.productId)} saved={row.checkQuestions} avoidLabels={row.context.criteria.filter(item => item.axis === 'ingredient' && item.role === 'ingredient_avoid').map(item => INGREDIENT_AVOID_LABELS[item.value] ?? item.value)} onSave={onQuestions ? value => {
+            const saved = onQuestions(row.id, value)
+            if (saved && questionDeleteErrorId === row.id) setQuestionDeleteErrorId(null)
+            return saved
+          } : undefined} />
+          {row.checkQuestions && onQuestions ? <button className="journey-inline-action" type="button" onClick={(event) => {
+            if (!onQuestions(row.id)) { setQuestionDeleteErrorId(row.id); return }
+            setQuestionDeleteErrorId(null)
+            if (document.activeElement === event.currentTarget) event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.ingredient-questions-button')?.focus()
+          }}>저장한 질문 지우기</button> : null}
+          {row.checkQuestions && questionDeleteErrorId === row.id ? <p role="alert">질문을 지우지 못했습니다. 저장한 질문은 그대로입니다. 다시 시도해 주세요.</p> : null}
         </div>
         {change?.retainedId !== row.id && row.candidate.productId !== row.context.current.productId ? <button className="secondary-action journey-switch-action" type="button" aria-label={`이 사료로 바꿨다고 기록: ${row.candidate.brand} · ${row.candidate.name}`} onClick={() => setChangeAction({ id: row.id })}>이 사료로 바꿨다고 기록</button> : null}
       </li>

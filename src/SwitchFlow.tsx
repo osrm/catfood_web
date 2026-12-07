@@ -644,15 +644,16 @@ function incompletePackageSearch(products: CatalogProduct[], query: string, stat
   return name && lookupCatalog(products, name).length ? name : null
 }
 
-function PackageSearchRecovery({ failed, onRetry, onNameOnly }: {
-  failed: boolean
+function PackageSearchRecovery({ status, onRetry, onNameOnly }: {
+  status: CatalogPackageStatus
   onRetry?: () => void
   onNameOnly: () => void
 }) {
+  const failed = status === 'error'
   return <div className="switch-state-message">
     <div role={failed ? 'alert' : 'status'}>
-      <strong>{failed ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
-      <p>규격이 맞는지는 아직 확인할 수 없습니다. 제품명만으로는 지금 검색할 수 있습니다.</p>
+      <strong>{status === 'loaded' ? '입력한 판매 규격을 확인하지 못했습니다.' : failed ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
+      <p>{status === 'loaded' ? '제품명으로 다시 찾은 뒤 먹이는 포장을 고를 수 있습니다.' : '규격이 맞는지는 아직 확인할 수 없습니다. 제품명만으로는 지금 검색할 수 있습니다.'}</p>
     </div>
     {failed && onRetry ? <button className="state-retry" type="button" onClick={onRetry}>판매 규격 다시 불러오기</button> : null}
     <button className="state-retry" type="button" onClick={onNameOnly}>용량 빼고 검색</button>
@@ -916,6 +917,13 @@ export default function SwitchFlow({
 
   const currentWithoutPackage = useMemo(() => incompletePackageSearch(products, query, packageStatus), [products, query, packageStatus])
   const searchResults = useMemo(() => currentWithoutPackage ? [] : lookupCatalog(products, query).slice(0, 80), [products, query, currentWithoutPackage])
+
+  const currentNameOnly = useMemo(() => {
+    if (currentWithoutPackage) return currentWithoutPackage
+    if (packageStatus !== 'loaded' || searchResults.length) return null
+    const name = lookupQueryWithoutPackage(query)
+    return name && lookupCatalog(products, name).length ? name : null
+  }, [currentWithoutPackage, packageStatus, searchResults.length, query, products])
 
   const ingredientTerms = useMemo(() => {
     const values = new Set<string>()
@@ -1687,15 +1695,15 @@ export default function SwitchFlow({
           <div className="switch-find-results">
             <div className="switch-find-results-heading">
               <strong>검색 결과</strong>
-              <span>{currentWithoutPackage ? null : query.trim() ? `${searchResults.length}개 표시` : '브랜드 또는 제품명의 일부를 입력하세요.'}</span>
+              <span>{currentNameOnly ? null : query.trim() ? `${searchResults.length}개 표시` : '브랜드 또는 제품명의 일부를 입력하세요.'}</span>
             </div>
             <div className="switch-find-results-list">
               {error ? <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={onRetryCatalog}>다시 시도</button></div> : null}
               {loading ? <div className="switch-state-message">제품 데이터를 불러오는 중입니다.</div> : null}
-              {!loading && !error && currentWithoutPackage ? <PackageSearchRecovery failed={packageStatus === 'error'}
+              {!loading && !error && currentNameOnly ? <PackageSearchRecovery status={packageStatus}
                 onRetry={onRetryPackages ? () => { currentSearchInputRef.current?.focus(); onRetryPackages() } : undefined}
-                onNameOnly={() => { if (currentProductId) resetCurrentProduct(); setQuery(currentWithoutPackage); currentSearchInputRef.current?.focus() }} /> : null}
-              {!loading && !error && !currentWithoutPackage && query.trim() && searchResults.length === 0 ? <div className="switch-state-message"><strong>검색 결과가 없습니다.</strong><span>검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요.</span><span>정보 확인 중인 일부 제품은 현재 검색 결과에서 제외되어 있어, 제품명을 정확히 입력해도 보이지 않을 수 있습니다.</span></div> : null}
+                onNameOnly={() => { if (currentProductId) resetCurrentProduct(); setQuery(currentNameOnly); currentSearchInputRef.current?.focus() }} /> : null}
+              {!loading && !error && !currentNameOnly && query.trim() && searchResults.length === 0 ? <div className="switch-state-message"><strong>검색 결과가 없습니다.</strong><span>검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요.</span><span>정보 확인 중인 일부 제품은 현재 검색 결과에서 제외되어 있어, 제품명을 정확히 입력해도 보이지 않을 수 있습니다.</span></div> : null}
               {searchResults.map((product) => (
                 <button
                   className={currentProductId === product.product_id ? 'switch-find-result is-selected' : 'switch-find-result'}
@@ -2267,7 +2275,7 @@ export default function SwitchFlow({
               </div> : null}
               {lowerEnergyActive && nameMatchedCandidates.length > 0 && unfilteredCandidates.length === 0 ? <div className="switch-state-message"><strong>이 범위에서 낮은 표기 열량의 후보를 찾지 못했습니다.</strong><span>검색어와 다른 조건은 그대로 두고 열량 좁히기만 해제할 수 있습니다.</span><button type="button" onClick={() => { setLowerEnergyFilter(false); candidateSearchInputRef.current?.focus() }}>열량 좁히기만 해제</button></div> : null}
               {candidates.length === 0 ? <div className="switch-state-message"><strong>조건에 맞는 후보가 없습니다.</strong><span>바꿀 점이나 유지할 점을 수정해 보세요.</span><button className="state-retry" type="button" onClick={() => { requestExplicitScroll('change'); updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step') }}>조건 수정</button></div> : null}
-              {candidateWithoutPackage ? <PackageSearchRecovery failed={packageStatus === 'error'}
+              {candidateWithoutPackage ? <PackageSearchRecovery status={packageStatus}
                 onRetry={onRetryPackages ? () => { candidateSearchInputRef.current?.focus(); onRetryPackages() } : undefined}
                 onNameOnly={() => { setCandidateSearch(candidateWithoutPackage); setVisibleCandidateCount(40); candidateSearchInputRef.current?.focus() }} /> : null}
               {candidates.length > 0 && candidateSearchActive && !candidateWithoutPackage && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>{candidateBrowseActive ? '좁힌 범위에서 이름 검색 결과가 없습니다.' : '이름 검색 결과가 없습니다.'}</strong><span>검색어를 지우거나 좁힌 항목을 해제해 후보를 다시 살펴보세요.</span></div> : null}

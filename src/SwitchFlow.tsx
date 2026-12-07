@@ -1,3 +1,4 @@
+import { packageLabelWithCount } from './package-evidence'
 import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
@@ -212,11 +213,9 @@ function formatWeight(value: number | null | undefined): string | null {
 function representativePackageLabel(product: CatalogProduct): string {
   const packageLabels = product.available_package_labels ?? []
   if (packageLabels.length > 0) return packageLabels.join(' · ')
-  const size = product.representative_package_size_text ?? '판매 규격 미확인'
-  const units = product.representative_units_per_sale ?? null
-  const total = formatWeight(product.representative_sale_total_weight_g)
-  const label = units && units > 1 ? `${size} × ${units}${total ? ` · 총 ${total}` : ''}` : size
-  return hasRepresentativePackageOnly(product) ? `${label} (대표 규격)` : label
+  const size = packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale,
+    formatWeight(product.representative_sale_total_weight_g)) ?? '판매 규격 미확인'
+  return hasRepresentativePackageOnly(product) ? `${size} (대표 규격)` : size
 }
 
 function ProductImage({ product, className }: { product: CatalogProduct; className: string }) {
@@ -286,12 +285,8 @@ function CriterionSection({ title, hint, selectionHint, children }: { title: str
 
 function variantLabel(variant: ProductVariant | null, includeTotal = true): string {
   if (!variant) return '사용 규격 모름'
-  const size = variant.package_size_text || '규격 표기 미확인'
-  if (variant.units_per_sale && variant.units_per_sale > 1) {
-    const total = includeTotal ? formatWeight(variant.sale_total_weight_g) : null
-    return `${size} × ${variant.units_per_sale}${total ? ` · 총 ${total}` : ''}`
-  }
-  return size
+  const size = variant.package_size_text?.trim() || (variant.package_weight_g != null ? formatWeight(variant.package_weight_g) : null)
+  return packageLabelWithCount(size, variant.units_per_sale, includeTotal ? formatWeight(variant.sale_total_weight_g) : null) ?? '규격 표기 미확인'
 }
 
 function currentStepIndex(step: SwitchStep): number {

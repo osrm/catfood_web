@@ -166,7 +166,7 @@ function packageLabelAmount(label: string): PackageAmount | null {
   const text = label.trim()
   const size = PACKAGE_LABEL_SIZE.exec(text)
   if (!size) return null
-  const bundle = /^\s*[×x]\s*([1-9]\d*)$/i.exec(text.slice(size[0].length))
+  const bundle = /^\s*[×x]\s*([1-9]\d*)(?:\s*개(?:입)?)?$/i.exec(text.slice(size[0].length))
   return packageAmount(size[1], size[2].toLowerCase(), bundle?.[1])
 }
 

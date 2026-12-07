@@ -29,8 +29,8 @@ try {
     page.on('requestfailed', r => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') report.failedRequests.push({ width, url: r.url(), error: r.failure()?.errorText }) })
     page.on('request', r => assert.doesNotMatch(r.url() + (r.postData() || ''), /QA_PRIVATE_/))
     const button = name => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
-    async function waitThroughRetry(target, retryName, phase) {
-      const retry = button(retryName)
+    async function waitThroughRetry(target, retryName, phase, scope = page) {
+      const retry = scope.getByRole('button', { name: retryName, exact: true }).filter({ visible: true }).first()
       await target.or(retry).first().waitFor({ timeout: 45000 })
       if (!await target.isVisible() && await retry.isVisible()) {
         report.recoveries ??= []
@@ -111,7 +111,11 @@ try {
     await capture('home')
     await (await button('먹이던 사료와 비교하기 →')).click()
     await page.locator('.switch-find-search input').fill('AATU')
-    await page.locator('.switch-find-result').filter({ hasText: /연어/ }).first().click({ timeout: 45000 })
+    const currentFood = page.locator('.switch-find-result').filter({ hasText: /연어/ }).first()
+    const catalogError = page.locator('.switch-find-results-list .switch-state-message[role="alert"]')
+    // Exercise the same visible recovery once; the real current food must still appear.
+    await waitThroughRetry(currentFood, '다시 시도', 'current-catalog', catalogError)
+    await currentFood.click()
     const sku = page.locator('.switch-sku-option').filter({ hasText: /1\s*kg|1[,.]?000\s*g/i }).first()
     await waitThroughRetry(sku, '다시 시도', 'package')
     await sku.click()
@@ -210,4 +214,4 @@ try {
   if (page && !page.isClosed()) { report.failureText = await page.locator('body').innerText(); await page.screenshot({ path: `${OUT}/failure.png` }) }
   throw error
 } finally { await browser.close(); await writeFile(`${OUT}/report.json`, JSON.stringify(report, null, 2)) }
-console.log(JSON.stringify({ views: report.views.length, observations: report.observations, errors: report.errors, failedRequests: report.failedRequests, blockedWrites: report.blockedWrites }, null, 2))
+console.log(JSON.stringify({ views: report.views.length, recoveries: report.recoveries ?? [], observations: report.observations, errors: report.errors, failedRequests: report.failedRequests, blockedWrites: report.blockedWrites }, null, 2))

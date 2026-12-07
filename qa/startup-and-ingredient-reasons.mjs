@@ -5,21 +5,37 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_
 const BASE=process.env.CANDIDATE_URL || 'http://127.0.0.1:4173/'
 const OUT=process.env.OUT_DIR || 'startup-ingredient-output'
 await mkdir(OUT,{recursive:true})
-const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,views:{},blockedWrites:[],injectedFailures:[],network:[],errors:[],sourceReads:[],sourceResponses:[],sourceRecoveries:[],catalogRecoveries:[]}
+const report={base:BASE,sourceSha:process.env.CANDIDATE_SHA,views:{},blockedWrites:[],injectedFailures:[],network:[],errors:[],sourceReads:[],sourceResponses:[],sourceRecoveries:[],catalogRecoveries:[],ingredientFactResponses:[]}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || '/usr/bin/google-chrome'})
 let page
 try {
   for(const width of [390,1440]) {
     const context=await browser.newContext({viewport:{width,height:1000},serviceWorkers:'block'})
     let failBoot=true,failSources=false,catalogTimeoutsRemaining=0,replayCatalog=null
+    const liveFactsPages=new Map(), liveFactsBodies=[]
+    let captureFacts=true
     let releaseBootAssets
     const bootAssetsHeld = new Promise(resolve => { releaseBootAssets = resolve })
     const isCatalogRead=req=>req.method()==='GET'&&req.url().includes('/rest/v1/effective_product_catalog_summary?')&&req.url().includes('representative_package_size_text')
+    const isCatalogFactsRead=req=>{
+      if(req.method()!=='GET')return false
+      const url=new URL(req.url()), query=url.searchParams
+      return url.pathname.endsWith('/effective_product_catalog_summary') &&
+        !query.has('product_id') && query.has('offset') &&
+        query.get('select')?.split(',').includes('ingredient_term_result_count')
+    }
     page=await context.newPage()
     page.on('pageerror',e=>report.errors.push(String(e)))
     page.on('requestfailed',r=>report.network.push({width,url:r.url(),failure:r.failure()}))
     page.on('response', response => {
       const url = new URL(response.url())
+      if(isCatalogFactsRead(response.request())){
+        report.ingredientFactResponses.push({width,offset:url.searchParams.get('offset'),status:response.status(),replayed:Boolean(replayCatalog)})
+        if(captureFacts&&response.ok())liveFactsBodies.push(response.json().then(rows=>{
+          if(!Array.isArray(rows))return
+          liveFactsPages.set(response.url(),rows)
+        }).catch(()=>{}))
+      }
       if (url.pathname.endsWith('/rpc/list_product_ingredient_sources') || url.pathname.endsWith('/compare_product_ingredients')) {
         report.sourceResponses.push({width,endpoint:url.pathname.split('/').at(-1),status:response.status()})
       }
@@ -40,6 +56,10 @@ try {
           return route.fulfill({status:500,headers,json:{code:'57014',message:'canceling statement due to statement timeout'}})
         }
         if(replayCatalog)return route.fulfill({headers,json:replayCatalog})
+      }
+      if(replayCatalog&&isCatalogFactsRead(req)){
+        assert.ok(liveFactsPages.has(url),'expected exact previously read ingredient facts page')
+        return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:liveFactsPages.get(url)})
       }
       if(url.includes('/rest/v1/rpc/list_product_ingredient_sources?')||url.includes('/rest/v1/compare_product_ingredients?')){
         const params=new URL(url).searchParams
@@ -113,7 +133,11 @@ try {
     await unknown.locator('.result-relations').waitFor()
     await capture('unknown-card','.result-evidence-group.is-unverified .research-result-card')
     const idsBefore=await page.locator('.research-result-card').evaluateAll(nodes=>nodes.map(node=>node.dataset.productId).sort())
-    // Isolate the injected failures while still using this run's real catalog rows.
+    // Isolate the injected failures using this run's real catalog and ingredient facts.
+    // The verdict above already required these facts and the original exact evidence.
+    captureFacts=false
+    await Promise.all(liveFactsBodies)
+    assert.ok(liveFactsPages.size>0,'initial live ingredient facts were captured')
     replayCatalog=liveCatalog
     catalogTimeoutsRemaining=2
     await page.reload({waitUntil:'domcontentloaded'})

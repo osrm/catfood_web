@@ -1125,7 +1125,7 @@ export default function SwitchFlow({
     const sourceStatus = currentSource.status === 'loaded' ? candidateSourceStatus : currentSource.status === 'error' || candidateSourceStatus === 'error' ? 'error' : 'loading'
     return currentProduct && purposeFocus ? candidateExplanation({ current: currentProduct, candidate: product, conditions, focus: purposeFocus,
       beforeSource: currentSource.byProduct.get(currentProduct.product_id), afterSource: listReasons.byProduct.get(product.product_id), sourceStatus,
-      currentVariantId, beforeEnergy: currentEnergy, afterEnergy: energy.byProduct.get(product.product_id), energyStatus: energy.status }) : undefined
+      currentVariantId, beforeEnergy: currentEnergy, afterEnergy: energy.byProduct.get(product.product_id), energyStatus: candidateEnergyOpen ? energy.status : 'closed' }) : undefined
   }
   function retryInlineCandidateEvidence(event: MouseEvent<HTMLButtonElement>, retry: () => void) {
     // A focused retry button disappears while its read is pending. Move to

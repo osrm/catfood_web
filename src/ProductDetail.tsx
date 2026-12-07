@@ -525,6 +525,9 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                     {glanceRows.map(([label, key, value, qualifier]) => <div key={key}><dt>{label}</dt><dd>{nutrientValue(value, qualifier)}{!basisFirst && nutritionInterpretationNote(nutrition, key) ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, key)}</small> : null}</dd></div>)}
                   </dl>
                   {basisFirst && glanceRows.length ? <p className="detail-evidence-context">{nutrition?.basis_specific_nutrition_basis === 'dry_matter' ? '영양 비율은 수분을 제외한 값입니다.' : basisContext(nutrition)}</p> : null}
+                  {nutrition.observation_scope === 'variant' || nutrition.observation_scope === 'formula' || (nutrition.market_code && nutrition.market_code !== 'KR') ? <p className="detail-evidence-context detail-overview-nutrition-source">
+                    {nutrition.supplemental_nutrition_fields?.length ? '기본 영양 자료' : '영양 자료'} · {evidenceContext(nutrition, variants, Boolean(errors.variants), loading.variants)}
+                  </p> : null}
                   <button className="detail-inline-link" type="button" onClick={() => selectTab('nutrition', true)}>영양 보기 →</button>
                 </> : <div className="detail-empty">확인된 영양 정보가 없습니다.</div>}
               </div>

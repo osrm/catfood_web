@@ -704,6 +704,9 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   }
   await render()
   assert.equal(document.querySelector('.detail-package-summary')?.textContent, '한국 판매 규격 · 85 g · 85 g × 6 · 85 g × 12')
+  const overviewScope = document.querySelector('.detail-overview-nutrition-source')
+  assert.match(overviewScope.textContent, /85 g × 6 제품에서 확인/)
+  assert.doesNotMatch(overviewScope.textContent, /85 g × 12|85 g 제품에서 확인/)
   await click('영양')
   assert.match(document.querySelector('.detail-nutrition-source-disclosure').textContent, /85 g × 6 제품에서 확인/)
   await click('원재료')

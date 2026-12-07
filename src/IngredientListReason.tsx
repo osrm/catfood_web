@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react'
 import { fetchListIngredientSources, type ListIngredientSource } from './api'
 import { ingredientDisclosureReading, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
 import './ingredient-list-reason.css'
@@ -44,7 +44,7 @@ export function useIngredientListReasons(productIds: string[]) {
   return { status, sources, byProduct, isLoaded: (id: string) => sources.has(id), retry: () => setAttempt(value => value + 1) }
 }
 
-export function IngredientReasonStatus({ status, onRetry }: { status: string; onRetry: () => void }) {
+export function IngredientReasonStatus({ status, onRetry }: { status: string; onRetry: MouseEventHandler<HTMLButtonElement> }) {
   if (status === 'loaded') return null
   return <div className="ingredient-reason-status" role={status === 'error' ? 'alert' : 'status'}>
     <span>{status === 'error' ? '원료표의 추가 안내를 불러오지 못했습니다.' : '원료표의 추가 확인 사항을 불러오는 중입니다.'}</span>

@@ -1797,11 +1797,12 @@ export default function SwitchFlow({
   function renderSkuStep() {
     if (!currentProduct) return null
     const matchedPackageLabels = matchingPackageLabels(variants.map(variant => variantLabel(variant, false)), query)
+    const hasConfirmedSelection = !variantLoading && !variantError && selectedVariant?.product_id === currentProduct.product_id
     return <section className="switch-sku-step switch-inline-packages" aria-label="사용 중인 포장">
       <h2 ref={packageHeadingRef} tabIndex={-1}>먹이는 포장을 골라주세요.</h2>
           <section className="switch-sku-list">
             {variantLoading ? (
-              <div className="switch-state-message">판매 규격을 불러오는 중입니다.</div>
+              <div className="switch-state-message" role="status">판매 규격을 불러오는 중입니다.</div>
             ) : variantError ? (
               <div className="switch-state-message is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={event => {
                 // The retry control disappears while loading; return to the chooser, not the page start.
@@ -1826,9 +1827,10 @@ export default function SwitchFlow({
               </button>
             ))}
           </section>
+          {currentVariantId && !hasConfirmedSelection ? <p className="switch-option-empty">이전에 고른 규격은 판매 규격을 다시 확인하면 사용할 수 있습니다.</p> : null}
           <div className="switch-step-actions">
             <button className="switch-secondary-action" type="button" onClick={() => { requestExplicitScroll('change'); setSessionField('variantSelection', { kind: 'unknown', variantId: null }); setStep('change', 'push', 'step') }}>사용 규격을 모르겠어요</button>
-            <button className="switch-primary-action" type="button" disabled={!currentVariantId} onClick={() => { requestExplicitScroll('change'); setStep('change', 'push', 'step') }}>다음 →</button>
+            <button className="switch-primary-action" type="button" disabled={!hasConfirmedSelection} onClick={() => { requestExplicitScroll('change'); setStep('change', 'push', 'step') }}>다음 →</button>
           </div>
     </section>
   }

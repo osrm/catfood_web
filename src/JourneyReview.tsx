@@ -7,6 +7,7 @@ import type { IngredientQuestions } from './ingredient-questions'
 import { INGREDIENT_AVOID_LABELS } from './search'
 import { DecisionPurposeSummary } from './DecisionPurpose'
 import CandidateExplanationView from './CandidateExplanation'
+import { publicProductUrl } from './product-metadata'
 import './journey-review.css'
 export { JourneyDialog } from './JourneyDialog'
 
@@ -106,9 +107,10 @@ function FeedingChangePair({ candidate, context }: Pick<ConfirmedSwitch, 'candid
     <span>교체 전 사용 규격 · {context.variantLabel || '미확인'}</span></p>
 }
 
-export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, storageAvailable, onNote, onRemove, onOutcome, onQuestions, onConfirmSwitch }: {
+export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, storageAvailable, hasPublicProduct, onNote, onRemove, onOutcome, onQuestions, onConfirmSwitch }: {
   ingredientSources: ReadonlyMap<string, ListIngredientSource | null>
   records: JourneyRecords; selectionKey: string; storageAvailable: boolean
+  hasPublicProduct?: (productId: string) => boolean
   onNote: (id: string, value: string) => boolean; onRemove: (id: string) => void
   onOutcome: (kind: 'keep_current' | 'undecided') => void
   onConfirmSwitch: (retainedId: string | null) => boolean
@@ -158,12 +160,19 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
     </div>
     {active.length ? <ul>{active.map((row, index) => {
       const evidence = savedIngredientEvidence(row)
+      const publicProductAvailable = hasPublicProduct?.(row.candidate.productId)
       const purpose = row.context.purpose
       const showPurposeInline = purpose && (!evidence || purpose.reason || purpose.positives)
       return <li key={row.id}>
         <div className="journey-panel-heading"><strong id={retainedCandidateHeadingId(row.id)} tabIndex={-1} className="journey-retained-heading">{row.candidate.brand} · {row.candidate.name}</strong><button className="journey-inline-action" type="button" onClick={(event) => removeAt(index, event.currentTarget)}>남긴 후보에서 제거</button></div>
         {row.context.selectionKey !== selectionKey ? <strong className="journey-old-context">이전 기준에서 남긴 후보</strong> : null}
         <p className="journey-note">기준: {row.context.current.brand} · {row.context.current.name} · {row.context.variantLabel}</p>
+        {publicProductAvailable === true ? <a
+          className="journey-inline-action journey-record-product-link"
+          href={publicProductUrl(row.candidate.productId).href}
+          target="_blank" rel="noopener noreferrer"
+          aria-label={`공개 제품 상세 보기 (새 탭): ${row.candidate.brand} · ${row.candidate.name}`}
+        >공개 제품 상세 보기 (새 탭)</a> : publicProductAvailable === false ? <p className="journey-note">현재 공개 목록에는 없지만 당시 기록은 그대로 볼 수 있습니다.</p> : null}
         {row.explanation ? <details className="saved-candidate-explanation">
           <summary>
             <span>남길 때 확인한 내용 · 당시 자료 기준</span>

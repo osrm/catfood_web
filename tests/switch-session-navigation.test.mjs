@@ -3005,6 +3005,17 @@ test('changed applied criteria mark retained snapshots as previous context witho
   assert.notEqual(session().appliedCriteriaKey, original.selectionKey)
   assert.deepEqual(journey().retained[0].context, original)
   assert.match(document.querySelector('.journey-old-context').textContent, /이전 기준/)
+  const link = document.querySelector('.journey-record-product-link')
+  assert.equal(link.getAttribute('target'), '_blank')
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer')
+  assert.deepEqual(Object.fromEntries(new URL(link.href).searchParams), {
+    view: 'workspace', mode: 'lookup', detail: candidateA.product_id,
+  })
+  catalogProducts = catalogProducts.filter(row => row.product_id !== candidateA.product_id)
+  await remountApp()
+  assert.equal(document.querySelector('.journey-record-product-link'), null)
+  assert.match(document.querySelector('.journey-records').textContent, /현재 공개 목록에는 없지만 당시 기록은 그대로/)
+  assert.deepEqual(journey().retained[0].context, original)
 })
 
 test('a delayed decision acknowledgement cannot resurrect records after explicit new journey', async () => {

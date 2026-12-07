@@ -794,6 +794,9 @@ export default function SwitchFlow({
   const moreCandidatesFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const currentSearchInputRef = useRef<HTMLInputElement>(null)
   const candidateListHeadingRef = useRef<HTMLElement>(null)
+  const candidateEnergyHeadingRef = useRef<HTMLHeadingElement>(null)
+  const candidateEnergyOpenRef = useRef<HTMLButtonElement>(null)
+  const pendingEnergyFocus = useRef<HTMLButtonElement | null>(null)
   const candidateSearchInputRef = useRef<HTMLInputElement>(null)
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
   const keepHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -894,6 +897,22 @@ export default function SwitchFlow({
   const currentProduct = products.find((product) => product.product_id === currentProductId) ?? null
   const candidateEnergyOpen = candidateEnergy !== 'off'
   const energy = useSwitchEnergy(candidateEnergyOpen && step === 'results')
+  function toggleCandidateEnergy(event: MouseEvent<HTMLButtonElement>, open: boolean) {
+    pendingEnergyFocus.current = document.activeElement === event.currentTarget ? event.currentTarget : null
+    if (open) setSessionField('candidateEnergy', 'all')
+    else updateSession(current => ({ ...current, candidateEnergy: 'off', visibleCandidateCount: 40 }))
+  }
+  function retryCandidateEnergy(event: MouseEvent<HTMLButtonElement>, retry: () => void) {
+    if (document.activeElement === event.currentTarget) candidateEnergyHeadingRef.current?.focus()
+    retry()
+  }
+  useLayoutEffect(() => {
+    const previous = pendingEnergyFocus.current
+    pendingEnergyFocus.current = null
+    if (!previous || (document.activeElement !== previous && document.activeElement !== document.body)) return
+    const next = candidateEnergyOpen ? candidateEnergyHeadingRef.current : candidateEnergyOpenRef.current ?? candidateListHeadingRef.current
+    next?.focus()
+  }, [candidateEnergyOpen])
   const currentEnergy = currentProduct ? energy.byProduct.get(currentProduct.product_id) : undefined
   const canCompareEnergy = Boolean(currentProduct && FEED_TYPES.some(([value]) => value === currentProduct.feed_type) && usableEnergy(currentEnergy) != null)
   const lowerEnergyActive = candidateEnergy === 'lower' && energy.status === 'loaded' && canCompareEnergy
@@ -2236,17 +2255,17 @@ export default function SwitchFlow({
               <div className="switch-browse-footer"><details><summary>레시피 종류 안내</summary><p>생선 레시피라도 닭이 함께 들어갈 수 있습니다. 피하려는 원료는 ‘조건 수정’에서 골라주세요. 선택한 표기를 확인할 자료가 없는 제품도 아래에 따로 남겨둡니다.</p></details><button type="button" onClick={() => updateSession((current) => ({ ...current, candidateFeedTypes: [], candidateRecipeFamilies: [], visibleCandidateCount: 40 }))}>좁히기 해제</button></div>
             </section></details> : null}
             {!purposeFocus || purposeFocus === 'energy' || purposeFocus === 'other' || candidateEnergyOpen ? <section className={criteriaUndecided && !candidateEnergyOpen ? 'switch-energy-refinement is-collapsed' : 'switch-energy-refinement'} aria-label="현재 사료와 열량 비교">
-              {!candidateEnergyOpen ? <button className="secondary-action" type="button" onClick={() => setSessionField('candidateEnergy', 'all')}>후보 열량 살펴보기</button> : <>
-                <div className="switch-energy-heading"><h2>현재 사료와 표기 열량 비교</h2><button type="button" onClick={() => updateSession(current => ({ ...current, candidateEnergy: 'off', visibleCandidateCount: 40 }))}>열량 보기 닫기</button></div>
+              {!candidateEnergyOpen ? <button ref={candidateEnergyOpenRef} className="secondary-action" type="button" onClick={event => toggleCandidateEnergy(event, true)}>후보 열량 살펴보기</button> : <>
+                <div className="switch-energy-heading"><h2 ref={candidateEnergyHeadingRef} tabIndex={-1}>현재 사료와 표기 열량 비교</h2><button type="button" onClick={event => toggleCandidateEnergy(event, false)}>열량 보기 닫기</button></div>
                 {energy.status === 'idle' || energy.status === 'loading' ? <p role="status">열량을 불러오는 중입니다. 후보 조건은 유지됩니다.</p> : null}
-                {energy.status === 'error' ? <div role="alert"><p>열량을 불러오지 못했습니다. 열량으로 목록을 좁히지 않았습니다.</p><button type="button" onClick={energy.retry}>열량 다시 불러오기</button></div> : null}
+                {energy.status === 'error' ? <div role="alert"><p>열량을 불러오지 못했습니다. 열량으로 목록을 좁히지 않았습니다.</p><button type="button" onClick={event => retryCandidateEnergy(event, energy.retry)}>열량 다시 불러오기</button></div> : null}
                 {energy.status === 'loaded' ? <>
                   <p className="switch-energy-baseline">현재 사료 표기값 · <strong>{usableEnergy(currentEnergy) == null ? '비교 가능한 열량 미확인' : energyText(usableEnergy(currentEnergy)!)}</strong></p>
                   <EnergyEvidence row={currentEnergy} packages={energyPackages.packages} packageStatus={energyPackages.status} currentVariantId={currentVariantId} />
                   <label className="switch-energy-lower"><input type="checkbox" checked={candidateEnergy === 'lower'} disabled={!canCompareEnergy} onChange={event => setLowerEnergyFilter(event.target.checked)} />같은 형태에서 현재 표기값보다 낮은 후보 보기</label>
                   <p>{canCompareEnergy ? '열량·사료 형태가 미확인인 제품도 남습니다. 낮은 열량이 더 적합하다는 뜻은 아닙니다.' : '현재 사료의 열량이나 형태를 확인하지 못해 열량으로 목록을 좁히지 않았습니다.'}</p>
                   {lowerEnergyActive ? <p role="status">낮은 표기값 확인 {searchedCandidates.filter(item => switchEnergyDifference(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)) != null).length}개 · 열량 비교 미확인 {searchedCandidates.filter(item => switchEnergyDifference(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)) == null).length}개</p> : null}
-                  {energyPackages.status === 'error' ? <button type="button" onClick={energyPackages.retry}>열량 확인 포장 용량 다시 불러오기</button> : null}
+                  {energyPackages.status === 'error' ? <button type="button" onClick={event => retryCandidateEnergy(event, energyPackages.retry)}>열량 확인 포장 용량 다시 불러오기</button> : null}
                 </> : null}
               </>}
             </section> : null}

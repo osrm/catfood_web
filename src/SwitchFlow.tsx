@@ -2179,6 +2179,10 @@ export default function SwitchFlow({
       : candidateBrowseActive ? `선택한 표기 확인 ${searchedCandidates.length - browseUnknownCount}개${browseUnknownCount ? ` · 표기 미확인 ${browseUnknownCount}개` : ''}` : candidateCountText
     const browseUnknownCandidates = candidateBrowseActive ? visibleCandidates.filter((item) => Boolean(candidateBrowseUnknowns(item.product)?.length)) : []
     const browseConfirmedCandidates = visibleCandidates.filter((item) => !candidateBrowseUnknowns(item.product)?.length)
+    function clearCandidateBrowse(focusSearch = false) {
+      if (focusSearch) candidateSearchInputRef.current?.focus()
+      updateSession((current) => ({ ...current, candidateFeedTypes: [], candidateRecipeFamilies: [], visibleCandidateCount: 40 }))
+    }
     const changeCandidateBrowse = (field: 'candidateFeedTypes' | 'candidateRecipeFamilies', value: string) => {
       updateSession((current) => ({ ...current, [field]: toggleValue(current[field], value), visibleCandidateCount: 40 }))
     }
@@ -2277,7 +2281,7 @@ export default function SwitchFlow({
             {canBrowseCandidates ? <details className="switch-focus-refine" open={!criteriaUndecided && (!purposeFocus || purposeFocus === 'other') || undefined}><summary>형태·레시피로 더 좁히기{browseLabels.length ? ` · ${browseLabels.join(', ')}` : ''}</summary><section className="switch-candidate-refinement" aria-label="후보 목록 좁히기">
               <fieldset><legend>사료 형태 {currentProduct.feed_type ? <small>지금은 {currentProduct.feed_type}</small> : null}</legend><ChoiceButtons options={FEED_TYPES} selected={candidateFeedTypes} onToggle={(value) => changeCandidateBrowse('candidateFeedTypes', value)} /></fieldset>
               <fieldset><legend>레시피 종류 {currentRecipeFamilies.length ? <small>지금은 {currentRecipeFamilies.map((value) => optionLabel(value, RECIPE_FAMILY_LABELS)).join(' · ')}</small> : null}</legend><ChoiceButtons options={RECIPE_FAMILIES} selected={candidateRecipeFamilies} onToggle={(value) => changeCandidateBrowse('candidateRecipeFamilies', value)} /></fieldset>
-              <div className="switch-browse-footer"><details><summary>레시피 종류 안내</summary><p>생선 레시피라도 닭이 함께 들어갈 수 있습니다. 피하려는 원료는 ‘조건 수정’에서 골라주세요. 선택한 표기를 확인할 자료가 없는 제품도 아래에 따로 남겨둡니다.</p></details><button type="button" onClick={() => updateSession((current) => ({ ...current, candidateFeedTypes: [], candidateRecipeFamilies: [], visibleCandidateCount: 40 }))}>좁히기 해제</button></div>
+              <div className="switch-browse-footer"><details><summary>레시피 종류 안내</summary><p>생선 레시피라도 닭이 함께 들어갈 수 있습니다. 피하려는 원료는 ‘조건 수정’에서 골라주세요. 선택한 표기를 확인할 자료가 없는 제품도 아래에 따로 남겨둡니다.</p></details><button type="button" onClick={() => clearCandidateBrowse()}>좁히기 해제</button></div>
             </section></details> : null}
             {!purposeFocus || purposeFocus === 'energy' || purposeFocus === 'other' || candidateEnergyOpen ? <section className={criteriaUndecided && !candidateEnergyOpen ? 'switch-energy-refinement is-collapsed' : 'switch-energy-refinement'} aria-label="현재 사료와 열량 비교">
               {!candidateEnergyOpen ? <button ref={candidateEnergyOpenRef} className="secondary-action" type="button" onClick={event => toggleCandidateEnergy(event, true)}>후보 열량 살펴보기</button> : <>
@@ -2328,8 +2332,8 @@ export default function SwitchFlow({
               {candidateWithoutPackage ? <PackageSearchRecovery status={packageStatus}
                 onRetry={onRetryPackages ? () => { candidateSearchInputRef.current?.focus(); onRetryPackages() } : undefined}
                 onNameOnly={() => { setCandidateSearch(candidateWithoutPackage); setVisibleCandidateCount(40); candidateSearchInputRef.current?.focus() }} /> : null}
-              {candidates.length > 0 && candidateSearchActive && !candidateWithoutPackage && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>{candidateBrowseActive ? '좁힌 범위에서 이름 검색 결과가 없습니다.' : '이름 검색 결과가 없습니다.'}</strong><span>검색어를 지우거나 좁힌 항목을 해제해 후보를 다시 살펴보세요.</span></div> : null}
-              {candidates.length > 0 && !candidateSearchActive && candidateBrowseActive && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>선택한 표기의 후보가 없습니다.</strong><span>위에서 좁힌 항목을 해제해 다른 후보를 살펴보세요.</span></div> : null}
+              {candidates.length > 0 && candidateSearchActive && !candidateWithoutPackage && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>{candidateBrowseActive ? '좁힌 범위에서 이름 검색 결과가 없습니다.' : '이름 검색 결과가 없습니다.'}</strong><span>{candidateBrowseActive ? '검색어를 유지하고 형태·레시피 좁히기만 해제할 수 있습니다.' : '검색어를 바꾸거나 지워 보세요.'}</span>{candidateBrowseActive ? <button type="button" onClick={() => clearCandidateBrowse(true)}>형태·레시피 좁히기만 해제</button> : null}</div> : null}
+              {candidates.length > 0 && !candidateSearchActive && candidateBrowseActive && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>선택한 표기의 후보가 없습니다.</strong><span>형태·레시피 좁히기만 해제하고 다른 조건은 유지할 수 있습니다.</span><button type="button" onClick={() => clearCandidateBrowse(true)}>형태·레시피 좁히기만 해제</button></div> : null}
               {ingredientAvoidTerms.length ? <>
                 {reviewedCandidates.length ? <section className="switch-candidate-group is-reviewed" aria-labelledby="switch-reviewed-heading">
                   <div className="switch-candidate-group-heading"><h2 id="switch-reviewed-heading">확인한 자료에 선택 원료 표기 없음</h2><p id="switch-reviewed-note">이 표기만으로는 선택한 원료가 들어 있는지 알기 어려워요.</p></div>

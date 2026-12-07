@@ -2,6 +2,7 @@ import type { CatalogProduct, ExploreEnergy, ListIngredientSource } from './api'
 import { splitIngredientText } from './ingredient-composition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientSourceScope, ingredientWordingExamples, oilIngredientEntries } from './ingredient-disclosure'
 import { energyText, usableEnergy } from './energy-refine'
+import { energyVariantId } from './switch-energy'
 
 export type CandidateExplanation = { kept: string[]; differences: string[]; unknowns: string[]; references: string[]; ingredientLabelExample?: string }
 type Condition = { source: 'keep' | 'change'; kind: string; value: string; label: string }
@@ -103,7 +104,12 @@ export function candidateExplanation({ current, candidate, conditions, focus, be
         const scope = supplemental ? row?.supplemental_observation_scope : row?.observation_scope
         const market = supplemental ? row?.supplemental_market_code : row?.market_code
         references.push(`${label} 열량 · ${market === 'KR' ? '한국' : market ?? '국가 미확인'} 자료 · ${scope === 'variant' ? '특정 포장 기준' : scope === 'formula' ? '동일 배합 확인 자료' : '제품 자료'}`)
-        if (scope === 'variant' && (label === '후보' || supplemental || !row?.variant_id || row.variant_id !== currentVariantId)) unknowns.push(label === '현재' ? '현재 열량 열량 확인 포장과 선택한 사용 규격의 일치 여부는 미확인입니다.' : '후보 열량은 특정 포장 기준입니다. 모든 판매 규격의 같은 값인지는 미확인입니다.')
+        if (scope !== 'variant') continue
+        const sourceVariantId = energyVariantId(row)
+        if (label === '후보') unknowns.push('후보 열량은 특정 포장 기준입니다. 모든 판매 규격의 같은 값인지는 미확인입니다.')
+        else if (!sourceVariantId || !currentVariantId) unknowns.push('현재 열량 자료의 포장이 선택한 사용 규격과 같은지는 미확인입니다.')
+        else if (sourceVariantId !== currentVariantId) unknowns.push('현재 열량은 사용 규격과 다른 포장에서 확인했습니다. 사용 규격의 열량은 미확인입니다.')
+        else references.push('현재 열량은 선택한 사용 규격에서 확인한 값입니다.')
       }
     }
     unknowns.push('표기 열량만으로 급여량이나 체중 변화·적합성을 판단할 수 없습니다.')

@@ -1041,7 +1041,7 @@ test('comparison keeps supplemental nutrition and ingredient source layers behin
 test('ingredient comparison distinguishes ingredient names from source text in each evidence layer', async () => {
   const other = { ...target, product_id: 'product_other', canonical_name: '다른 사료' }
   const rows = [
-    { ...ingredients, raw_text: '  ', supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
+    { ...ingredients, raw_text: '  ', supplemental_full_raw_text: null, supplemental_observation_scope: 'variant', supplemental_is_current_resolved_formula: false },
     { ...ingredients, product_id: other.product_id, supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
   ]
   handler = async url => Response.json(url.pathname.endsWith('/compare_product_ingredients_scoped') ? rows : [])
@@ -1058,6 +1058,10 @@ test('ingredient comparison distinguishes ingredient names from source text in e
     assert.match(layer.textContent, /보조 전체 목록 · 원료명 목록 \(원문 미확인\)참치, 닭고기, 육수, 비타민·미네랄/)
     assert.match(layer.lastElementChild.textContent, /일본 자료.*한국 판매 제품과 같은 배합인지 미확인/)
   }
+  assert.match(namesOnly.lastElementChild.textContent, /일본 자료 · 특정 포장 자료 \(용량 미확인\)/)
+  assert.match(mixed.lastElementChild.textContent, /일본 자료 · 배합 자료/)
+  assert.doesNotMatch(mixed.lastElementChild.textContent, /특정 포장 자료/)
+
 })
 
 test('comparison labels non-current supplemental ingredient sources as supporting material inside the source disclosure', async () => {

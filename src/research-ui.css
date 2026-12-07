@@ -3468,3 +3468,22 @@
   max-width: 100%;
   min-height: 44px;
 }
+
+.lookup-package-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lookup-package-options li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.state-message .lookup-package-options .state-retry {
+  margin: 0;
+  min-width: 44px;
+}

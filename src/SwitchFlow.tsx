@@ -1026,21 +1026,22 @@ export default function SwitchFlow({
     }
   }, [currentProductId])
 
-  function renderVariantRestoreStatus() {
+  function renderVariantRestoreStatus(detail = false) {
     if (!currentProduct || step === 'sku' || variantSelection.kind !== 'variant' || selectedVariant) return null
     if (variantLoading) {
-      return <div className="switch-state-message switch-variant-status">선택한 판매 규격을 확인하는 중입니다.</div>
+      return <div className="switch-state-message switch-variant-status" role="status">{detail ? '현재 사료에서 선택한 판매 규격을 확인하는 중입니다.' : '선택한 판매 규격을 확인하는 중입니다.'}</div>
     }
     if (variantError) {
-      return <div className="switch-state-message switch-variant-status is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={event => {
+      return <div className="switch-state-message switch-variant-status is-error" role="alert"><span>{detail ? '현재 사료의 판매 규격을 불러오지 못했습니다.' : variantError}</span><button className="state-retry" type="button" onClick={event => {
         if (document.activeElement === event.currentTarget) {
           const shell = event.currentTarget.closest('.switch-workflow-shell')
-          const target = shell?.querySelector<HTMLElement>('.switch-results-title h1, .switch-step-header h1, .compare-header h1')
+          const target = detail ? event.currentTarget.closest('.detail-stage')?.querySelector<HTMLElement>('.detail-identity h1')
+            : shell?.querySelector<HTMLElement>('.switch-results-title h1, .switch-step-header h1, .compare-header h1')
             ?? shell?.querySelector<HTMLElement>('.switch-task-navigation')
           target?.focus()
         }
         loadVariants(currentProduct.product_id)
-      }}>다시 시도</button></div>
+      }}>{detail ? '현재 사료 판매 규격 다시 불러오기' : '다시 시도'}</button></div>
     }
     return null
   }
@@ -2526,7 +2527,7 @@ export default function SwitchFlow({
     const isCandidate = detailProduct.product_id !== currentProduct?.product_id
     const compared = compareIds.includes(detailProduct.product_id)
     const canToggleComparison = isCandidate && (compared || ingredientResultsPending || candidates.some(({ product }) => product.product_id === detailProduct.product_id))
-    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compared} compareFull={compareIds.length >= 5} onToggleCompare={canToggleComparison ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => renderCandidateContext(detailProduct, selectTab)} reviewActions={isCandidate ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
+    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compared} compareFull={compareIds.length >= 5} onToggleCompare={canToggleComparison ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => <>{renderVariantRestoreStatus(true)}{renderCandidateContext(detailProduct, selectTab)}</>} reviewActions={isCandidate ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
   }
 
   if (currentProductId && !currentProduct) {

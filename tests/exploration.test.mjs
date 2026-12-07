@@ -433,6 +433,28 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
   await waitForUi(() => document.body.textContent.includes('제품 목록을 불러오지 못했습니다.'), 'home catalog failure')
   assert.equal(document.querySelector('.home-catalog-status'), null, 'the retry alert carries the error without a duplicate count')
   assert.doesNotMatch(document.body.textContent, /Data API|503|internal provenance/)
+  let finishRetry
+  const held = new Promise(resolve => { finishRetry = resolve })
+  const fetchFailure = globalThis.fetch
+  globalThis.fetch = (input, init) => new URL(input instanceof Request ? input.url : String(input)).pathname.endsWith('/effective_product_catalog_summary')
+    ? held : fetchFailure(input, init)
+  const homeHeading = document.querySelector('.home-start h1')
+  const input = document.querySelector('.home-entry-search input')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'Product 001')
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  const retry = document.querySelector('.home-catalog-error button')
+  retry.focus()
+  await click(retry)
+  assert.equal(document.activeElement, homeHeading)
+  assert.match(document.querySelector('.home-catalog-retry-status')?.textContent ?? '', /제품 목록을 다시 불러오는 중/)
+  input.focus()
+  globalThis.fetch = fetchFailure
+  await act(async () => finishRetry(new Response('', { status: 503 })))
+  assert.ok(document.querySelector('.home-catalog-error button'), 'repeat failure can be retried again')
+  assert.equal(document.activeElement, input)
+  assert.equal(input.value, 'Product 001')
   await click('조건으로 찾기')
   const conditionAlert = document.querySelector('.catalog-inline-state[role="alert"]')
   assert.ok(conditionAlert)

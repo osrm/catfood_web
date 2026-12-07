@@ -64,6 +64,8 @@
 
 .home-flow-shell.discovery-home .home-catalog-status{display:block;margin:0;padding:17px 0;border-top:1px solid var(--home-rule);font-size:13px;color:#6a625b;text-align:left}
 .home-flow-shell.discovery-home .home-catalog-status strong{color:var(--home-ink);font-weight:650}
+.home-flow-shell.discovery-home .home-start-copy .home-catalog-retry-status{margin:12px 0 0;color:var(--home-ink);font-size:13px;line-height:1.6}
+.home-flow-shell.discovery-home .home-catalog-error button{min-height:44px}
 @media(max-width:760px){
  .home-flow-shell.discovery-home .home-header{min-height:60px;gap:12px}
  .home-flow-shell.discovery-home .home-header .site-wordmark{font-size:22px}

@@ -1362,12 +1362,27 @@ export default function App() {
       const product = lookupNameMatches.length === 1 ? lookupNameMatches[0] : null
       const packages = product && (product.available_package_labels?.length || product.representative_package_size_text?.trim())
         ? packageOptionLabels(product).filter(label => label.trim() && label !== '판매 규격 미확인') : []
+      const correctPackage = (query: string) => {
+        changeLookupQuery(query)
+        focusLookupInput()
+      }
       return <div className="state-message">
         <strong>입력한 판매 규격을 확인하지 못했습니다.</strong>
         {product ? <div className="lookup-package-alternative">
           <strong>{product.brand} · {product.canonical_name}</strong>
-          {packages.length ? <span>{catalogPackageHeading(product)} · {packages.slice(0, 4).join(' · ')}{packages.length > 4 ? ` 외 ${packages.length - 4}개` : ''}</span>
-            : <span>검색 목록에 표시된 판매 규격이 없습니다.</span>}
+          {packages.length ? <>
+            <span>{catalogPackageHeading(product)}</span>
+            <ul className="lookup-package-options" aria-label="확인한 판매 규격">
+              {packages.slice(0, 4).map(label => {
+                const corrected = `${nameQuery} ${label}`
+                const searchable = matchingPackageLabels([label], corrected).has(label) && lookupCatalog([product], corrected).length > 0
+                return <li key={label}>{searchable
+                  ? <button className="state-retry" type="button" aria-label={`${label}로 다시 검색`} onClick={() => correctPackage(corrected)}>{label}</button>
+                  : <span>{label}</span>}</li>
+              })}
+            </ul>
+            {packages.length > 4 ? <span>외 {packages.length - 4}개</span> : null}
+          </> : <span>검색 목록에 표시된 판매 규격이 없습니다.</span>}
           <button className="state-retry" type="button" data-product-id={product.product_id} onClick={() => openDetail(product.product_id)}>제품 상세 보기</button>
         </div> : <span>제품명만으로 다시 찾아 제품별 판매 규격을 확인할 수 있습니다.</span>}
         <button className="state-retry" type="button" onClick={() => { changeLookupQuery(nameQuery); focusLookupInput() }}>용량 빼고 검색</button>

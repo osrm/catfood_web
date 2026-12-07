@@ -677,6 +677,27 @@ test('SWITCH distinguishes a representative package from the full sale list', as
   assert.match(document.querySelector('.switch-candidate-inspector').textContent, /85 g × 12 · 총 1.02 kg \(대표 규격\)/)
 })
 
+test('SWITCH identifies an unmatched package without losing a known current food name', async () => {
+  await renderApp()
+  const input = document.querySelector('.switch-find-search input')
+  await inputValue(input, current.canonical_name + ' 99kg')
+  const resultList = document.querySelector('.switch-find-results-list')
+  assert.equal(all('.switch-find-result').length, 0)
+  assert.match(resultList.textContent, /입력한 판매 규격을 확인하지 못했습니다/)
+  assert.doesNotMatch(resultList.textContent, /검색 결과가 없습니다/)
+  assert.equal(session().currentProductId, null)
+  await click(exactButton('용량 빼고 검색'))
+  assert.equal(input.value, current.canonical_name)
+  assert.equal(document.activeElement, input)
+  await click(all('.switch-find-result')[0])
+  await waitForUi(() => all('.switch-sku-option').length === 2, 'actual known options still require deliberate selection')
+  assert.equal(exactButton('다음 →').disabled, true)
+  assert.ok(all('.switch-sku-option').every(row => row.getAttribute('aria-pressed') === 'false' && !row.textContent.includes('검색한 규격')))
+  await inputValue(input, '없는 사료 이름 99kg')
+  assert.match(resultList.textContent, /검색 결과가 없습니다/)
+  assert.equal(exactButton('용량 빼고 검색'), undefined)
+})
+
 test('SWITCH flags the exact searched bundle in the package chooser without selecting it', async () => {
   const pack = (id, units) => ({...variant(current.product_id, id, '85 g', units), package_weight_g:85, units_per_sale:units, sale_total_weight_g:85*units})
   variantsByProduct.set(current.product_id, [pack('single',1), pack('bundle12',12), pack('bundle24',24)])

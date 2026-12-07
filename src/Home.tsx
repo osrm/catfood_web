@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import homeDrawing from './assets/home-person-cat.webp'
 import './home-flow.css'
 import type { CatalogProduct } from './api'
@@ -84,10 +84,18 @@ export default function Home({
 }) {
   const [query, setQuery] = useState('')
   const [infoOpen, setInfoOpen] = useState(false)
+  const [requestedCatalogRetry, setRequestedCatalogRetry] = useState(false)
+  const startHeadingRef = useRef<HTMLHeadingElement>(null)
   const infoTriggerRef = useRef<HTMLButtonElement | null>(null)
   const infoHeadingRef = useRef<HTMLHeadingElement | null>(null)
   const trimmedQuery = query.trim()
   const demo = isDemoPreview()
+
+  function retryCatalog(event: MouseEvent<HTMLButtonElement>) {
+    if (document.activeElement === event.currentTarget) startHeadingRef.current?.focus({ preventScroll: true })
+    setRequestedCatalogRetry(true)
+    onRetryCatalog()
+  }
 
   function submitLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -134,7 +142,7 @@ export default function Home({
         <section className="home-start">
           <figure className="home-scene"><img src={homeDrawing} alt="크레용으로 그린 사람과 옆에 앉은 고양이" /></figure>
           <div className="home-start-copy">
-            <h1>어떤 사료를 찾으세요?</h1>
+            <h1 ref={startHeadingRef} tabIndex={-1}>어떤 사료를 찾으세요?</h1>
             <section className="home-entry-board" aria-label="현재 사료에서 다음 후보 찾기">
               <article className="home-entry-route">
                 {switchProgress ? <div className="home-switch-resume"><p className="home-switch-progress">{switchProgress}</p><div className="home-switch-actions"><button type="button" aria-describedby="home-switch-purpose" onClick={() => onStart('switch')}>이어서 찾기 →</button><button type="button" onClick={onRestartSwitch}>새로 찾기</button></div></div> : <button className="home-switch-start" aria-describedby="home-switch-purpose" type="button" onClick={() => onStart('switch')}>먹이던 사료와 비교하기 →</button>}
@@ -147,7 +155,10 @@ export default function Home({
                 <button className="home-entry-search-submit" type="submit" disabled={!trimmedQuery}>검색</button>
               </form>
             </section>
-            {error ? <div className="home-catalog-error" role="alert"><div><strong>제품 목록을 불러오지 못했습니다.</strong><span>잠시 후 다시 시도해 주세요.</span></div><button type="button" onClick={onRetryCatalog}>다시 시도</button></div> : null}
+            {error ? <div className="home-catalog-error" role="alert"><div><strong>제품 목록을 불러오지 못했습니다.</strong><span>잠시 후 다시 시도해 주세요.</span></div><button type="button" onClick={retryCatalog}>다시 시도</button></div> : null}
+            <p role="status" className={requestedCatalogRetry && !error ? 'home-catalog-retry-status' : 'visually-hidden'}>{requestedCatalogRetry && !error
+              ? loading ? '제품 목록을 다시 불러오는 중입니다. 제품명은 계속 입력할 수 있습니다.' : '제품 목록을 다시 불러왔습니다.'
+              : ''}</p>
           </div>
         </section>
         <div className="home-secondary-links">

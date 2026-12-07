@@ -42,3 +42,5 @@
 .journey-switch-confirmation p { margin: 6px 0 10px; }
 .journey-switch-confirmation button,.journey-switch-action { min-height: 44px; white-space: normal; }
 .journey-switch-action { margin-top: 12px; }
+
+.journey-record-product-link { display:inline-flex; align-items:center; box-sizing:border-box; }

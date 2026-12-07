@@ -18,7 +18,7 @@ import {
 import IngredientComposition from './IngredientComposition'
 import { useIngredientListReasons, IngredientListReason, IngredientReasonStatus } from './IngredientListReason'
 import { hasUnspecifiedAvoidanceIngredient, ingredientAvoidanceWording } from './ingredient-disclosure'
-import { fetchCatalog, fetchCatalogPackageLabels, fetchCatalogIngredientFacts, fetchExploreEnergy, type ExploreEnergy, type CatalogProduct } from './api'
+import { fetchCatalog, fetchCatalogPackageLabels, fetchCatalogIngredientFacts, fetchExploreEnergy, productPackageOptionsLabel, type ExploreEnergy, type CatalogProduct } from './api'
 import { EnergyRefine, EnergyResult, canRefineEnergy, energyBound, energyText, usableEnergy } from './energy-refine'
 import {
   navigationSearch,
@@ -150,9 +150,7 @@ function avoidanceCriteriaLabel(terms: SearchState['ingredientAvoidTerms']) {
 function packageOptionLabels(product: CatalogProduct): string[] {
   const labels = product.available_package_labels ?? []
   if (labels.length) return labels
-  const size = product.representative_package_size_text ?? '판매 규격 미확인'
-  const units = product.representative_units_per_sale ?? null
-  return [units && units > 1 ? `${size} × ${units}` : size]
+  return [productPackageOptionsLabel(product)]
 }
 function catalogPackageHeading(product: CatalogProduct): string {
   return hasRepresentativePackageOnly(product)

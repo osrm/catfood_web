@@ -698,9 +698,9 @@ test('SWITCH identifies an unmatched package without losing a known current food
 })
 
 test('SWITCH flags the exact searched bundle in the package chooser without selecting it', async () => {
-  const pack = (id, units) => ({...variant(current.product_id, id, '85 g', units), package_weight_g:85, units_per_sale:units, sale_total_weight_g:85*units})
-  variantsByProduct.set(current.product_id, [pack('single',1), pack('bundle12',12), pack('bundle24',24)])
-  catalogProducts = catalogProducts.map(row => row.product_id === current.product_id ? {...row, representative_package_size_text:'85 g', representative_units_per_sale:12, representative_sale_total_weight_g:1020} : row)
+  const pack = (id, units, label = '85 g') => ({...variant(current.product_id, id, label, units), package_weight_g:85, units_per_sale:units, sale_total_weight_g:85*units})
+  variantsByProduct.set(current.product_id, [pack('single',1), pack('bundle12',12,'85 g × 12'), pack('bundle24',24)])
+  catalogProducts = catalogProducts.map(row => row.product_id === current.product_id ? {...row, representative_package_size_text:'85 g × 12', representative_units_per_sale:12, representative_sale_total_weight_g:1020} : row)
   await renderApp()
   const input = document.querySelector('.switch-find-search input')
   await inputValue(input, current.canonical_name + ' 85g x 12개')

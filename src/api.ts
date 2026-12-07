@@ -1,3 +1,4 @@
+import { packageLabelWithCount } from './package-evidence'
 import temporarilyHiddenProducts from '../data/temporarily-hidden-products.json'
 
 // Explicit, reversible UI exclusions. Other products with missing facts remain visible.
@@ -498,18 +499,13 @@ async function fetchCompareRows<T>(
 }
 
 function fallbackPackageLabel(product: CatalogProduct): string {
-  const size = product.representative_package_size_text?.trim()
-  if (!size) return '판매 규격 미확인'
-  const units = product.representative_units_per_sale ?? null
-  return units && units > 1 ? `${size} × ${units}` : size
+  return packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale) ?? '판매 규격 미확인'
 }
 
 function packageOptionLabel(option: CatalogPackageOption): string | null {
   const size = option.package_size_text?.trim()
     || (option.package_weight_g != null ? `${Number(option.package_weight_g).toLocaleString('ko-KR')} g` : null)
-  if (!size) return null
-  const units = Number(option.units_per_sale)
-  return units > 1 ? `${size} × ${units}` : size
+  return packageLabelWithCount(size, option.units_per_sale)
 }
 
 function packageLabelsByProduct(rows: CatalogPackageOption[]): Map<string, string[]> {

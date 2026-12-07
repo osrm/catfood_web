@@ -1,4 +1,4 @@
-import { variantSaleLabel } from './package-evidence'
+import { packageLabelWithCount, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -90,11 +90,9 @@ function formatWeight(value: number | null | undefined) {
 function representativePackageLabel(product: CatalogProduct) {
   const packageLabels = product.available_package_labels ?? []
   if (packageLabels.length) return packageLabels.join(' · ')
-  const size = product.representative_package_size_text ?? '판매 규격 미확인'
-  const units = product.representative_units_per_sale ?? null
-  const total = formatWeight(product.representative_sale_total_weight_g)
-  const value = units && units > 1 ? `${size} × ${units}${total ? ` · 총 ${total}` : ''}` : size
-  return hasRepresentativePackageOnly(product) ? `${value} (대표 규격)` : value
+  const size = packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale,
+    formatWeight(product.representative_sale_total_weight_g)) ?? '판매 규격 미확인'
+  return hasRepresentativePackageOnly(product) ? `${size} (대표 규격)` : size
 }
 function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode {
   if (field === 'feedType') return product.feed_type ?? '미확인'

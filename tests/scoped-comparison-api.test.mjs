@@ -34,6 +34,8 @@ test('catalog packaging uses narrow metadata while selected-product variants ret
     if (url.pathname.endsWith('/catalog_package_options')) return Response.json([
       { product_id: 'product_a', variant_id: 'variant_a', package_size_text: '85 g', package_weight_g: 85, units_per_sale: 12, sale_total_weight_g: 1020, display_rank: 1 },
       { product_id: 'product_a', variant_id: 'variant_b', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1, sale_total_weight_g: 2000, display_rank: 2 },
+      { product_id: 'product_a', variant_id: 'variant_c', package_size_text: '85 g × 12', package_weight_g: 85, units_per_sale: 12, display_rank: 3 },
+      { product_id: 'product_a', variant_id: 'variant_d', package_size_text: '85 g × 6', package_weight_g: 85, units_per_sale: 24, display_rank: 4 },
     ])
     assert.equal(url.pathname, '/rest/v1/switch_current_variant_options')
     assert.equal(init.signal, controller.signal)
@@ -49,7 +51,7 @@ test('catalog packaging uses narrow metadata while selected-product variants ret
   }]))
   const catalog = await loading
   assert.deepEqual(catalog[0].available_package_labels, [])
-  assert.deepEqual((await loadingPackages).get('product_a'), ['85 g × 12', '2 kg'])
+  assert.deepEqual((await loadingPackages).get('product_a'), ['85 g × 12', '2 kg', '85 g × 6 · 묶음 수량 확인 필요'])
   assert.equal(requests.some((url) => url.pathname.endsWith('/switch_current_variant_options')), false)
   const variants = await api.fetchProductVariants('product_a', controller.signal)
   assert.equal(variants[0].formula_evidence_status, 'conflicting')

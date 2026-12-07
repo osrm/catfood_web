@@ -17,3 +17,17 @@ export function variantSaleLabel(variant: (PackageSize & Pick<ProductVariant, 'u
     ? `${size} × ${units}`
     : size
 }
+
+// The stored size label can already contain the same verified sale count.
+export function packageLabelWithCount(size: string | null | undefined, units: number | string | null | undefined, total?: string | null) {
+  const label = size?.trim()
+  if (!label) return null
+  const count = Number(units)
+  const writtenCount = /[×x]\s*([1-9]\d*)(?:\s*개(?:입)?)?(?=\s*(?:$|[·(]))/iu.exec(label)
+  if (writtenCount && units != null && Number.isSafeInteger(count) && count > 0 && Number(writtenCount[1]) !== count) {
+    return `${label} · 묶음 수량 확인 필요`
+  }
+  if (!Number.isSafeInteger(count) || count <= 1) return label
+  const counted = writtenCount ? label : `${label} × ${count}`
+  return total && !/총\s*\d|\btotal\b/iu.test(label) ? `${counted} · 총 ${total}` : counted
+}

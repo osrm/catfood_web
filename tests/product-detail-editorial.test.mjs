@@ -696,6 +696,10 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   ]
   handler = async (url, init) => {
     if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(packs)
+    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json([{
+      ...nutrition, supplemental_nutrition_fields: ['energy'], supplemental_observation_scope: 'variant',
+      supplemental_market_code: 'CA', supplemental_is_current_resolved_formula: false,
+    }])
     if (url.pathname.endsWith('/product_detail_manufacturing_scope')) return Response.json([
       { product_id: target.product_id, variant_id: 'variant_single', observation_scope: 'variant', country_code: 'US' },
       { product_id: target.product_id, variant_id: 'variant_bundle', observation_scope: 'variant', country_code: 'TH' },
@@ -707,10 +711,15 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   const overviewScope = document.querySelector('.detail-overview-nutrition-source')
   assert.match(overviewScope.textContent, /85 g × 6 제품에서 확인/)
   assert.doesNotMatch(overviewScope.textContent, /85 g × 12|85 g 제품에서 확인/)
+  const supplementalNote = document.querySelector('.detail-nutrition-glance-energy .detail-nutrition-exception')
+  assert.match(supplementalNote.textContent, /추가 자료 · 캐나다 · 별도 포장 기준 \(용량 미확인\) · 한국 판매 제품 적용 미확인/)
+  assert.doesNotMatch(supplementalNote.textContent, /85 g/)
+  assert.equal(document.querySelectorAll('.detail-nutrition-glance .detail-nutrition-exception').length, 1)
   const overviewIngredientScope = document.querySelector('.ingredient-source-scope')
   assert.match(overviewIngredientScope.textContent, /한국 자료 · 85 g × 6 제품에서 확인/)
   assert.doesNotMatch(overviewIngredientScope.textContent, /85 g × 12|85 g 제품에서 확인/)
   await click('영양')
+  assert.equal(document.querySelector('#detail-panel-nutrition > .detail-section > .detail-nutrition-exception').textContent, supplementalNote.textContent)
   assert.match(document.querySelector('.detail-nutrition-source-disclosure').textContent, /85 g × 6 제품에서 확인/)
   await click('원재료')
   assert.match(document.querySelector('.detail-body').textContent, /85 g × 6 제품에서 확인/)

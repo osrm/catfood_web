@@ -11,7 +11,7 @@ const products = [
   { id: 'product_3bbce42b94471540', key: 'feline', expected: /일부 원료표 확인/, scope: '한국 자료 · 확인한 포장 기준' },
   { id: 'product_072fbf975f493006', key: 'inaba', expected: /일부 원료표 확인/, scope: '한국 자료 · 제품 자료' },
 ]
-const report = { base: BASE, sourceSha: process.env.CANDIDATE_SHA, realPublicData: true, blockedWrites: [], errors: [], requests: [], sources: {}, views: {} }
+const report = { base: BASE, sourceSha: process.env.CANDIDATE_SHA, realPublicData: true, blockedWrites: [], errors: [], requests: [], catalogRecoveries: [], sources: {}, views: {} }
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
 let activePage
 const responseReads = []
@@ -49,9 +49,20 @@ try {
       report.views[width + '-' + key] = { geometry, text: (await page.locator(selector).first().innerText()).slice(0, 9000) }
       await page.screenshot({ path: `${OUT}/${width}-${key}.png`, fullPage: true })
     }
+    async function waitForDisclosure(view) {
+      const evidence = page.getByRole('group', { name: '원료 정보 확인 범위' }).filter({ visible: true })
+      const catalogFailure = page.getByRole('alert').filter({ hasText: '제품 데이터를 불러오지 못했습니다.' }).getByRole('button', { name: '다시 시도', exact: true }).filter({ visible: true })
+      await evidence.or(catalogFailure).first().waitFor({ timeout: 45000 })
+      if (await catalogFailure.isVisible()) {
+        // Exercise the actual user recovery once; keep the exact deep link and later assertions.
+        report.catalogRecoveries.push({ width, view })
+        await catalogFailure.click()
+      }
+      await evidence.waitFor({ timeout: 45000 })
+    }
     for (const product of products) {
       await page.goto(`${BASE}?view=workspace&mode=lookup&detail=${product.id}&detailTab=ingredients`, { waitUntil: 'domcontentloaded' })
-      await page.getByRole('group', { name: '원료 정보 확인 범위' }).waitFor({ timeout: 45000 })
+      await waitForDisclosure(product.key + '-detail')
       assert.match(await page.locator('.ingredient-disclosure').innerText(), product.expected)
       assert.equal(await page.locator('.ingredient-disclosure .ingredient-source-scope strong').innerText(), product.scope)
       if (product.key === 'royalcanin' || product.key === 'alleva') {
@@ -68,7 +79,7 @@ try {
       }
     }
     await page.goto(`${BASE}?view=workspace&mode=lookup&q=${encodeURIComponent('로얄캐닌')}&selected=${products[0].id}`, { waitUntil: 'domcontentloaded' })
-    await page.getByRole('group', { name: '원료 정보 확인 범위' }).waitFor({ timeout: 45000 })
+    await waitForDisclosure('quick-view')
     assert.match(await page.locator('.ingredient-disclosure').innerText(), /세부 어종 미표기/)
     assert.equal(await page.locator('.ingredient-disclosure .ingredient-source-scope strong').innerText(), products[0].scope)
     await capture('quick-view', '.ingredient-composition-inspector')

@@ -1098,11 +1098,16 @@ test('catalog failure preserves restored selection until retry, then deleted pro
   restored.step = 'results'
   app.writeSwitchSession(restored, sessionStorage)
   window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
+  app.writeJourneyRecords({ memo: '복구 전 메모', retained: [], outcome: null })
   failCatalogCount = 1
   await renderApp({ preserveHistory: true })
   assert.match(document.body.textContent, /잠시 후 다시 시도해 주세요/)
   assert.equal(session().currentProductId, current.product_id, 'failed read must not clear restored current product')
   assert.equal(session().variantSelection.variantId, 'variant_current_1')
+  await click('남겨 둔 검토 기록 보기')
+  assert.match(document.querySelector('textarea[aria-label="복사할 검토 기록"]').value, /복구 전 메모/)
+  await act(async () => document.querySelector('dialog').dispatchEvent(new window.Event('cancel', { cancelable: true })))
+  assert.equal(document.querySelector('dialog'), null)
   await click('다시 시도')
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'retry restores results')
   assert.equal(session().currentProductId, current.product_id)
@@ -1116,6 +1121,8 @@ test('catalog failure preserves restored selection until retry, then deleted pro
   assert.equal(session().currentProductId, null)
   assert.match(document.querySelector('.switch-find-hero [role="status"]').textContent, /저장된 현재 사료가 목록에 없어/)
   assert.equal(document.querySelector('.switch-find-search input').value, '현재')
+  await click('남겨 둔 검토 기록 보기')
+  assert.match(document.querySelector('textarea[aria-label="복사할 검토 기록"]').value, /복구 전 메모/)
 
   await act(async () => root.unmount()); root = null
   catalogProducts = [current, candidateA, candidateB, singleSku]

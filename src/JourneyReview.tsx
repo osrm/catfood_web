@@ -14,11 +14,11 @@ export function JourneyClearError() {
   return <p role="alert">브라우저가 기록 삭제를 막았습니다. 기존 기록을 그대로 두었습니다.</p>
 }
 
-export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onClose: () => void }) {
+export function JourneyCopy({ records, onClose, priorContext = false }: { records: JourneyRecords; onClose: () => void; priorContext?: boolean }) {
   const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual' | 'manual-unfocused'>('idle')
   const inProgress = useRef(false)
   const field = useRef<HTMLTextAreaElement>(null)
-  const text = journeyCopyText(records)
+  const text = journeyCopyText(records, priorContext)
   async function copy() {
     if (inProgress.current) return
     inProgress.current = true
@@ -51,6 +51,14 @@ export function JourneyCopy({ records, onClose }: { records: JourneyRecords; onC
     <button type="button" className="primary-action" aria-disabled={status === 'copying'} onClick={copy}>기록 복사</button>
     <p role="status" className={status === 'idle' ? 'visually-hidden' : undefined}>{status === 'copied' ? '복사했습니다.' : status === 'manual' ? '자동으로 복사하지 못했습니다. 선택한 내용을 직접 복사해 주세요.' : status === 'manual-unfocused' ? '자동으로 복사하지 못했습니다. 기록을 직접 선택해 복사해 주세요.' : status === 'copying' ? '복사 중입니다.' : ''}</p>
   </JourneyDialog>
+}
+
+export function JourneyRecoveryCopy({ records }: { records: JourneyRecords }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button className="secondary-action" type="button" onClick={() => setOpen(true)}>남겨 둔 검토 기록 보기</button>
+    {open ? <JourneyCopy records={records} priorContext onClose={() => setOpen(false)} /> : null}
+  </>
 }
 
 export function JourneyMemo({ value, onSave, onClose, title = '찾으면서 기억해 둘 점' }: { title?: string; value: string; onSave: (value: string) => boolean; onClose: () => void }) {

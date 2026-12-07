@@ -191,12 +191,12 @@ export function clearJourneyRecords(): boolean {
 export function hasJourneyWork(value = readJourneyRecords()): boolean {
   return Boolean(value.purpose?.focus || value.purpose?.reason || value.purpose?.positives || value.memo || value.retained.some((row) => row.active) || value.outcome || value.confirmedSwitch)
 }
-export function journeyCopyText(value: JourneyRecords): string {
+export function journeyCopyText(value: JourneyRecords, priorContext = false): string {
   const context = (row: JourneyContext) => [`현재 사료: ${row.current.brand} · ${row.current.name}`, `사용 규격: ${row.variantLabel}`,
     row.purpose?.reason ? `바꾸려는 이유: ${row.purpose.reason}` : '', row.purpose?.positives ? `지금 사료에서 좋았던 점 (보호자 경험): ${row.purpose.positives}` : '',
     row.purpose?.focus ? `먼저 살펴본 정보: ${{disclosure:'원료의 구체적인 표기',ingredients:'피하고 싶은 원료',energy:'표기 열량',other:'직접 정한 기준'}[row.purpose.focus]}` : '',
     `찾은 조건: ${row.labels.join(' / ') || '따로 고르지 않음'}`].filter(Boolean).join('\n')
-  return ['사료 검토 기록', value.context ? `현재 살펴보는 기준\n${context(value.context)}` : [value.purpose?.reason ? `바꾸려는 이유: ${value.purpose.reason}` : '', value.purpose?.positives ? `지금 사료에서 좋았던 점 (보호자 경험): ${value.purpose.positives}` : ''].filter(Boolean).join('\n'), value.memo ? `탐색 메모: ${value.memo}` : '',
+  return ['사료 검토 기록', value.context ? `${priorContext ? '이전에 살펴본 기준' : '현재 살펴보는 기준'}\n${context(value.context)}` : [value.purpose?.reason ? `바꾸려는 이유: ${value.purpose.reason}` : '', value.purpose?.positives ? `지금 사료에서 좋았던 점 (보호자 경험): ${value.purpose.positives}` : ''].filter(Boolean).join('\n'), value.memo ? `탐색 메모: ${value.memo}` : '',
     ...value.retained.filter((row) => row.active).map((row) => [`남긴 후보: ${row.candidate.brand} · ${row.candidate.name}`, context(row.context), row.explanation ? [
       '남길 때 확인한 내용 (당시 자료 기준)',
       ...(row.explanation.ingredientLabelExample ? [`원료표 표기 예시: ${row.explanation.ingredientLabelExample}`] : []),

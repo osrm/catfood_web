@@ -9,13 +9,13 @@ type IngredientSource = Pick<CompareIngredients, 'raw_text' | 'completeness_stat
 type IngredientScope = Partial<Pick<CompareIngredients, 'market_code' | 'observation_scope' | 'is_current_resolved_formula'>>
 
 // Where a source applies is separate from how complete or specific its text is.
-export function ingredientSourceScope(row: IngredientScope | null | undefined) {
+export function ingredientSourceScope(row: IngredientScope | null | undefined, packageScopeLabel = '확인한 포장 기준') {
   if (!row) return { label: '자료 범위 미확인', needsCheck: true }
   const knownScope = ['variant', 'product', 'formula'].includes(row.observation_scope ?? '')
   const matched = Boolean(row.is_current_resolved_formula)
   const needsCheck = !knownScope || row.observation_scope === 'formula' && !matched || row.market_code !== 'KR' && !matched
   const market = row.market_code === 'KR' ? '한국 자료' : row.market_code ? `${row.market_code} 자료` : matched ? '국내 동일 배합 확인 자료' : '자료 국가 미확인'
-  const scope = row.observation_scope === 'variant' ? '확인한 포장 기준' : row.observation_scope === 'product' ? '제품 자료' : row.observation_scope === 'formula' ? '배합 자료' : '제품·포장 범위 미확인'
+  const scope = row.observation_scope === 'variant' ? packageScopeLabel : row.observation_scope === 'product' ? '제품 자료' : row.observation_scope === 'formula' ? '배합 자료' : '제품·포장 범위 미확인'
   const application = needsCheck ? '한국 판매 제품과 같은 배합인지 미확인' : matched && row.market_code ? '국내 동일 배합 확인 자료' : ''
   return { label: [market, scope, application].filter(Boolean).join(' · '), needsCheck }
 }

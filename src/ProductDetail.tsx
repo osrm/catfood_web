@@ -165,14 +165,17 @@ function weightLabel(value: number | null) {
   const numeric = Number(value)
   return numeric >= 1000 ? `${Number((numeric / 1000).toFixed(3)).toLocaleString('ko-KR')} kg` : `${numeric.toLocaleString('ko-KR')} g`
 }
+function evidencePackageScope(variantId: string | null | undefined, variants: ProductVariant[], failed: boolean, loading: boolean) {
+  const variant = variantId ? variants.find(item => item.variant_id === variantId) ?? null : null
+  const size = variantSaleLabel(variant)
+  return size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
+}
 function evidenceContext(detail: CompareNutrition | CompareIngredients | null, variants: ProductVariant[], variantFailed = false, variantLoading = false) {
   if (!detail) return '자료 미확인'
   const market = detail.market_code === 'KR' ? '한국 확인' : detail.market_code ? `${countryLabel(detail.market_code)} 확인` : ''
-  const variant = detail.variant_id ? variants.find((item) => item.variant_id === detail.variant_id) ?? null : null
   let scope = scopeLabel(detail.observation_scope)
   if (detail.observation_scope === 'variant') {
-    const size = variantSaleLabel(variant)
-    scope = size ? `${size} 제품에서 확인` : variantLoading ? '포장 용량 확인 중' : variantFailed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
+    scope = evidencePackageScope(detail.variant_id, variants, variantFailed, variantLoading)
   } else if (detail.observation_scope === 'formula') {
     scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
   }
@@ -555,7 +558,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                   {ingredients.completeness_status !== 'full' ? <p className="detail-summary-meta">{completenessLabel(ingredients.completeness_status)}{ingredients.ingredient_count > 0 ? ` · ${ingredients.ingredient_count}개` : ''}</p> : fullIngredientSummaryFallback ? <p className="detail-summary-meta">{fullIngredientSummaryFallback}</p> : null}
                   {showComposition ? <IngredientCompositionValue row={ingredients} /> : null}
                   <p className="detail-summary-meta">원료 표기: {ingredientDisclosureSummary(ingredients)}</p>
-                  <p className="detail-summary-meta ingredient-source-scope">자료 범위 · {ingredientSourceScope(ingredients).label}</p>
+                  <p className="detail-summary-meta ingredient-source-scope">자료 범위 · {ingredientSourceScope(ingredients, ingredients.observation_scope === 'variant' ? evidencePackageScope(ingredients.variant_id, variants, Boolean(errors.variants), loading.variants) : undefined).label}</p>
                   {hasIngredientSummaryFacts && (!showComposition || hasSupplementalFullIngredients) ? <div className="detail-fact-lines detail-fact-lines-compact">
                     {directIngredientLabel && !showComposition ? <Fact label="직접 확인 원료" value={directIngredientLabel} /> : null}
                     {flavorIngredientLabel && !showComposition ? <Fact label="향미 연관 원료" value={flavorIngredientLabel} /> : null}

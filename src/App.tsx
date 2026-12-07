@@ -286,6 +286,7 @@ export default function App() {
   const [editingConditions, setEditingConditions] = useState(initialNavigation.editingConditions)
   const [lookupQuery, setLookupQuery] = useState(initialNavigation.lookupQuery)
   const [switchSession, setSwitchSession] = useState<SwitchSessionState>(initialSwitchSession)
+  const [missingSwitchCurrent, setMissingSwitchCurrent] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(initialNavigation.selectedId)
   const [visibleCount, setVisibleCount] = useState(initialNavigation.visibleCount)
   const [recipeSearch, setRecipeSearch] = useState('')
@@ -369,6 +370,8 @@ export default function App() {
   function restoreSwitchSession(next: SwitchSessionState) {
     const validIds = restoredSwitchCatalogIds.current
     const resolved = validIds ? sanitizeSwitchSessionForCatalog(next, validIds) : next
+    if (next.currentProductId && !resolved.currentProductId) setMissingSwitchCurrent(true)
+    else if (resolved.currentProductId || resolved.restartId !== switchSessionRef.current.restartId) setMissingSwitchCurrent(false)
     switchSessionRef.current = resolved
     setSwitchSession(resolved)
     writeSwitchSession(resolved)
@@ -382,6 +385,7 @@ export default function App() {
     const current = switchSessionRef.current
     const next = typeof update === 'function' ? update(current) : update
     if (next === current && action === 'replace' && entry === undefined) return
+    if (next.currentProductId || next.restartId !== current.restartId) setMissingSwitchCurrent(false)
     switchSessionRef.current = next
     setSwitchSession(next)
     writeSwitchSession(next)
@@ -622,6 +626,7 @@ export default function App() {
     const currentSwitch = switchSessionRef.current
     const cleanSwitch = sanitizeSwitchSessionForCatalog(currentSwitch, validIds)
     if (cleanSwitch !== currentSwitch) {
+      if (currentSwitch.currentProductId && !cleanSwitch.currentProductId) setMissingSwitchCurrent(true)
       const invalidEntry = invalidSwitchHistoryEntry(switchHistoryEntryRef.current, currentSwitch, cleanSwitch)
       commitSwitchSession(cleanSwitch, 'replace', invalidEntry ? null : undefined)
     }
@@ -1467,7 +1472,7 @@ export default function App() {
     ? resumableCurrent ? resumableCurrent.brand + ' · ' + resumableCurrent.canonical_name : '이전 작업'
     : switchSession.query ? '현재 사료 검색 중' : null
   if (screen === 'home') return <>{journeyOverlays}<Home products={products} productCount={products.length} loading={loading} error={Boolean(error)} onRetryCatalog={loadCatalog} onStart={startFromHome} switchProgress={switchProgress} onRestartSwitch={() => restartSwitch()} /></>
-  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading} error={error} packageStatus={packageStatus} onRetryPackages={loadPackageLabels} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
+  if (mode === 'switch') return <>{journeyOverlays}<SwitchRoute ingredientLoad={ingredientLoad} key={switchSession.restartId} products={products} loading={loading} error={error} missingCurrent={missingSwitchCurrent} packageStatus={packageStatus} onRetryPackages={loadPackageLabels} session={switchSession} onSessionChange={commitSwitchSession} onHistoryBack={backSwitchHistory} onHome={goHome} onModeChange={changeMode} onRetryCatalog={loadCatalog} onRestart={() => restartSwitch()} /></>
 
   const paneTitle = mode === 'explore' ? '조건으로 찾기' : '제품 찾기'
   const paneDescription = mode === 'explore' ? '필요한 항목만 골라주세요. 선택하지 않아도 전체 제품을 볼 수 있습니다.' : null

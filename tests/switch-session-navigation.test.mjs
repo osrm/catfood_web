@@ -1114,6 +1114,8 @@ test('catalog failure preserves restored selection until retry, then deleted pro
   await renderApp({ preserveHistory: true })
   await waitForUi(() => document.body.textContent.includes('현재 먹이는 사료를 찾으세요'), 'deleted product reset after successful catalog')
   assert.equal(session().currentProductId, null)
+  assert.match(document.querySelector('.switch-find-hero [role="status"]').textContent, /저장된 현재 사료가 목록에 없어/)
+  assert.equal(document.querySelector('.switch-find-search input').value, '현재')
 
   await act(async () => root.unmount()); root = null
   catalogProducts = [current, candidateA, candidateB, singleSku]

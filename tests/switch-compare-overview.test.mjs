@@ -554,6 +554,13 @@ test('a representative package does not become a shared or confirmed complete si
   assert.ok(row, 'only the complete list has confirmed coverage')
   assert.deepEqual([...row.querySelectorAll('td')].map(node => node.textContent), ['85 g (대표 규격)', '185 g · 85 g'])
   assert.equal(summary().querySelector('table[aria-label="확인된 차이"]'), null)
+  const caution = { ...first, available_package_labels: ['85 g × 6 · 묶음 수량 확인 필요'] }
+  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [{ product: caution }, { product: complete }] })))
+  const cautionRow = [...summary().querySelectorAll('table[aria-label="한쪽 자료만 확인된 항목"] tbody tr')].find(r => r.querySelector('th')?.textContent === '판매 규격')
+  assert.deepEqual([...cautionRow.querySelectorAll('td')].map(node => node.textContent), ['85 g × 6 · 묶음 수량 확인 필요', '185 g · 85 g'])
+  assert.equal(summary().querySelector('table[aria-label="확인된 차이"]'), null)
+  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [{ product: caution }, { product: { ...caution, product_id: second.product_id } }] })))
+  assert.doesNotMatch(summary().textContent, /판매 규격/, 'two unverified counts do not become a shared known fact')
 })
 
 test('paired highlight layout does not apply to applied conditions, avoidance, SWITCH or a mobile pair from three items', async () => {

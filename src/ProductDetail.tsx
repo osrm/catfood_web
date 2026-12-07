@@ -1,4 +1,4 @@
-import { variantSaleLabel, variantSizeLabel } from './package-evidence'
+import { packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
 import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient-disclosure'
@@ -556,11 +556,14 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
               <div className="detail-section-content">
                 <details className="detail-disclosure">
                   <summary>판매 단위와 총중량</summary>
-                  <div className="detail-variant-list">{variants.map((variant) => <div className="detail-variant-row" key={variant.variant_id}>
-                    <div><span>판매 규격</span><strong>{variantSizeLabel(variant) ?? '규격 표기 미확인'}</strong></div>
-                    <div><span>판매 단위</span><strong>{variant.units_per_sale != null ? `${variant.units_per_sale}개` : '미확인'}</strong></div>
-                    <div><span>총 판매 중량</span><strong>{weightLabel(variant.sale_total_weight_g)}</strong></div>
-                  </div>)}</div>
+                  <div className="detail-variant-list">{variants.map((variant) => {
+                    const countConflicts = packageCountConflicts(variant.package_size_text, variant.units_per_sale)
+                    return <div className="detail-variant-row" key={variant.variant_id}>
+                      <div><span>판매 규격</span><strong>{variantSizeLabel(variant) ?? '규격 표기 미확인'}</strong></div>
+                      <div><span>판매 단위</span><strong>{variant.units_per_sale != null ? `${variant.units_per_sale}개${countConflicts ? ' · 표기와 다름' : ''}` : '미확인'}</strong></div>
+                      <div><span>총 판매 중량</span><strong>{countConflicts ? '묶음 수량 확인 후 판단' : weightLabel(variant.sale_total_weight_g)}</strong></div>
+                    </div>
+                  })}</div>
                 </details>
               </div>
             </section> : null}

@@ -2806,6 +2806,43 @@ test('five retained records expose a removal path instead of silently dropping o
   assert.deepEqual(scrolls, ['start', 'start'])
 })
 
+test('a blocked outcome write preserves the recorded choice and keeps the same action retryable', async () => {
+  await renderApp(); await reachResultsWithConditions()
+  await click(exactButton('지금 사료 유지'))
+  await waitForUi(() => decisions.length === 1, 'first outcome reached test intake')
+  const key='catfood.switch-review.v1', proto=Object.getPrototypeOf(sessionStorage), write=proto.setItem
+  const stored=()=>JSON.parse(sessionStorage.getItem(key)).outcome
+  const original=structuredClone(stored())
+  const undecided=exactButton('아직 못 고름')
+  const panel=document.getElementById('journey-records')
+  const notice=()=>panel.previousElementSibling?.textContent
+  try {
+    proto.setItem=function(name,value) {
+      if(name===key) throw new window.DOMException('blocked','QuotaExceededError')
+      return write.call(this,name,value)
+    }
+    undecided.focus()
+    await click(undecided)
+    assert.match(notice(),/이번 정리를 저장하지 못했습니다.*다시 시도/)
+    assert.equal(document.activeElement,undecided)
+    assert.equal(exactButton('지금 사료 유지').getAttribute('aria-pressed'),'true')
+    assert.equal(undecided.getAttribute('aria-pressed'),'false')
+    assert.deepEqual(stored(),original)
+    assert.equal(journey().outcome.kind,'keep_current')
+    assert.equal(decisions.length,1,'no decision event for a rejected local change')
+  } finally { proto.setItem=write }
+  await click(undecided)
+  await waitForUi(() => decisions.length === 2, 'successful retry reached test intake')
+  assert.match(notice(),/이번 정리를 이 탭에 기록했습니다/)
+  assert.equal(undecided.getAttribute('aria-pressed'),'true')
+  assert.equal(stored().kind,'undecided')
+  assert.equal(stored().revision,original.revision+1)
+  await click(undecided)
+  assert.equal(decisions.length,2)
+  await remountApp()
+  assert.equal(exactButton('아직 못 고름').getAttribute('aria-pressed'),'true')
+})
+
 test('the decision panel separates updated reading purpose from the recorded choice snapshot', async () => {
   await renderApp(); await chooseCurrent(); await click(variantButton('1 kg')); await click(exactButton('다음 →'))
   const reasonInput = () => document.querySelector('.decision-purpose-writing label:nth-of-type(1) textarea')

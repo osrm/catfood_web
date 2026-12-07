@@ -1480,7 +1480,11 @@ export default function SwitchFlow({
     const previous = journeyRef.current.outcome?.context.selectionKey === context.selectionKey ? journeyRef.current.outcome : null
     if (previous?.kind === kind && JSON.stringify(previous.context.purpose) === JSON.stringify(context.purpose)) return
     const row = { ...previous, id: previous?.id ?? crypto.randomUUID(), revision: (previous?.revision ?? 0) + 1, kind, context, searchRunId: previous?.searchRunId ?? null }
-    updateJourney((value) => ({ ...value, context, outcome: row }))
+    if (!updateJourney((value) => ({ ...value, context, outcome: row }), true)) {
+      setRetainNotice('이번 정리를 저장하지 못했습니다. 기존 기록은 그대로입니다. 다시 시도해 주세요.')
+      return
+    }
+    setRetainNotice('이번 정리를 이 탭에 기록했습니다.')
     const generation = switchRunGeneration.current
     const pendingRun = switchRunTail.current
     queueJourneyDecision(row.id, kind, null, async () => generation === switchRunGeneration.current ? pendingRun : null)

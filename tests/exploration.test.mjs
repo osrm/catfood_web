@@ -475,6 +475,32 @@ test('Escape from a quick view action returns to the product and keeps the compa
   assert.match(document.querySelector('.quick-view-actions button').textContent, /비교에서 제거/)
 })
 
+test('full LOOKUP quick view opens comparison and returns to the same product with one free slot', async () => {
+  const compared = products.slice(0, 5).map(row => row.product_id)
+  const viewed = products[5]
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product&compare=' + compared.join(','))
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => document.querySelector(`[data-product-id="${viewed.product_id}"]`), 'LOOKUP results')
+  await click(document.querySelector(`.research-result-card[data-product-id="${viewed.product_id}"]`))
+  const quick = () => document.querySelector('.research-quick-view')
+  const action = () => quick()?.querySelector('.quick-view-actions button')
+  const manage = () => [...quick().querySelectorAll('button')].find(node => node.textContent === '비교 목록 정리')
+  assert.equal(action().disabled, true)
+  manage().focus()
+  await click(manage())
+  await waitForUi(() => document.querySelector('.compare-stage'), 'existing comparison')
+  assert.equal(quick(), null)
+  const remove = [...document.querySelectorAll('.compare-stage button')].find(node => node.getAttribute('aria-label') === 'Product 000 비교에서 제거')
+  await click(remove)
+  await click('제품 목록으로')
+  await waitForUi(() => quick() && document.activeElement === action(), 'same inspector and available add action')
+  assert.match(quick().querySelector('h1').textContent, /Product 005/)
+  assert.equal(new URLSearchParams(window.location.search).get('q'), 'Product')
+  assert.equal(new URLSearchParams(window.location.search).get('compare'), compared.slice(1).join(','))
+  await click(action())
+  assert.equal(new URLSearchParams(window.location.search).get('compare'), [...compared.slice(1), viewed.product_id].join(','))
+})
+
 test('EXPLORE guidance keeps the unknown policy in one place and labels recipe refine separately', async () => {
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')

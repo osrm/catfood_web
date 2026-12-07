@@ -6,7 +6,7 @@ import './ingredient-questions.css'
 
 export default function IngredientQuestionsButton({ product, source, avoidLabels = [], saved, onSave }: {
   product: QuestionProduct; source?: ListIngredientSource | null; avoidLabels?: string[]
-  saved?: IngredientQuestions; onSave?: (value: IngredientQuestions) => void
+  saved?: IngredientQuestions; onSave?: (value: IngredientQuestions) => boolean
 }) {
   const [open, setOpen] = useState(false)
   return <><button className="journey-inline-action ingredient-questions-button" type="button" onClick={() => setOpen(true)}>{saved ? '저장한 질문 보기·수정' : '확인할 질문 정리하기'}</button>
@@ -15,7 +15,7 @@ export default function IngredientQuestionsButton({ product, source, avoidLabels
 
 function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }: {
   product: QuestionProduct; source?: ListIngredientSource | null; avoidLabels: string[]; saved?: IngredientQuestions
-  onSave?: (value: IngredientQuestions) => void; onClose: () => void
+  onSave?: (value: IngredientQuestions) => boolean; onClose: () => void
 }) {
   // Keep the source used to start this draft while the user selects questions.
   const [openingSource] = useState(source)
@@ -25,6 +25,7 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
   const [error, setError] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [copyStatus, setCopyStatus] = useState('')
+  const [saveError, setSaveError] = useState(false)
   const questionField = useRef<HTMLTextAreaElement>(null)
   const latestCopyAttempt = useRef(0)
   const labelsKey = avoidLabels.join('\n')
@@ -68,7 +69,12 @@ function QuestionDialog({ product, source, avoidLabels, saved, onSave, onClose }
           setCopyStatus('자동으로 복사하지 못했습니다. 질문 내용을 직접 복사해 주세요.')
         }
       }}>질문 복사</button>
-      {onSave ? <button className="primary-action" type="button" disabled={loading || !selected.length} onClick={() => { if (value) { onSave(value); onClose() } }}>후보 기록에 질문 남기기</button> : null}</div>
+      {onSave ? <button className="primary-action" type="button" disabled={loading || !selected.length} onClick={() => {
+        if (!value) return
+        if (onSave(value)) onClose()
+        else setSaveError(true)
+      }}>후보 기록에 질문 남기기</button> : null}</div>
+      {saveError ? <p role="alert">질문을 저장하지 못했습니다. 선택한 질문은 그대로입니다. 다시 시도하거나 복사해 두세요.</p> : null}
       {copyStatus ? <p role="status">{copyStatus}</p> : null}
       {saved ? <button className="journey-inline-action" type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>현재 자료로 질문 다시 만들기</button> : null}
     </> : null}

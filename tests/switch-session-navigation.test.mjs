@@ -2064,7 +2064,22 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.match(document.querySelector('dialog').textContent,/Fish Oil.*어종/s)
  assert.match(document.querySelector('dialog').textContent,/닭.*포함 여부/s)
  const first=document.querySelector('.ingredient-question-options input');await click(first)
+ const storageKey='catfood.switch-review.v1', proto=Object.getPrototypeOf(sessionStorage), write=proto.setItem
+ const blockRecordWrites = () => { proto.setItem=function(name,value) {
+   if(name===storageKey) throw new window.DOMException('blocked','QuotaExceededError')
+   return write.call(this,name,value)
+ } }
+ const original=JSON.parse(sessionStorage.getItem(storageKey)).retained[0]
+ try {
+   blockRecordWrites()
+   await click('후보 기록에 질문 남기기')
+   assert.match(document.querySelector('dialog [role="alert"]').textContent,/질문을 저장하지 못했습니다/)
+   assert.equal(first.checked,false,'failed save keeps the chosen draft')
+   assert.deepEqual(JSON.parse(sessionStorage.getItem(storageKey)).retained[0],original)
+   assert.equal(journey().retained[0].checkQuestions,undefined)
+ } finally { proto.setItem=write }
  await click('후보 기록에 질문 남기기')
+ assert.equal(document.querySelector('dialog'),null)
  const saved=structuredClone(journey().retained[0].checkQuestions)
  assert.equal(saved.items.length,2)
  assert.equal(journey().retained[0].note,'PRIVATE_NOTE 남겨둔 이유')
@@ -2084,7 +2099,21 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.deepEqual(journey().retained[0].checkQuestions,saved)
  assert.equal(journey().retained[0].note,'PRIVATE_NOTE 남겨둔 이유')
  assert.equal(app.switchSelectionKey(session()),key)
- await click('저장한 질문 지우기')
+ const deleteQuestion=exactButton('저장한 질문 지우기')
+ deleteQuestion.focus()
+ try {
+   blockRecordWrites()
+   await click(deleteQuestion)
+   assert.match(document.querySelector('.saved-ingredient-questions [role="alert"]').textContent,/질문을 지우지 못했습니다/)
+   assert.equal(document.activeElement,deleteQuestion)
+   assert.deepEqual(journey().retained[0].checkQuestions,saved)
+   assert.deepEqual(JSON.parse(sessionStorage.getItem(storageKey)).retained[0].checkQuestions,saved)
+ } finally { proto.setItem=write }
+ await click(deleteQuestion)
+ assert.equal(document.activeElement,exactButton('확인할 질문 정리하기'))
+ assert.equal(journey().retained[0].checkQuestions,undefined)
+ assert.equal(journey().retained[0].note,'PRIVATE_NOTE 남겨둔 이유')
+ await remountApp()
  assert.equal(journey().retained[0].checkQuestions,undefined)
  assert.equal(journey().retained[0].note,'PRIVATE_NOTE 남겨둔 이유')
 })

@@ -1515,7 +1515,7 @@ export default function SwitchFlow({
     return <>{retainNotice ? <p role="status">{retainNotice}</p> : null}<JourneyRecordsPanel records={journey} ingredientSources={listReasons.sources}
       selectionKey={journeySelectionKey()} storageAvailable={journeyStorageAvailable}
       onNote={(id, note) => updateJourney((value) => ({ ...value, retained: value.retained.map((row) => row.id === id ? { ...row, note } : row) }), true)}
-      onQuestions={(id, checkQuestions) => updateJourney(value => ({ ...value, retained: value.retained.map(row => row.id === id ? { ...row, checkQuestions } : row) }))}
+      onQuestions={(id, checkQuestions) => updateJourney(value => ({ ...value, retained: value.retained.map(row => row.id === id ? { ...row, checkQuestions } : row) }), true)}
       onRemove={removeRetained} onOutcome={setJourneyOutcome} onConfirmSwitch={confirmSwitch} /></>
   }
   useEffect(() => {

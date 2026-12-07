@@ -305,9 +305,12 @@ function desktopCurrentMetric(label) {
 }
 
 test('SWITCH nutrition keeps current evidence separate as the compared candidate changes', async (t) => {
-  const priorEnergy = candidateRows[1].kcal_per_100g
-  candidateRows[1].kcal_per_100g = 300
-  t.after(() => { candidateRows[1].kcal_per_100g = priorEnergy })
+  const candidate = candidateRows[1]
+  const original = { kcal_per_100g: candidate.kcal_per_100g, additional_nutrients: candidate.additional_nutrients, additional_nutrient_count: candidate.additional_nutrient_count }
+  candidate.kcal_per_100g = 300
+  candidate.additional_nutrients = [{ nutrient_key: 'taurine', raw_name: 'Taurine', amount: 0.1, unit: '%', qualifier: 'min' }]
+  candidate.additional_nutrient_count = 1
+  t.after(() => Object.assign(candidate, original))
   await renderSwitch()
 
   assert.equal(document.querySelector('.comparison-highlights'), null, 'nutrition uses its primary comparison rather than repeating a summary')
@@ -340,6 +343,7 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   assert.match(mobile.textContent, /31% 이상/)
   assert.equal(mobileCandidateMetric('조회분').textContent, '—')
   assert.equal(mobileCandidateMetric('칼슘').textContent, '—')
+  assert.doesNotMatch(mobile.textContent, /타우린/, 'a different candidate must not create an empty row')
   assert.match(mobile.querySelector('.compare-mobile-switch-use-package').textContent, /사용 규격 · 1 kg/)
   assert.equal(mobile.querySelector('.compare-current-nutrition-evidence'), null)
   assert.match(mobile.textContent, /원래 표기 보기/)
@@ -370,6 +374,7 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   assert.match(desktopCurrentMetric('열량').textContent, /이 값은 3 kg 포장에서 확인/)
   assert.equal(desktopCurrentMetric('조단백질').querySelector('small'), null)
   assert.equal(desktop.querySelectorAll('.compare-remove').length, 5)
+  assert.match(desktop.textContent, /타우린.*0.1% 이상/s, 'the desktop still describes every displayed candidate')
 
   assert.match(mobileCandidateMetric('열량').querySelector('.compare-energy-difference').textContent, /표시된 값 기준100g당 52 kcal 높음/)
   assert.equal(mobileCandidateMetric('조단백질').querySelector('.compare-energy-difference'), null)
@@ -378,6 +383,8 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   await act(async () => document.querySelector('.compare-mobile-candidate-picker>button').click())
   await act(async () => document.querySelector(`.compare-mobile-candidate-options [data-product-id="${candidates[1].product_id}"]`).click())
   assert.match(mobileCandidateMetric('열량').querySelector('.compare-energy-difference').textContent, /100g당 70 kcal 낮음/)
+  assert.equal(mobileCurrentMetric('타우린').textContent, '—')
+  assert.equal(mobileCandidateMetric('타우린').textContent, '0.1% 이상')
   assert.match(mobileCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 3 kg 포장에서 확인/s)
 })
 

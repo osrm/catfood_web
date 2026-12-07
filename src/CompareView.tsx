@@ -109,6 +109,17 @@ function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode
   return product.manufacturing_has_variant_scope && product.manufacturing_country_codes.length ? `${countries} · 포장별 자료 포함` : countries
 }
 function additionalNutrient(row: CompareNutrition | undefined, key: string) { return (row?.additional_nutrients ?? []).find((item) => item.nutrient_key === key) }
+function additionalKeys(rows: CompareNutrition[]) {
+  const keys = new Set<string>()
+  rows.forEach(row => (row.additional_nutrients ?? []).forEach(value => {
+    if (value.amount != null) keys.add(value.nutrient_key)
+  }))
+  return [...keys].sort((a, b) => {
+    const ai = ADDITIONAL_NUTRIENT_ORDER.indexOf(a), bi = ADDITIONAL_NUTRIENT_ORDER.indexOf(b)
+    if (ai >= 0 || bi >= 0) { if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi }
+    return a.localeCompare(b, 'ko-KR')
+  })
+}
 function additionalNutrientLabel(key: string, rows: CompareNutrition[]) {
   const raw = rows.flatMap((row) => row.additional_nutrients ?? []).find((item) => item.nutrient_key === key)?.raw_name
   return ADDITIONAL_NUTRIENT_LABELS[key] ?? raw ?? key.replaceAll('_', ' ')
@@ -931,33 +942,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
       }) : []
     return <IngredientReadingSummary row={row} packageReference={packageReference} shownPhrases={shownPhrases} />
   }
-  const additionalNutrientKeys = useMemo(() => {
-    const keys = new Set<string>()
-    nutrition.forEach((row) => (row.additional_nutrients ?? []).forEach((value) => { if (value.amount != null) keys.add(value.nutrient_key) }))
-    return [...keys].sort((a, b) => {
-      const ai = ADDITIONAL_NUTRIENT_ORDER.indexOf(a), bi = ADDITIONAL_NUTRIENT_ORDER.indexOf(b)
-      if (ai >= 0 || bi >= 0) { if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi }
-      return a.localeCompare(b, 'ko-KR')
-    })
-  }, [nutrition])
-  const mobilePairAdditionalNutrientKeys = useMemo(() => {
-    const keys = new Set<string>()
-    mobilePairNutrition.forEach((row) => (row.additional_nutrients ?? []).forEach((value) => { if (value.amount != null) keys.add(value.nutrient_key) }))
-    return [...keys].sort((a, b) => {
-      const ai = ADDITIONAL_NUTRIENT_ORDER.indexOf(a), bi = ADDITIONAL_NUTRIENT_ORDER.indexOf(b)
-      if (ai >= 0 || bi >= 0) { if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi }
-      return a.localeCompare(b, 'ko-KR')
-    })
-  }, [mobilePairNutrition])
-  const switchAdditionalNutrientKeys = useMemo(() => {
-    const keys = new Set<string>()
-    ;[...(currentNutrition ? [currentNutrition] : []), ...nutrition].forEach((row) => (row.additional_nutrients ?? []).forEach((value) => { if (value.amount != null) keys.add(value.nutrient_key) }))
-    return [...keys].sort((a, b) => {
-      const ai = ADDITIONAL_NUTRIENT_ORDER.indexOf(a), bi = ADDITIONAL_NUTRIENT_ORDER.indexOf(b)
-      if (ai >= 0 || bi >= 0) { if (ai < 0) return 1; if (bi < 0) return -1; return ai - bi }
-      return a.localeCompare(b, 'ko-KR')
-    })
-  }, [currentNutrition, nutrition])
+  const additionalNutrientKeys = useMemo(() => additionalKeys(nutrition), [nutrition])
+  const mobilePairAdditionalNutrientKeys = useMemo(() => additionalKeys(mobilePairNutrition), [mobilePairNutrition])
+  const switchNutritionRows = useMemo(() => currentNutrition ? [currentNutrition, ...nutrition] : nutrition, [currentNutrition, nutrition])
+  const switchAdditionalNutrientKeys = useMemo(() => additionalKeys(switchNutritionRows), [switchNutritionRows])
   const hasBasisSpecificNutrition = useMemo(() => nutrition.some((row) => row.basis_specific_nutrition_values?.some((value) => value.amount != null)), [nutrition])
   const mobilePairHasBasisSpecificNutrition = useMemo(
     () => mobilePairNutrition.some((row) => row.basis_specific_nutrition_values?.some((value) => value.amount != null)),
@@ -989,6 +977,12 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     }
   }, [detailProductId])
   const mobileCandidate = items.find((item) => item.product.product_id === mobileCandidateId) ?? items[0] ?? null
+  const shownCandidateNutrition = mobileCandidate ? nutritionByProduct.get(mobileCandidate.product.product_id) : undefined
+  const mobileSwitchNutrition = useMemo(
+    () => [currentNutrition, shownCandidateNutrition].filter((row): row is CompareNutrition => row != null),
+    [currentNutrition, shownCandidateNutrition],
+  )
+  const mobileSwitchAdditionalNutrientKeys = useMemo(() => additionalKeys(mobileSwitchNutrition), [mobileSwitchNutrition])
   const mobileCandidateIndex = mobileCandidate ? items.findIndex((item) => item.product.product_id === mobileCandidate.product.product_id) : -1
   const displayedCallback = useRef(onDisplayedCandidates)
   displayedCallback.current = onDisplayedCandidates
@@ -1560,7 +1554,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
             {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, nutritionByProduct.get(mobileCandidate.product.product_id)], 'fiber') ? <MobileSwitchNutritionField fieldKey="fiber" label="조섬유" tone="metric" current={<CurrentNutritionMetric evidenceField="fiber" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'fiber', row.fiber_pct, row.fiber_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="fiber">{formatStandardNutrient(row, 'fiber', row.fiber_pct, row.fiber_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
             {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, nutritionByProduct.get(mobileCandidate.product.product_id)], 'moisture') ? <MobileSwitchNutritionField fieldKey="moisture" label="수분" tone="metric" current={<CurrentNutritionMetric evidenceField="moisture" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'moisture', row.moisture_pct, row.moisture_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="moisture">{formatStandardNutrient(row, 'moisture', row.moisture_pct, row.moisture_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
             {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, nutritionByProduct.get(mobileCandidate.product.product_id)], 'ash') ? <MobileSwitchNutritionField fieldKey="ash" label="조회분" tone="metric" current={<CurrentNutritionMetric evidenceField="ash" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'ash', row.ash_pct, row.ash_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="ash">{formatStandardNutrient(row, 'ash', row.ash_pct, row.ash_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
-            {switchAdditionalNutrientKeys.map((key) => <MobileSwitchNutritionField key={key} fieldKey={`additional-${key}`} label={additionalNutrientLabel(key, [...(currentNutrition ? [currentNutrition] : []), ...nutrition])} tone="metric" current={<CurrentNutritionMetric evidenceField="additional_nutrients" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatAdditionalNutrient(additionalNutrient(row, key)), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="additional_nutrients">{formatAdditionalNutrient(additionalNutrient(row, key))}</NutritionValue>, '영양 자료 없음')} />)}
+            {mobileSwitchAdditionalNutrientKeys.map((key) => <MobileSwitchNutritionField key={key} fieldKey={`additional-${key}`} label={additionalNutrientLabel(key, mobileSwitchNutrition)} tone="metric" current={<CurrentNutritionMetric evidenceField="additional_nutrients" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatAdditionalNutrient(additionalNutrient(row, key)), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="additional_nutrients">{formatAdditionalNutrient(additionalNutrient(row, key))}</NutritionValue>, '영양 자료 없음')} />)}
             {hasSwitchBasisSpecificNutrition ? basisNutritionGroups([currentNutrition, nutritionByProduct.get(mobileCandidate.product.product_id)]).map(({ basis, keys }) => <Fragment key={basis}>
               <MobileTwoProductSection title={basisNutritionTitle(basis)} />
               {keys.map(key => <MobileSwitchNutritionField key={key} fieldKey={`basis-${basis}-${key}`} label={BASIS_NUTRIENT_LABELS[key] ?? key} tone="metric" current={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, row => basisNutritionValue(row, basis, key), '—')} candidate={nutritionLoadValue(nutritionByProduct.get(mobileCandidate.product.product_id), nutritionLoading, activeNutritionError, row => basisNutritionValue(row, basis, key), '—')} />)}
@@ -1579,7 +1573,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
           {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, ...nutrition], 'fiber') ? <SwitchOverviewRow label="조섬유" currentProduct={currentProduct} items={items} tone="metric" currentValue={() => <CurrentNutritionMetric evidenceField="fiber" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'fiber', row.fiber_pct, row.fiber_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidateValue={(item) => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="fiber">{formatStandardNutrient(row, 'fiber', row.fiber_pct, row.fiber_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
           {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, ...nutrition], 'moisture') ? <SwitchOverviewRow label="수분" currentProduct={currentProduct} items={items} tone="metric" currentValue={() => <CurrentNutritionMetric evidenceField="moisture" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'moisture', row.moisture_pct, row.moisture_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidateValue={(item) => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="moisture">{formatStandardNutrient(row, 'moisture', row.moisture_pct, row.moisture_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
           {currentNutritionLoading || nutritionLoading || Boolean(activeCurrentNutritionError || activeNutritionError) || hasStandardNutrient([currentNutrition, ...nutrition], 'ash') ? <SwitchOverviewRow label="조회분" currentProduct={currentProduct} items={items} tone="metric" currentValue={() => <CurrentNutritionMetric evidenceField="ash" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatStandardNutrient(row, 'ash', row.ash_pct, row.ash_qualifier), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidateValue={(item) => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="ash">{formatStandardNutrient(row, 'ash', row.ash_pct, row.ash_qualifier)}</NutritionValue>, '영양 자료 없음')} /> : null}
-          {switchAdditionalNutrientKeys.map((key) => <SwitchOverviewRow key={key} label={additionalNutrientLabel(key, [...(currentNutrition ? [currentNutrition] : []), ...nutrition])} currentProduct={currentProduct} items={items} tone="metric" currentValue={() => <CurrentNutritionMetric evidenceField="additional_nutrients" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatAdditionalNutrient(additionalNutrient(row, key)), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidateValue={(item) => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="additional_nutrients">{formatAdditionalNutrient(additionalNutrient(row, key))}</NutritionValue>, '영양 자료 없음')} />)}
+          {switchAdditionalNutrientKeys.map((key) => <SwitchOverviewRow key={key} label={additionalNutrientLabel(key, switchNutritionRows)} currentProduct={currentProduct} items={items} tone="metric" currentValue={() => <CurrentNutritionMetric evidenceField="additional_nutrients" value={nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, (row) => formatAdditionalNutrient(additionalNutrient(row, key)), '영양 자료 없음')} detail={currentNutrition} variants={currentVariants} currentVariantId={currentVariantId} variantFailed={currentVariantLookupFailed} variantLoading={currentVariantsLoading} />} candidateValue={(item) => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, (row) => <NutritionValue detail={row} field="additional_nutrients">{formatAdditionalNutrient(additionalNutrient(row, key))}</NutritionValue>, '영양 자료 없음')} />)}
           {hasSwitchBasisSpecificNutrition ? basisNutritionGroups([currentNutrition, ...nutrition]).map(({ basis, keys }) => <Fragment key={basis}>
             <CompareSection title={basisNutritionTitle(basis)} />
             {keys.map(key => <SwitchOverviewRow key={key} label={BASIS_NUTRIENT_LABELS[key] ?? key} currentProduct={currentProduct} items={items} tone="metric" currentValue={() => nutritionLoadValue(currentNutrition, currentNutritionLoading, activeCurrentNutritionError, row => basisNutritionValue(row, basis, key), '—')} candidateValue={item => nutritionLoadValue(nutritionByProduct.get(item.product.product_id), nutritionLoading, activeNutritionError, row => basisNutritionValue(row, basis, key), '—')} />)}

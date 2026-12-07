@@ -1780,7 +1780,11 @@ export default function SwitchFlow({
             {variantLoading ? (
               <div className="switch-state-message">판매 규격을 불러오는 중입니다.</div>
             ) : variantError ? (
-              <div className="switch-state-message is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={() => loadVariants(currentProduct.product_id)}>다시 시도</button></div>
+              <div className="switch-state-message is-error" role="alert"><span>{variantError}</span><button className="state-retry" type="button" onClick={event => {
+                // The retry control disappears while loading; return to the chooser, not the page start.
+                if (document.activeElement === event.currentTarget) packageHeadingRef.current?.focus({ preventScroll: true })
+                loadVariants(currentProduct.product_id)
+              }}>다시 시도</button></div>
             ) : variants.length === 0 ? (
               <div className="switch-state-message">선택할 수 있는 판매 규격을 확인하지 못했습니다.</div>
             ) : variants.map((variant) => (

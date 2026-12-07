@@ -795,6 +795,8 @@ export default function SwitchFlow({
   const candidateListRef = useRef<HTMLDivElement>(null)
   const moreCandidatesFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const currentSearchInputRef = useRef<HTMLInputElement>(null)
+  const currentSearchHeadingRef = useRef<HTMLHeadingElement>(null)
+  const switchNavigationRef = useRef<HTMLDivElement>(null)
   const candidateListHeadingRef = useRef<HTMLElement>(null)
   const candidateEnergyHeadingRef = useRef<HTMLHeadingElement>(null)
   const candidateEnergyOpenRef = useRef<HTMLButtonElement>(null)
@@ -1711,8 +1713,15 @@ export default function SwitchFlow({
     updateSession(createInitialSwitchSession('', crypto.randomUUID()), 'replace', null)
   }
 
+  function retryCurrentCatalog(event: MouseEvent<HTMLButtonElement>) {
+    if (event.currentTarget === document.activeElement) {
+      (currentSearchHeadingRef.current ?? switchNavigationRef.current)?.focus({ preventScroll: true })
+    }
+    onRetryCatalog()
+  }
+
   function renderNavigation() {
-    return <div className="switch-task-navigation" tabIndex={-1} role="group" aria-label="교체 비교 진행 상태">
+    return <div ref={switchNavigationRef} className="switch-task-navigation" tabIndex={-1} role="group" aria-label="교체 비교 진행 상태">
       <SwitchTopbar productCount={products.length} loading={loading} error={error} onHome={onHome} onModeChange={onModeChange} onRestart={restartTask} />
       {renderVariantRestoreStatus()}
     </div>
@@ -1723,7 +1732,7 @@ export default function SwitchFlow({
       <main className="switch-find-stage">
         <section className="switch-find-hero">
 
-          <h1>현재 먹이는 사료를 찾으세요.</h1>
+          <h1 ref={currentSearchHeadingRef} tabIndex={-1}>현재 먹이는 사료를 찾으세요.</h1>
           <p>제품과 포장을 고른 뒤, 바꿀 점과 유지할 점을 정합니다.</p>
           {missingCurrent && !currentProductId ? <p role="status">저장된 현재 사료가 목록에 없어 검색 화면으로 돌아왔어요. 현재 사료를 다시 고르면 됩니다. 남긴 기록은 지우지 않았어요.</p> : null}
           <label className="switch-find-search">
@@ -1747,11 +1756,11 @@ export default function SwitchFlow({
           <div className="switch-find-results">
             <div className="switch-find-results-heading">
               <strong>검색 결과</strong>
-              <span>{currentNameOnly ? null : query.trim() ? `${searchResults.length}개 표시` : '브랜드 또는 제품명의 일부를 입력하세요.'}</span>
+              <span>{loading || error || currentNameOnly ? null : query.trim() ? `${searchResults.length}개 표시` : '브랜드 또는 제품명의 일부를 입력하세요.'}</span>
             </div>
             <div className="switch-find-results-list">
-              {error ? <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={onRetryCatalog}>다시 시도</button></div> : null}
-              {loading ? <div className="switch-state-message">제품 데이터를 불러오는 중입니다.</div> : null}
+              {error ? <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={retryCurrentCatalog}>다시 시도</button></div> : null}
+              {loading ? <div className="switch-state-message" role="status">제품 데이터를 불러오는 중입니다.</div> : null}
               {!loading && !error && currentNameOnly ? <PackageSearchRecovery status={packageStatus}
                 onRetry={onRetryPackages ? () => { currentSearchInputRef.current?.focus(); onRetryPackages() } : undefined}
                 onNameOnly={() => { if (currentProductId) resetCurrentProduct(); setQuery(currentNameOnly); currentSearchInputRef.current?.focus() }} /> : null}
@@ -2526,7 +2535,7 @@ export default function SwitchFlow({
         {renderNavigation()}
         <main className="switch-find-stage">
           {error ? (
-            <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={onRetryCatalog}>다시 시도</button></div>
+            <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={retryCurrentCatalog}>다시 시도</button></div>
           ) : <div className="switch-state-message">{loading ? '저장된 SWITCH 작업을 불러오는 중입니다.' : '저장된 현재 사료를 확인할 수 없어 다시 선택해야 합니다.'}</div>}
           {error && hasJourneyWork(journey) ? <JourneyRecoveryCopy records={journey} /> : null}
         </main>

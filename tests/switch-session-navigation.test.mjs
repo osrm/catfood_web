@@ -1108,8 +1108,10 @@ test('catalog failure preserves restored selection until retry, then deleted pro
   assert.match(document.querySelector('textarea[aria-label="복사할 검토 기록"]').value, /복구 전 메모/)
   await act(async () => document.querySelector('dialog').dispatchEvent(new window.Event('cancel', { cancelable: true })))
   assert.equal(document.querySelector('dialog'), null)
+  button('다시 시도').focus()
   await click('다시 시도')
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'retry restores results')
+  assert.equal(document.activeElement, document.querySelector('.switch-task-navigation'))
   assert.equal(session().currentProductId, current.product_id)
 
   await act(async () => root.unmount()); root = null

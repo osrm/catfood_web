@@ -1,3 +1,4 @@
+import { variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -215,18 +216,13 @@ function basisNutritionValue(row: CompareNutrition | null | undefined, basis: st
   const value = basisSpecificNutrient(row, key)
   return value ? formatAdditionalNutrient(value) : '—'
 }
-function variantSizeLabel(variant: ProductVariant | null) {
-  if (!variant) return null
-  if (variant.package_size_text?.trim()) return variant.package_size_text.trim()
-  return variant.package_weight_g != null ? `${Number(variant.package_weight_g).toLocaleString('ko-KR')}g` : null
-}
 function detailContext(detail: CompareNutrition | CompareIngredients | undefined, variants: ProductVariant[] = [], failed = false, loading = false) {
   if (!detail) return '확인값 없음'
   const market = detail.market_code === 'KR' ? '한국 판매 제품 자료' : detail.market_code ? `${countryNames.of(detail.market_code) ?? detail.market_code} 제품 자료` : ''
   let scope = detail.observation_scope === 'product' ? '제품 자료' : '자료 범위 미확인'
   if (detail.observation_scope === 'variant') {
     const variant = detail.variant_id ? variants.find((item) => item.variant_id === detail.variant_id) ?? null : null
-    const size = variantSizeLabel(variant)
+    const size = variantSaleLabel(variant)
     scope = size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
   } else if (detail.observation_scope === 'formula') {
     scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
@@ -692,7 +688,7 @@ function currentNutritionMetricEvidence(
   if (!detail || nutritionSupplementalFields(detail).includes(field)) return null
   if (detail.observation_scope !== 'variant' || !currentVariantId || !detail.variant_id || currentVariantId === detail.variant_id) return null
   const evidenceVariant = variants.find((variant) => variant.variant_id === detail.variant_id) ?? null
-  const evidenceSize = variantSizeLabel(evidenceVariant)
+  const evidenceSize = variantSaleLabel(evidenceVariant)
   if (evidenceSize) return `이 값은 ${evidenceSize} 포장에서 확인`
   if (variantLoading) return '이 값은 사용 규격과 다른 포장에서 확인 · 포장 용량 확인 중'
   if (variantFailed) return '이 값은 사용 규격과 다른 포장에서 확인 · 포장 용량 조회 실패'

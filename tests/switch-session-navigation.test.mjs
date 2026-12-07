@@ -1198,6 +1198,21 @@ test('restored actual SKU reports variant API failure and retries without becomi
   assert.equal(session().variantSelection.kind, 'variant')
   assert.equal(session().variantSelection.variantId, 'variant_current_1')
   assert.deepEqual(session().compareIds, [candidateA.product_id])
+
+  // The same saved ID is not enough to advance from the package chooser.
+  app.writeSwitchSession({ ...session(), step: 'sku' }, sessionStorage)
+  window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
+  failVariantCount = 1
+  await remountApp()
+  await waitForUi(() => document.querySelector('.switch-sku-list [role="alert"]'), 'saved SKU chooser failure')
+  assert.equal(exactButton('다음 →').disabled, true)
+  assert.equal(exactButton('사용 규격을 모르겠어요').disabled, false)
+  assert.equal(session().variantSelection.variantId, 'variant_current_1')
+  await click(document.querySelector('.switch-sku-list .state-retry'))
+  await waitForUi(() => !exactButton('다음 →').disabled, 'confirmed saved SKU unlocks next step')
+  await click(exactButton('다음 →'))
+  assert.equal(session().step, 'change')
+  assert.equal(session().variantSelection.variantId, 'variant_current_1')
 })
 
 

@@ -334,6 +334,9 @@ export default function App() {
   const exploreRunStateKey = useRef<string | null>(null)
   const mobileRefineToggleRef = useRef<HTMLButtonElement | null>(null)
   const quickViewCloseRef = useRef<HTMLButtonElement | null>(null)
+  const quickViewCompareToggleRef = useRef<HTMLButtonElement>(null)
+  const quickViewManageCompareRef = useRef<HTMLButtonElement>(null)
+  const quickViewCompareReturn = useRef<string | null>(null)
   const quickViewReturnId = useRef<string | null>(null)
   const quickViewFocusReturnPending = useRef(false)
   // The long-lived history listener must use the last successful catalog,
@@ -856,8 +859,17 @@ export default function App() {
   }, [selectedProduct?.product_id, detailProductId, compareOpen, visibleProducts.length])
 
   useEffect(() => {
-    if (!selectedProduct || detailProductId || compareOpen || screen !== 'workspace') return
-    const timer = window.setTimeout(() => quickViewCloseRef.current?.focus(), 0)
+    if (compareOpen) return
+    const compareOrigin = quickViewCompareReturn.current
+    quickViewCompareReturn.current = null
+    if (!selectedProduct || detailProductId || screen !== 'workspace') return
+    const timer = window.setTimeout(() => {
+      if (compareOrigin === selectedProduct.product_id) {
+        if (document.activeElement === document.body) {
+          (quickViewManageCompareRef.current ?? quickViewCompareToggleRef.current ?? quickViewCloseRef.current)?.focus({ preventScroll: true })
+        }
+      } else quickViewCloseRef.current?.focus()
+    }, 0)
     return () => window.clearTimeout(timer)
   }, [selectedProduct?.product_id, detailProductId, compareOpen, screen])
 
@@ -1436,6 +1448,7 @@ export default function App() {
   function renderQuickView() {
     if (!selectedProduct) return null
     const isCompared = compareIds.includes(selectedProduct.product_id)
+    const basketFull = compareIds.length >= 5 && !isCompared
     const lookupMatches = mode === 'lookup' ? [...matchingPackageLabels(packageOptionLabels(selectedProduct), lookupQuery)] : []
     const packageReadPending = packageStatus !== 'loaded'
     const hasRepresentative = Boolean(selectedProduct.representative_package_size_text?.trim())
@@ -1449,7 +1462,12 @@ export default function App() {
           closeQuickView()
         }
       }}
-    ><div className="quick-view-topline"><span>제품 정보</span><button ref={quickViewCloseRef} type="button" onClick={closeQuickView}>닫기 ×</button></div><div className="quick-view-scroll"><section className="quick-view-identity"><ProductImage className="quick-view-image" product={selectedProduct} /><div><span>{selectedProduct.brand}</span><h1>{selectedProduct.canonical_name}</h1><p>{selectedProduct.feed_type ?? '형태 미확인'} · {selectedProduct.life_stage ? optionLabel(selectedProduct.life_stage, LIFE_STAGE_LABELS) : '연령 미확인'}</p></div></section><div className="quick-view-actions"><button className={isCompared ? 'switch-compare-action is-added' : 'switch-compare-action'} type="button" disabled={compareIds.length >= 5 && !isCompared} onClick={() => toggleCompare(selectedProduct.product_id)}>{isCompared ? '비교에서 제거' : compareIds.length >= 5 ? '비교는 최대 5개까지 가능합니다' : `비교에 추가 · ${compareIds.length}/5`}</button><button className="switch-compare-action" type="button" onClick={() => { if (mode === 'explore') recordExploreConsideration(selectedProduct.product_id, 'detail_open'); openDetail(selectedProduct.product_id) }}>상세 보기 →</button></div>{mode === 'explore' && ingredientConditionsPending ? <CatalogIngredientNotice load={ingredientLoad} /> : null}{!ingredientConditionsPending && selectedEvaluation && activeEvidenceConditions > 0 ? <section className="quick-view-section"><h2>선택한 조건과 비교</h2><dl className="definition-list">{!search.ingredientAvoidTerms?.length || selectedEvaluation.confirmedMatches.length || selectedEvaluation.unknowns.length ? <>{selectedEvaluation.confirmedMatches.length ? <Definition label="확인된 조건">{selectedEvaluation.confirmedMatches.map(relationLabel).join(' · ')}</Definition> : null}{selectedEvaluation.unknowns.length ? <Definition label="미확인 조건">{selectedEvaluation.unknowns.map(unknownLabel).join(' · ')}</Definition> : null}</> : null}{[...(selectedEvaluation.ingredientReviewedNotFound ?? []), ...(selectedEvaluation.ingredientInsufficient ?? [])].map(term => {
+    ><div className="quick-view-topline"><span>제품 정보</span><button ref={quickViewCloseRef} type="button" onClick={closeQuickView}>닫기 ×</button></div><div className="quick-view-scroll"><section className="quick-view-identity"><ProductImage className="quick-view-image" product={selectedProduct} /><div><span>{selectedProduct.brand}</span><h1>{selectedProduct.canonical_name}</h1><p>{selectedProduct.feed_type ?? '형태 미확인'} · {selectedProduct.life_stage ? optionLabel(selectedProduct.life_stage, LIFE_STAGE_LABELS) : '연령 미확인'}</p></div></section><div className="quick-view-actions"><button ref={quickViewCompareToggleRef} className={isCompared ? 'switch-compare-action is-added' : 'switch-compare-action'} type="button" disabled={basketFull} onClick={() => toggleCompare(selectedProduct.product_id)}>{isCompared ? '비교에서 제거' : compareIds.length >= 5 ? '비교는 최대 5개까지 가능합니다' : `비교에 추가 · ${compareIds.length}/5`}</button><button className="switch-compare-action" type="button" onClick={() => { if (mode === 'explore') recordExploreConsideration(selectedProduct.product_id, 'detail_open'); openDetail(selectedProduct.product_id) }}>상세 보기 →</button></div>
+      {basketFull && compareItems.length > 0 ? <button ref={quickViewManageCompareRef} className="journey-inline-action" type="button" onClick={() => {
+        quickViewCompareReturn.current = selectedProduct.product_id
+        openCompare()
+      }}>비교 목록 정리</button> : null}
+      {mode === 'explore' && ingredientConditionsPending ? <CatalogIngredientNotice load={ingredientLoad} /> : null}{!ingredientConditionsPending && selectedEvaluation && activeEvidenceConditions > 0 ? <section className="quick-view-section"><h2>선택한 조건과 비교</h2><dl className="definition-list">{!search.ingredientAvoidTerms?.length || selectedEvaluation.confirmedMatches.length || selectedEvaluation.unknowns.length ? <>{selectedEvaluation.confirmedMatches.length ? <Definition label="확인된 조건">{selectedEvaluation.confirmedMatches.map(relationLabel).join(' · ')}</Definition> : null}{selectedEvaluation.unknowns.length ? <Definition label="미확인 조건">{selectedEvaluation.unknowns.map(unknownLabel).join(' · ')}</Definition> : null}</> : null}{[...(selectedEvaluation.ingredientReviewedNotFound ?? []), ...(selectedEvaluation.ingredientInsufficient ?? [])].map(term => {
       const wording = resultIngredientVerdict(selectedProduct, term)
       return <Definition key={term} label={optionLabel(term, INGREDIENT_AVOID_LABELS) + ' 포함 여부'}>{wording.summary}</Definition>
     })}{energyMax != null ? <Definition label="열량 조건"><EnergyResult row={energyByProduct.get(selectedProduct.product_id)} sameFeed={selectedProduct.feed_type === search.feedType[0]} max={energyMax} /></Definition> : null}</dl></section> : null}<section className="quick-view-section"><h2>핵심 정보</h2><dl className="definition-list">{lookupMatches.length ? <Definition label="검색 규격과 일치">{lookupMatches.join(' · ')}</Definition> : null}<div className="definition"><dt id="quick-view-package-label" tabIndex={-1}>{packageHeading}</dt><dd>

@@ -936,6 +936,12 @@ export default function App() {
     }, 0)
   }
   function retryEnergy() { setEnergyRequested(true); setEnergyRetry(value => value + 1) }
+  function retryResultEnergy(event: MouseEvent<HTMLButtonElement>) {
+    if (event.currentTarget === document.activeElement) {
+      document.getElementById('research-results-title')?.focus({ preventScroll: true })
+    }
+    retryEnergy()
+  }
   function changeRecipeRefine(recipeDetails: string[], restoreFocus = false) {
     const nextRefine = { ...refine, recipeDetails }
     setVisibleCount(40); setRefine(nextRefine); setComparisonCriteriaApplied(true); setSelectedId(null)
@@ -1317,7 +1323,7 @@ export default function App() {
     if (error) return <div className="state-message error-message" role="alert"><strong>제품 데이터를 불러오지 못했습니다.</strong><span>{error}</span><button className="state-retry" type="button" onClick={event => retryWorkspaceCatalog(event, 'research-results-title')}>다시 시도</button></div>
     if (loading) return <div className="state-message" role="status"><strong>제품 데이터를 불러오는 중입니다.</strong></div>
     if (mode === 'explore' && editingConditions) return <div className="state-message"><strong>조건을 골라 주세요.</strong><span>조건을 선택한 뒤 ‘이 조건으로 찾기’를 눌러 주세요.</span></div>
-    if (mode === 'explore' && energyPending) return <div className="state-message" role={energyError ? 'alert' : 'status'}><strong>{energyError ? '열량을 불러오지 못했습니다.' : '열량을 확인하고 있습니다.'}</strong><span>선택한 조건과 비교 목록은 유지됩니다.</span>{energyError ? <button className="state-retry" type="button" onClick={retryEnergy}>열량 다시 불러오기</button> : null}<button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button></div>
+    if (mode === 'explore' && energyPending) return <div className="state-message" role={energyError ? 'alert' : 'status'}><strong>{energyError ? '열량을 불러오지 못했습니다.' : '열량을 확인하고 있습니다.'}</strong><span>선택한 조건과 비교 목록은 유지됩니다.</span>{energyError ? <button className="state-retry" type="button" onClick={retryResultEnergy}>열량 다시 불러오기</button> : null}<button className="state-retry" type="button" onClick={() => changeEnergyMax()}>열량 조건 지우기</button></div>
     if (unavailableSharedDetail) return <div className="state-message" role="status">
       <strong>링크의 제품을 찾을 수 없습니다.</strong>
       <span>현재 공개 제품 목록에서 확인할 수 없는 링크입니다.</span>

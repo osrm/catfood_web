@@ -1667,7 +1667,17 @@ test('energy is lazy, keeps unknowns and unofficial weight features, preserves b
 test('energy quick view keeps the selected maximum and distinguishes confirmed values from unknowns without another read',async()=>{
  products=catalog(3);products.forEach(product=>product.features=['weight_management'])
  energyData=[energyFixture(0,348.5),energyFixture(1,null),energyFixture(2,422,{observation_scope:'formula',is_current_resolved_formula:false})]
- await energyExplore();await click(document.querySelector('.energy-refine button'))
+ energyFailure = true
+ await energyExplore()
+ const panel = document.querySelector('.energy-refine')
+ const open = panel.querySelector('button'); open.focus()
+ await click(open)
+ assert.equal(document.activeElement,panel.querySelector('h3'))
+ assert.match(panel.textContent,/열량을 불러오지 못했습니다/)
+ const retry = panel.querySelector('button'); retry.focus()
+ energyFailure = false
+ await click(retry)
+ assert.equal(document.activeElement,panel.querySelector('h3'))
  await energyInput('350');await click('이 열량 이하로 보기')
  const beforeReads=requests.length
  await click(document.querySelector(`[data-product-id="${products[0].product_id}"]`))
@@ -1689,7 +1699,7 @@ test('energy quick view keeps the selected maximum and distinguishes confirmed v
  assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
  assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
  assert.equal(requests.length,beforeReads,'opening energy context reuses the existing public energy read')
- assert.equal(energyReads().length,1)
+ assert.equal(energyReads().length,2)
 })
 
 test('deep-link energy pending and failure stay distinct from empty results; manual retry retains bound and basket',async()=>{
@@ -1701,7 +1711,18 @@ test('deep-link energy pending and failure stay distinct from empty results; man
  assert.doesNotMatch(document.querySelector('.research-results').textContent,/조건에 맞는 제품이 없습니다|0개의 제품|Private source/)
  assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
  energyFailure=false;energyData=[energyFixture(0,340),energyFixture(1,400)]
- await click('열량 다시 불러오기')
+ let respond
+ energyDeferred = new Promise(resolve => { respond = resolve })
+ const resultRetry = document.querySelector('.research-results .state-message button')
+ resultRetry.focus()
+ await click(resultRetry)
+ assert.equal(document.activeElement.id,'research-results-title')
+ assert.match(document.querySelector('.research-results').textContent,/열량을 확인하고 있습니다/)
+ const nextControl = button('조건 수정')
+ nextControl.focus()
+ await act(async () => respond(Response.json(energyData)))
+ await waitForUi(() => rows('.research-result-card').length === 1, 'energy-filtered results')
+ assert.equal(document.activeElement,nextControl,'late energy response preserves intentional focus')
  assert.equal(energyReads().length,2);assert.equal(rows('.research-result-card').length,1)
  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[products[0].product_id])
 })

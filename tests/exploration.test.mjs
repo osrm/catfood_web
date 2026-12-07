@@ -758,6 +758,33 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
 })
 
+test('quick view keeps known package evidence and retries the failed complete list in place', async () => {
+  products = catalog(2)
+  const id = products[0].product_id
+  products[0].representative_package_size_text = '85 g'
+  packageFailureOffset = 0
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000&compare='+products[1].product_id)
+  await act(async () => root.render(createElement(app.App)))
+  await click(rows('button.research-result-card')[0])
+  const view = document.querySelector('.research-quick-view')
+  await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
+  assert.match(view.textContent, /대표 판매 규격.*85 g/s)
+  assert.match(view.textContent, /전체 판매 규격을 불러오지 못했습니다/)
+  packageFailureOffset = null
+  packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
+  const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')
+  retry.focus()
+  await click(retry)
+  assert.equal(document.activeElement?.id, 'quick-view-package-label')
+  assert.equal(document.querySelector('.research-quick-view'), view)
+  assert.match(view.textContent, /판매 규격.*100 g/s)
+  assert.doesNotMatch(view.textContent, /대표 판매 규격|전체 판매 규격을 불러오지 못했습니다/)
+  assert.equal(app.parseNavigationState(window.location.search).lookupQuery, 'Product 000')
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[1].product_id])
+  assert.equal(requests.filter(r => r.path.endsWith('/effective_product_catalog_summary')).length, 1)
+  assert.equal(requests.filter(r => r.path.endsWith('/catalog_package_options')).length, 2)
+})
+
 test('comparison overview retries sale packages without dropping the pair or reloading the catalog', async () => {
   products = catalog(2)
   const ids = products.map(product => product.product_id)

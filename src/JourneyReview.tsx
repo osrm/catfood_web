@@ -110,6 +110,7 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [changeAction, setChangeAction] = useState<{ id: string | null; failed?: boolean } | null>(null)
   const changeSummary = useRef<HTMLDivElement>(null)
+  const recordsPanel = useRef<HTMLDetailsElement>(null)
   const change = records.confirmedSwitch
   const pendingCandidate = records.retained.find(row => row.active && row.id === changeAction?.id)
   const changeInCurrentContext = change?.context.selectionKey === selectionKey
@@ -123,7 +124,21 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
     || (pastPurpose?.reason ?? '') !== (currentPurpose?.reason ?? '')
     || (pastPurpose?.positives ?? '') !== (currentPurpose?.positives ?? '')
   const currentOutcome = outcomeInCurrentContext && !purposeChanged ? recordedOutcome : null
-  return <details className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change) || !storageAvailable}>
+  function removeAt(index: number, button: HTMLButtonElement) {
+    const wasFocused = document.activeElement === button
+    const neighbor = active[index + 1] ?? active[index - 1]
+    onRemove(active[index].id)
+    if (!wasFocused) return
+    requestAnimationFrame(() => {
+      const panel = recordsPanel.current
+      const focused = document.activeElement
+      if (!panel || button.isConnected || (focused && focused !== document.body)) return
+      const entry = neighbor && document.getElementById(retainedCandidateHeadingId(neighbor.id))
+      const destination = panel.open && entry && panel.contains(entry) ? entry : panel.querySelector('summary')
+      destination?.focus()
+    })
+  }
+  return <details ref={recordsPanel} className="journey-records" id="journey-records" tabIndex={-1} aria-label="남긴 후보와 이번 정리" open={active.length > 0 || Boolean(records.outcome || change) || !storageAvailable}>
     <summary>남긴 후보와 이번 정리 <span>{active.length}/5</span></summary>
     <div className="journey-panel-heading"><button className="secondary-action" type="button" onClick={() => setCopy(true)}>기록 복사</button></div>
     <p className="journey-note">{storageAvailable ? '이 탭에서만 보관합니다. 탭을 닫기 전 필요하면 복사해 두세요.' : '브라우저 저장을 사용할 수 없어 새로고침하면 기록을 잃을 수 있습니다. 필요한 기록은 복사해 두세요.'}</p>
@@ -134,12 +149,12 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
         <button className="secondary-action" type="button" onClick={() => setChangeAction({ id: null })}>교체 기록 지우기</button>
       </> : null}
     </div>
-    {active.length ? <ul>{active.map((row) => {
+    {active.length ? <ul>{active.map((row, index) => {
       const evidence = savedIngredientEvidence(row)
       const purpose = row.context.purpose
       const showPurposeInline = purpose && (!evidence || purpose.reason || purpose.positives)
       return <li key={row.id}>
-        <div className="journey-panel-heading"><strong id={retainedCandidateHeadingId(row.id)} tabIndex={-1} className="journey-retained-heading">{row.candidate.brand} · {row.candidate.name}</strong><button className="journey-inline-action" type="button" onClick={() => onRemove(row.id)}>남긴 후보에서 제거</button></div>
+        <div className="journey-panel-heading"><strong id={retainedCandidateHeadingId(row.id)} tabIndex={-1} className="journey-retained-heading">{row.candidate.brand} · {row.candidate.name}</strong><button className="journey-inline-action" type="button" onClick={(event) => removeAt(index, event.currentTarget)}>남긴 후보에서 제거</button></div>
         {row.context.selectionKey !== selectionKey ? <strong className="journey-old-context">이전 기준에서 남긴 후보</strong> : null}
         <p className="journey-note">기준: {row.context.current.brand} · {row.context.current.name} · {row.context.variantLabel}</p>
         {row.explanation ? <details className="saved-candidate-explanation">

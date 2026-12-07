@@ -1200,6 +1200,11 @@ export default function SwitchFlow({
         }
       }) : undefined,
     })), [compareIds, candidates, ingredientAvoidTerms, listReasons.byProduct, ingredientResultsPending, products, currentProductId])
+  const comparableIds = new Set(compareItems.map(({ product }) => product.product_id))
+  const basketEntries = compareIds.flatMap((id) => {
+    const product = products.find((item) => item.product_id === id)
+    return product ? [{ id, name: `${product.brand} · ${product.canonical_name}`, eligible: comparableIds.has(id) }] : []
+  })
   const compareDetailOpen = compareOpen && Boolean(detailProductId && (detailProductId === currentProductId || compareItems.some(item => item.product.product_id === detailProductId)))
 
   useLayoutEffect(() => {
@@ -1581,17 +1586,30 @@ export default function SwitchFlow({
   function renderCandidateContext(product: CatalogProduct, selectTab: (tab: SwitchSessionState['detailTab']) => void) {
     const evaluation = candidates.find((item) => item.product.product_id === product.product_id)
     if (!evaluation || !currentProduct) return null
+    const basketFull = compareIds.length >= 5 && !compareIds.includes(product.product_id)
     return <section className="detail-selection-context" aria-label="현재 사료와 선택한 조건의 확인 결과">
       <DecisionPurposeSummary purpose={journey.purpose} compact />
       {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 이 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
-      <p className="detail-selection-baseline">지금 먹이는 사료 · <strong>{currentProduct.brand} · {currentProduct.canonical_name}</strong> · {currentVariantText}</p>
+      <p className="detail-selection-baseline" tabIndex={-1}>지금 먹이는 사료 · <strong>{currentProduct.brand} · {currentProduct.canonical_name}</strong> · {currentVariantText}</p>
       {ingredientAvoidTerms.length ? <p className="detail-selection-terms">피하고 싶은 원료 · {ingredientAvoidTerms.map(ingredientLabel).join(' · ')}</p> : null}
       {!purposeFocus ? <RelationBlock evaluation={ingredientAvoidTerms.length ? { ...evaluation, keepMatches: [], changeMatches: [], unknowns: [] } : evaluation} ingredientTerms={ingredientAvoidTerms} source={listReasons.byProduct.get(product.product_id)} /> : null}
       <div className="detail-criterion-actions">
-        {ingredientAvoidTerms.length ? <button className="primary-action detail-criterion-action" type="button" onClick={() => selectTab('ingredients')}>{evaluation.ingredientInsufficient.length ? '원재료부터 확인 →' : '원재료 확인 →'}</button> : <button className="primary-action detail-criterion-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(product.product_id)} onClick={() => compareCandidateFacts(product.product_id)}>현재 사료와 영양 비교 →</button>}
-        {ingredientAvoidTerms.length && !evaluation.ingredientInsufficient.length ? <button className="detail-inline-link" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(product.product_id)} onClick={() => compareCandidateFacts(product.product_id)}>영양도 비교하기 →</button> : null}
+        {ingredientAvoidTerms.length ? <button className="primary-action detail-criterion-action" type="button" onClick={() => selectTab('ingredients')}>{evaluation.ingredientInsufficient.length ? '원재료부터 확인 →' : '원재료 확인 →'}</button> : <button className="primary-action detail-criterion-action" type="button" disabled={basketFull} onClick={() => compareCandidateFacts(product.product_id)}>현재 사료와 영양 비교 →</button>}
+        {ingredientAvoidTerms.length && !evaluation.ingredientInsufficient.length ? <button className="detail-inline-link" type="button" disabled={basketFull} onClick={() => compareCandidateFacts(product.product_id)}>영양도 비교하기 →</button> : null}
       </div>
-      {evaluation.ingredientInsufficient.length === 0 && compareIds.length >= 5 && !compareIds.includes(product.product_id) ? <p className="detail-selection-terms">비교는 최대 5개까지 담을 수 있어요. 기존 후보를 정리한 뒤 비교해 주세요.</p> : null}
+      {basketFull && basketEntries.length ? <details className="detail-compare-basket">
+        <summary>비교 목록 정리 · {compareIds.length}/5</summary>
+        <p>기존 후보 하나를 제거하면 이 화면에서 비교에 담을 수 있습니다.</p>
+        <ul>{basketEntries.map(({ id, name, eligible }) => <li key={id}>
+          <span>{name}{!eligible ? ' · 현재 조건에서 제외' : null}</span>
+          <button className="detail-inline-link" type="button" aria-label={`${name} 비교 목록에서 제거`} onClick={event => {
+            if (document.activeElement === event.currentTarget) {
+              event.currentTarget.closest('.detail-selection-context')?.querySelector<HTMLElement>('.detail-selection-baseline')?.focus({ preventScroll: true })
+            }
+            removeSwitchCompare(id)
+          }}>제거</button>
+        </li>)}</ul>
+      </details> : null}
     </section>
   }
   function compareCandidateFacts(productId: string, tab: 'nutrition' | 'ingredients' = 'nutrition') {
@@ -2174,11 +2192,6 @@ export default function SwitchFlow({
       : visibleCandidates.length < searchedCandidates.length
         ? `${searchedCandidates.length}개 중 ${visibleCandidates.length}개 표시`
         : `${searchedCandidates.length}개의 제품`
-    const comparableIds = new Set(compareItems.map(({ product }) => product.product_id))
-    const basketEntries = compareIds.flatMap((id) => {
-      const product = products.find((item) => item.product_id === id)
-      return product ? [{ id, name: `${product.brand} · ${product.canonical_name}`, eligible: comparableIds.has(id) }] : []
-    })
     const basketHasExcluded = basketEntries.some(({ eligible }) => !eligible)
     const sharedKeep = candidates[0]?.keepMatches.filter((label) => candidates.every((item) => item.keepMatches.includes(label))) ?? []
     const sharedChange = candidates[0]?.changeMatches.filter((label) => candidates.every((item) => item.changeMatches.includes(label))) ?? []

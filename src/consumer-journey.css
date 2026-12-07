@@ -142,6 +142,14 @@ body,.research-shell,.detail-stage,.compare-stage {background:var(--cf-bg);color
 .detail-selection-context .switch-relation-line:is(.is-ingredient-reviewed,.is-ingredient-unknown)>strong {font-size:16px}
 .detail-criterion-actions {display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:16px}
 .detail-criterion-action {margin-top:0}
+.detail-compare-basket {margin-top:12px;font-size:13px;color:var(--cf-muted)}
+.detail-compare-basket summary {display:list-item;min-height:44px;line-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.detail-compare-basket p {margin:0 0 6px}
+.detail-compare-basket ul {margin:0;padding:0;list-style:none}
+.detail-compare-basket li {display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--cf-line)}
+.detail-compare-basket li span {min-width:0;overflow-wrap:anywhere}
+.detail-compare-basket li button {flex:none;min-height:44px;min-width:44px;margin:0}
+
 .compare-stage .compare-energy-difference {display:block;margin-top:6px;color:var(--cf-muted);font-size:13px;line-height:1.55;font-weight:400}
 .detail-context-actions {display:flex;align-items:center;gap:16px;margin:-16px 0 18px}
 .switch-workflow-shell .switch-results-stage.switch-results-language.switch-results-prototype .switch-candidate-list>.switch-candidate-group {grid-column:1/-1;min-width:0}

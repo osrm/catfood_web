@@ -1128,7 +1128,7 @@ test('catalog failure preserves restored selection until retry, then deleted pro
 
   await act(async () => root.unmount()); root = null
   catalogProducts = [current, candidateA, candidateB, singleSku]
-  const invalidVariant = { ...restored, variantSelection: { kind: 'variant', variantId: 'deleted_variant' }, step: 'results' }
+  const invalidVariant = { ...restored, compareIds: [candidateA.product_id], variantSelection: { kind: 'variant', variantId: 'deleted_variant' }, step: 'results' }
   window.history.replaceState(null, '', `${BASE}?view=workspace&mode=switch`)
   app.writeSwitchSession(invalidVariant, sessionStorage)
   await renderApp({ preserveHistory: true })
@@ -1136,6 +1136,14 @@ test('catalog failure preserves restored selection until retry, then deleted pro
   assert.equal(session().currentProductId, current.product_id)
   assert.equal(session().variantSelection.kind, 'unselected')
   assert.equal(session().change.feedType, '습식', 'only invalid SKU choice is cleared')
+  const note = document.querySelector('#switch-saved-variant-missing')
+  assert.match(note?.textContent, /저장된 사용 규격을 현재 판매 목록에서 찾지 못했습니다/)
+  assert.equal(document.activeElement.getAttribute('aria-describedby'), note.id)
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
+  assert.equal(exactButton('다음 →').disabled, true)
+  await click(document.querySelector('.switch-sku-option'))
+  assert.equal(exactButton('다음 →').disabled, false)
+  assert.equal(document.querySelector('#switch-saved-variant-missing'), null)
 })
 
 
@@ -1180,6 +1188,7 @@ test('restored actual SKU reports variant API failure and retries without becomi
 
   await renderApp({ preserveHistory: true })
   await waitForUi(() => document.querySelector('.switch-variant-status[role="alert"]'), 'restored variant error')
+  assert.equal(document.querySelector('#switch-saved-variant-missing'), null, 'a request failure never implies a missing saved package')
   const failedSummary = document.querySelector('.switch-session-bar')?.textContent ?? ''
   assert.match(failedSummary, /선택한 규격 확인 실패/)
   assert.doesNotMatch(failedSummary, /사용 규격 모름/)

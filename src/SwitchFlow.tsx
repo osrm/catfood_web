@@ -695,6 +695,8 @@ export default function SwitchFlow({
 }) {
   const [localSession, setLocalSession] = useState<SwitchSessionState>(() => createInitialSwitchSession(initialQuery))
   const activeSession = controlledSession ?? localSession
+  const latestSession = useRef(activeSession)
+  latestSession.current = activeSession
   function updateSession(
     update: SwitchSessionState | ((current: SwitchSessionState) => SwitchSessionState),
     action: SwitchHistoryAction = 'replace',
@@ -774,6 +776,7 @@ export default function SwitchFlow({
   const [variants, setVariants] = useState<ProductVariant[]>([])
   const [variantLoading, setVariantLoading] = useState(false)
   const [variantError, setVariantError] = useState<string | null>(null)
+  const [missingSavedVariantFor, setMissingSavedVariantFor] = useState<string | null>(null)
   const [keepConflictNotice, setKeepConflictNotice] = useState<string | null>(null)
   const [ingredientSearch, setIngredientSearch] = useState('')
   const candidateSearch = activeSession.candidateQuery
@@ -989,6 +992,11 @@ export default function SwitchFlow({
         const request = variantRequest.current
         if (!request || request.id !== id || request.productId !== productId || controller.signal.aborted) return
         setVariants(data)
+        const restored = latestSession.current
+        if (restored.currentProductId === productId && restored.variantSelection.kind === 'variant'
+          && !data.some(variant => variant.variant_id === restored.variantSelection.variantId)) {
+          setMissingSavedVariantFor(productId)
+        }
         updateSession((current) => {
           if (current.currentProductId !== productId) return current
           if (current.variantSelection.kind === 'variant') {
@@ -1292,6 +1300,7 @@ export default function SwitchFlow({
   }, [step, compareOpen, detailProductId, compareItems.length, ingredientResultsPending])
 
   function selectCurrentVariant(variantId: string | null) {
+    setMissingSavedVariantFor(null)
     setCurrentVariantId(variantId)
   }
 
@@ -1648,6 +1657,7 @@ export default function SwitchFlow({
     next.currentProductId = product.product_id
     next.step = 'sku'
     updateSession(next, 'push', 'step')
+    setMissingSavedVariantFor(null)
     setVariants([])
     setVariantError(null)
     setKeepConflictNotice(null)
@@ -1666,6 +1676,7 @@ export default function SwitchFlow({
     variantRequestId.current += 1
     request?.controller.abort()
     setVariantLoading(false)
+    setMissingSavedVariantFor(null)
     setVariants([])
     setVariantError(null)
     setKeepConflictNotice(null)
@@ -1826,8 +1837,10 @@ export default function SwitchFlow({
     if (!currentProduct) return null
     const matchedPackageLabels = matchingPackageLabels(variants.map(variant => variantLabel(variant, false)), query)
     const hasConfirmedSelection = !variantLoading && !variantError && selectedVariant?.product_id === currentProduct.product_id
+    const savedVariantMissing = !variantLoading && !variantError && variantSelection.kind === 'unselected' && missingSavedVariantFor === currentProduct.product_id
     return <section className="switch-sku-step switch-inline-packages" aria-label="사용 중인 포장">
-      <h2 ref={packageHeadingRef} tabIndex={-1}>먹이는 포장을 골라주세요.</h2>
+      <h2 ref={packageHeadingRef} tabIndex={-1} aria-describedby={savedVariantMissing ? 'switch-saved-variant-missing' : undefined}>먹이는 포장을 골라주세요.</h2>
+      {savedVariantMissing ? <p className="switch-state-message" id="switch-saved-variant-missing" role="status">저장된 사용 규격을 현재 판매 목록에서 찾지 못했습니다. 먹이는 포장을 다시 고르거나 ‘사용 규격을 모르겠어요’를 선택해 주세요. 비교 목록과 조건은 그대로입니다.</p> : null}
           <section className="switch-sku-list">
             {variantLoading ? (
               <div className="switch-state-message" role="status">판매 규격을 불러오는 중입니다.</div>
@@ -1857,7 +1870,7 @@ export default function SwitchFlow({
           </section>
           {currentVariantId && !hasConfirmedSelection ? <p className="switch-option-empty">이전에 고른 규격은 판매 규격을 다시 확인하면 사용할 수 있습니다.</p> : null}
           <div className="switch-step-actions">
-            <button className="switch-secondary-action" type="button" onClick={() => { requestExplicitScroll('change'); setSessionField('variantSelection', { kind: 'unknown', variantId: null }); setStep('change', 'push', 'step') }}>사용 규격을 모르겠어요</button>
+            <button className="switch-secondary-action" type="button" onClick={() => { requestExplicitScroll('change'); setMissingSavedVariantFor(null); setSessionField('variantSelection', { kind: 'unknown', variantId: null }); setStep('change', 'push', 'step') }}>사용 규격을 모르겠어요</button>
             <button className="switch-primary-action" type="button" disabled={!hasConfirmedSelection} onClick={() => { requestExplicitScroll('change'); setStep('change', 'push', 'step') }}>다음 →</button>
           </div>
     </section>

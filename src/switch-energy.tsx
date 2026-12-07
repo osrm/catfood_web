@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchExploreEnergy, fetchEnergyPackages, type CatalogProduct, type ExploreEnergy, type EnergyPackage } from './api'
 import { energyAmount, energyText, usableEnergy } from './energy-refine'
 import { energyReferenceNote } from './nutrition-reading'
+import { variantSaleLabel } from './package-evidence'
 
 export function useSwitchEnergy(enabled: boolean) {
   const [rows, setRows] = useState<ExploreEnergy[]>([])
@@ -66,7 +67,7 @@ export function EnergyEvidence({ row, packages, packageStatus, currentVariantId 
   const market = row.supplemental_nutrition_fields?.includes('energy') ? row.supplemental_market_code : row.market_code
   const variantId = energyVariantId(row)
   const found = variantId ? packages.get(variantId) : undefined
-  const label = found?.product_id === row.product_id ? found.package_size_text : null
+  const label = found?.product_id === row.product_id ? variantSaleLabel(found) : null
   const source = scope === 'variant'
     ? label ? `열량 확인 포장 · ${label}` : variantId && packageStatus === 'loading' ? '열량 확인 포장 용량 확인 중' : variantId && packageStatus === 'error' ? '열량 확인 포장 용량 조회 실패' : '열량 확인 포장 용량 미확인'
     : scope === 'formula' ? '같은 배합으로 확인한 자료' : scope === 'product' ? '제품에 대해 확인한 자료' : '자료 범위 미확인'

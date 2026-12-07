@@ -124,7 +124,7 @@ export type ExploreEnergy = Pick<CompareNutrition,
   'supplemental_nutrition_fields' | 'supplemental_observation_scope' |
   'supplemental_market_code' | 'supplemental_is_current_resolved_formula'>
 
-export type EnergyPackage = Pick<ProductVariant, 'product_id' | 'variant_id' | 'package_size_text'>
+export type EnergyPackage = Pick<ProductVariant, 'product_id' | 'variant_id' | 'package_size_text' | 'package_weight_g' | 'units_per_sale'>
 
 export interface CompareIngredients {
   product_id: string
@@ -743,7 +743,7 @@ export async function fetchEnergyPackages(variantIds: string[], signal?: AbortSi
   for (let start = 0; start < ids.length; start += 80) {
     const batch = ids.slice(start, start + 80)
     const url = new URL(baseUrl + '/rest/v1/switch_current_variant_options')
-    url.searchParams.set('select', 'product_id,variant_id,package_size_text')
+    url.searchParams.set('select', 'product_id,variant_id,package_size_text,package_weight_g,units_per_sale')
     url.searchParams.set('variant_id', `in.(${batch.map(id => JSON.stringify(id)).join(',')})`)
     url.searchParams.set('limit', String(batch.length))
     const response = await fetch(url, { signal, headers: requestHeaders(publishableKey) })

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ListIngredientSource } from './api'
-import { journeyCopyText, journeyRecordsStorageAvailable, type ConfirmedSwitch, type JourneyRecords, type RetainedCandidate } from './journey-records'
+import { journeyCopyText, journeyRecordsStorageAvailable, sameDecisionPurpose, type ConfirmedSwitch, type JourneyRecords, type RetainedCandidate } from './journey-records'
 import { JourneyDialog } from './JourneyDialog'
 import IngredientQuestionsButton from './IngredientQuestions'
 import type { IngredientQuestions } from './ingredient-questions'
@@ -129,9 +129,7 @@ export function JourneyRecordsPanel({ records, ingredientSources, selectionKey, 
   const pastPurpose = recordedOutcome?.context.purpose
   const currentPurpose = records.purpose
   const outcomeInCurrentContext = recordedOutcome?.context.selectionKey === selectionKey
-  const purposeChanged = (pastPurpose?.focus ?? null) !== (currentPurpose?.focus ?? null)
-    || (pastPurpose?.reason ?? '') !== (currentPurpose?.reason ?? '')
-    || (pastPurpose?.positives ?? '') !== (currentPurpose?.positives ?? '')
+  const purposeChanged = !sameDecisionPurpose(pastPurpose, currentPurpose)
   const currentOutcome = outcomeInCurrentContext && !purposeChanged ? recordedOutcome : null
   function removeAt(index: number, button: HTMLButtonElement) {
     const wasFocused = document.activeElement === button

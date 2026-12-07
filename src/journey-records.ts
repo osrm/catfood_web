@@ -11,6 +11,11 @@ export function validDecisionPurpose(value: unknown): value is DecisionPurpose {
   return (row.focus === null || ['disclosure', 'ingredients', 'energy', 'other'].includes(row.focus))
     && typeof row.reason === 'string' && row.reason.length <= 200 && typeof row.positives === 'string' && row.positives.length <= 200
 }
+export function sameDecisionPurpose(previous?: DecisionPurpose, current?: DecisionPurpose): boolean {
+  return (previous?.focus ?? null) === (current?.focus ?? null)
+    && (previous?.reason ?? '') === (current?.reason ?? '')
+    && (previous?.positives ?? '') === (current?.positives ?? '')
+}
 export type JourneyContext = {
   purpose?: DecisionPurpose
   criteriaUndecided?: boolean

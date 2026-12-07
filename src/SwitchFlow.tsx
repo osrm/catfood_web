@@ -3,7 +3,7 @@ import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyRecoveryCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
-import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, removeRetainedCandidate, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
+import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, removeRetainedCandidate, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, sameDecisionPurpose, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
@@ -2098,6 +2098,7 @@ export default function SwitchFlow({
     if (!currentProduct) return null
     const retainedCount = journey.retained.filter(row => row.active).length
     const deferred = journey.outcome?.kind === 'undecided' && journey.outcome.context.selectionKey === journeySelectionKey()
+      && sameDecisionPurpose(journey.outcome.context.purpose, journey.purpose)
     const reviewShortcut = retainedCount || journey.confirmedSwitch
       ? <JourneyRecordsShortcut count={retainedCount} hasSwitch={Boolean(journey.confirmedSwitch)} />
       : <button

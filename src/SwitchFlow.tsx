@@ -793,6 +793,7 @@ export default function SwitchFlow({
   const candidateListRef = useRef<HTMLDivElement>(null)
   const moreCandidatesFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const currentSearchInputRef = useRef<HTMLInputElement>(null)
+  const candidateListHeadingRef = useRef<HTMLElement>(null)
   const candidateSearchInputRef = useRef<HTMLInputElement>(null)
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
   const keepHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -1095,6 +1096,12 @@ export default function SwitchFlow({
     return currentProduct && purposeFocus ? candidateExplanation({ current: currentProduct, candidate: product, conditions, focus: purposeFocus,
       beforeSource: currentSource.byProduct.get(currentProduct.product_id), afterSource: listReasons.byProduct.get(product.product_id), sourceStatus,
       currentVariantId, beforeEnergy: currentEnergy, afterEnergy: energy.byProduct.get(product.product_id), energyStatus: energy.status }) : undefined
+  }
+  function retryInlineCandidateEvidence(event: MouseEvent<HTMLButtonElement>, retry: () => void) {
+    // A focused retry button disappears while its read is pending. Move to
+    // the list before that render, never in response to the late result.
+    if (event.currentTarget === document.activeElement) candidateListHeadingRef.current?.focus()
+    retry()
   }
   const sourceReady = sourceReviewRequested && sourceRequestEnabled && listReasons.status === 'loaded'
   const searchedCandidates = sourceReady ? unfilteredCandidates.filter(item => matchesSourceFilter(listReasons.byProduct.get(item.product.product_id), candidateSource)) : unfilteredCandidates
@@ -2245,7 +2252,7 @@ export default function SwitchFlow({
             </section> : null}
             {sourceFocusAllowed ? <IngredientSourceFilterPanel value={sourceReviewRequested ? candidateSource : 'off'} total={browsedCandidates.length} counts={sourceCounts} status={sourceRequestEnabled ? listReasons.status : 'loading'} displayed={searchedCandidates.length} onChange={changeSourceFilter} onRetry={listReasons.retry} /> : null}
             <div className="switch-candidate-heading">
-              <div><strong>후보 제품</strong><span className="switch-browse-count" role="status">{candidateWithoutPackage ? null : candidateSummaryText}</span></div>
+              <div><strong ref={candidateListHeadingRef} role="heading" aria-level={2} tabIndex={-1}>후보 제품</strong><span className="switch-browse-count" role="status">{candidateWithoutPackage ? null : candidateSummaryText}</span></div>
               <div className="switch-candidate-search">
                 <input
                   ref={candidateSearchInputRef}
@@ -2265,8 +2272,8 @@ export default function SwitchFlow({
             </div>
             {includeAllLifeStages ? <p className="switch-option-empty" role="note">성묘 표기와 전연령 표기를 함께 살펴봅니다. 전연령을 성묘 전용으로 바꾸어 표시하지 않습니다.</p> : null}
             <div className="switch-candidate-list" ref={candidateListRef}>
-              {sourceFocusAllowed && currentSource.status === 'error' ? <div className="ingredient-reason-status" role="alert"><span>현재 사료의 원료표를 불러오지 못해 표기 차이는 미확인입니다.</span><button type="button" onClick={currentSource.retry}>현재 사료 원료표 다시 불러오기</button></div> : null}
-              {listReasonsEnabled && !sourceReviewRequested ? <IngredientReasonStatus status={listReasons.status} onRetry={listReasons.retry} /> : null}
+              {sourceFocusAllowed && currentSource.status === 'error' ? <div className="ingredient-reason-status" role="alert"><span>현재 사료의 원료표를 불러오지 못해 표기 차이는 미확인입니다.</span><button type="button" onClick={event => retryInlineCandidateEvidence(event, currentSource.retry)}>현재 사료 원료표 다시 불러오기</button></div> : null}
+              {listReasonsEnabled && !sourceReviewRequested ? <IngredientReasonStatus status={listReasons.status} onRetry={event => retryInlineCandidateEvidence(event, listReasons.retry)} /> : null}
               {sourceReady && unfilteredCandidates.length > 0 && searchedCandidates.length === 0 ? <div className="switch-state-message">
                 <strong>{candidateSearchActive ? '검색 결과 중 선택한 원료표 기준에 해당하는 후보가 없습니다.' : '현재 범위에서 선택한 원료표 기준에 해당하는 후보가 없습니다.'}</strong>
                 <span>{candidateSearchActive ? '검색어와 다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.' : '다른 조건은 그대로 두고, 원료표 기준만 모두 보기로 바꿀 수 있습니다.'}</span>

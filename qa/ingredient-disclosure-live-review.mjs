@@ -11,7 +11,7 @@ const products = [
   { id: 'product_3bbce42b94471540', key: 'feline', expected: /일부 원료표 확인/, scope: '한국 자료 · 확인한 포장 기준' },
   { id: 'product_072fbf975f493006', key: 'inaba', expected: /일부 원료표 확인/, scope: '한국 자료 · 제품 자료' },
 ]
-const report = { base: BASE, sourceSha: process.env.CANDIDATE_SHA, realPublicData: true, blockedWrites: [], errors: [], requests: [], catalogRecoveries: [], sources: {}, views: {} }
+const report = { base: BASE, sourceSha: process.env.CANDIDATE_SHA, realPublicData: true, blockedWrites: [], errors: [], requests: [], catalogRecoveries: [], ingredientRecoveries: [], sources: {}, views: {} }
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
 let activePage
 const responseReads = []
@@ -52,11 +52,20 @@ try {
     async function waitForDisclosure(view) {
       const evidence = page.getByRole('group', { name: '원료 정보 확인 범위' }).filter({ visible: true })
       const catalogFailure = page.getByRole('alert').filter({ hasText: '제품 데이터를 불러오지 못했습니다.' }).getByRole('button', { name: '다시 시도', exact: true }).filter({ visible: true })
-      await evidence.or(catalogFailure).first().waitFor({ timeout: 45000 })
+      const detailIngredientFailure = page.getByRole('alert').filter({ has: page.getByText('원재료 정보를 불러오지 못했습니다.', { exact: true }) })
+      const quickIngredientFailure = page.locator('.ingredient-composition-inspector').filter({ hasText: '원재료를 불러오지 못했습니다.' })
+      const ingredientFailure = detailIngredientFailure.or(quickIngredientFailure).getByRole('button', { name: '다시 시도', exact: true }).filter({ visible: true })
+      const disclosureOrSourceFailure = evidence.or(ingredientFailure)
+      await disclosureOrSourceFailure.or(catalogFailure).first().waitFor({ timeout: 45000 })
       if (await catalogFailure.isVisible()) {
         // Exercise the actual user recovery once; keep the exact deep link and later assertions.
         report.catalogRecoveries.push({ width, view })
         await catalogFailure.click()
+        await disclosureOrSourceFailure.first().waitFor({ timeout: 45000 })
+      }
+      if (await ingredientFailure.isVisible()) {
+        report.ingredientRecoveries.push({ width, view })
+        await ingredientFailure.click()
       }
       await evidence.waitFor({ timeout: 45000 })
     }

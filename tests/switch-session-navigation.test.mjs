@@ -2755,6 +2755,8 @@ test('keeping a candidate distinguishes tab storage from a temporary screen-only
     assert.equal(saved(), false)
     assert.ok(panel.querySelector('li'))
     await click(exactButton('남긴 후보에서 제거'))
+    assert.match(notice(), /현재 화면에만 있었던 후보를 제거했습니다/)
+    assert.equal(panel.querySelector('li'), null)
     proto.setItem = original
     await click(exactButton('후보로 남기기'))
     assert.match(notice(), /이 탭에 남겼습니다/)
@@ -2764,12 +2766,13 @@ test('keeping a candidate distinguishes tab storage from a temporary screen-only
   }
 })
 
-test('removing a retained candidate reports whether the removal will survive a reload', async () => {
+test('a blocked removal keeps the saved candidate and the same action retryable', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   const panel = document.getElementById('journey-records')
   const notice = () => panel.previousElementSibling.textContent
   const key = 'catfood.switch-review.v1'
   const storedActive = () => JSON.parse(sessionStorage.getItem(key)).retained.some(row => row.active)
+  await waitForUi(() => decisions.length === 1, 'retained candidate reaches fixture intake')
   const storage = Object.getPrototypeOf(sessionStorage)
   const original = storage.setItem
   assert.equal(storedActive(), true)
@@ -2778,20 +2781,25 @@ test('removing a retained candidate reports whether the removal will survive a r
       if (name === key) throw new window.DOMException('quota', 'QuotaExceededError')
       return original.call(this, name, value)
     }
-    await click(exactButton('남긴 후보에서 제거'))
-    assert.match(notice(), /현재 화면에서만.*제거.*새로고침/)
+    const removal = exactButton('남긴 후보에서 제거')
+    removal.focus()
+    await click(removal)
+    assert.match(notice(), /제거하지 못했습니다.*다시 시도/)
+    assert.equal(document.activeElement, removal)
+    assert.equal(exactButton('남긴 후보에서 제거'), removal)
+    assert.equal(decisions.length, 1)
     assert.ok(notice().includes(candidateA.canonical_name))
-    assert.equal(panel.querySelector('li'), null)
+    assert.ok(panel.querySelector('li'))
     assert.equal(storedActive(), true)
   } finally {
     storage.setItem = original
   }
-  await click(exactButton('후보로 남기기'))
   await click(exactButton('남긴 후보에서 제거'))
   assert.match(notice(), /남긴 후보에서 제거했습니다/)
   assert.ok(notice().includes(candidateA.canonical_name))
   assert.doesNotMatch(notice(), /새로고침/)
   assert.equal(storedActive(), false)
+  await waitForUi(() => decisions.length === 2, 'only the successful removal reaches fixture intake')
 })
 
 test('failed tab writes keep a confirmed feeding change after returning to results and offer a usable copy', async () => {

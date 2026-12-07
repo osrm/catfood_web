@@ -1706,6 +1706,33 @@ test('deep-link energy pending and failure stay distinct from empty results; man
  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[products[0].product_id])
 })
 
+test('comparison can retry applied energy evidence without leaving its current tab', async () => {
+  products = catalog(2); products.forEach(row => row.features = ['weight_management'])
+  energyFailure = true
+  const ids = products.map(row => row.product_id)
+  dom.reconfigure({ url: 'https://catfood.test/?view=workspace&applied=1&feed=건식&features=weight_management&energyMax=350&compareOpen=1&compareTab=nutrition&compare=' + ids.join(',') })
+  await act(async () => root.render(createElement(app.App)))
+  const retry = () => button('열량 조건 자료 다시 불러오기')
+  await waitForUi(retry, 'energy evidence retry')
+  assert.equal(energyReads().length, 1)
+  const compareDataReads = () => requests.filter(row => row.path.endsWith('/compare_product_nutrition_scoped')).length
+  const before = compareDataReads()
+  energyFailure = false
+  energyData = [energyFixture(0, 340), energyFixture(1, 400)]
+  retry().focus()
+  await click(retry())
+  await waitForUi(() => !retry(), 'energy evidence available')
+  assert.equal(energyReads().length, 2)
+  assert.equal(compareDataReads(), before)
+  assert.equal(document.activeElement.id, 'compare-tab-nutrition')
+  const current = app.parseNavigationState(window.location.search)
+  assert.equal(current.compareTab, 'nutrition')
+  assert.equal(current.refine.energyMax, 350)
+  assert.deepEqual(current.compareIds, ids)
+  await click(document.querySelector('#compare-tab-overview'))
+  assert.match(document.querySelector('.compare-stage').textContent, /340 kcal/)
+})
+
 test('late energy response cannot revive a condition after Home new start',async()=>{
  products=catalog(2)
  let resolveEnergy

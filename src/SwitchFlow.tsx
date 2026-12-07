@@ -2,7 +2,7 @@ import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
-import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
+import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyRecoveryCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, removeRetainedCandidate, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
@@ -1739,6 +1739,7 @@ export default function SwitchFlow({
               }}
             />
           </label>
+          {(missingCurrent || error) && hasJourneyWork(journey) ? <JourneyRecoveryCopy records={journey} /> : null}
         </section>
 
         <section className={previewProduct ? 'switch-find-body is-inspecting' : 'switch-find-body'}>
@@ -2523,6 +2524,7 @@ export default function SwitchFlow({
           {error ? (
             <div className="switch-state-message is-error" role="alert"><span>{error}</span><button className="state-retry" type="button" onClick={onRetryCatalog}>다시 시도</button></div>
           ) : <div className="switch-state-message">{loading ? '저장된 SWITCH 작업을 불러오는 중입니다.' : '저장된 현재 사료를 확인할 수 없어 다시 선택해야 합니다.'}</div>}
+          {error && hasJourneyWork(journey) ? <JourneyRecoveryCopy records={journey} /> : null}
         </main>
       </div>
     )

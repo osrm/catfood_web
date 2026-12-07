@@ -501,6 +501,34 @@ test('full LOOKUP quick view opens comparison and returns to the same product wi
   assert.equal(new URLSearchParams(window.location.search).get('compare'), [...compared.slice(1), viewed.product_id].join(','))
 })
 
+test('restored browsing baskets release unavailable slots only after a successful catalog read', async () => {
+  const kept = products[0].product_id
+  const stale = [kept, 'product_unlisted_1', 'product_unlisted_2', 'product_unlisted_3', 'product_unlisted_4']
+  const lookup = '/?view=workspace&mode=lookup&q=Product&compare=' + stale.join(',')
+  const explore = '/?view=workspace&mode=explore&applied=1&feed=건식&compare=' + stale.join(',')
+  const params = () => new URLSearchParams(window.location.search)
+  window.history.replaceState(null, '', explore)
+  window.history.pushState(null, '', lookup)
+  catalogFailure = true
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => document.body.textContent.includes('제품 데이터를 불러오지 못했습니다'), 'failed read')
+  assert.equal(params().get('compare'), stale.join(','))
+  catalogFailure = false
+  await click('다시 시도')
+  await waitForUi(() => params().get('compare') === kept, 'release unavailable slots')
+  assert.equal(params().get('q'), 'Product')
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
+  const candidate = products[1].product_id
+  await click(document.querySelector(`.research-result-card[data-product-id="${candidate}"]`))
+  const add = document.querySelector('.quick-view-actions button')
+  assert.equal(add.disabled, false)
+  await click(add)
+  assert.equal(params().get('compare'), kept + ',' + candidate)
+  await actWithNativeBack(() => window.history.back())
+  await waitForUi(() => params().get('feed') === '건식' && params().get('compare') === kept, 'older general history releases unavailable slots')
+  assert.equal(params().get('feed'), '건식')
+})
+
 test('EXPLORE guidance keeps the unknown policy in one place and labels recipe refine separately', async () => {
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')

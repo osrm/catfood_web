@@ -139,6 +139,11 @@ function additionalConditionLabels(search: SearchState) {
   if (search.grainFree) values.push('Grain-Free 표기')
   return values
 }
+function isStandaloneSharedCompare(navigation: NavigationState, history: HistoryPayload | null) {
+  return navigation.screen === 'workspace' && navigation.mode === 'lookup' && navigation.compareOpen && navigation.compareIds.length > 1
+    && !history?.catfoodCompareEntry && !navigation.lookupQuery.trim() && !navigation.comparisonCriteriaApplied
+    && !navigation.selectedId && !navigation.detailProductId
+}
 function avoidanceCriteriaLabel(terms: SearchState['ingredientAvoidTerms']) {
   return terms?.length ? '피하고 싶은 원료 · ' + terms.map(term => optionLabel(term, INGREDIENT_AVOID_LABELS)).join(' · ') : null
 }
@@ -341,7 +346,7 @@ export default function App() {
   const quickViewFocusReturnPending = useRef(false)
   // The long-lived history listener must use the last successful catalog,
   // not the loading state captured when the listener was registered.
-  const restoredSwitchCatalogIds = useRef<Set<string> | null>(null)
+  const loadedCatalogIds = useRef<Set<string> | null>(null)
   const catalogRequestId = useRef(0)
   const catalogRequest = useRef<{ id: number; controller: AbortController } | null>(null)
 
@@ -371,7 +376,7 @@ export default function App() {
     && Boolean(search.ingredientAvoidTerms?.length) && (mode === 'explore' && !editingConditions || compareOpen && comparisonCriteriaApplied))
 
   function restoreSwitchSession(next: SwitchSessionState) {
-    const validIds = restoredSwitchCatalogIds.current
+    const validIds = loadedCatalogIds.current
     const resolved = validIds ? sanitizeSwitchSessionForCatalog(next, validIds) : next
     if (next.currentProductId && !resolved.currentProductId) setMissingSwitchCurrent(true)
     else if (resolved.currentProductId || resolved.restartId !== switchSessionRef.current.restartId) setMissingSwitchCurrent(false)
@@ -478,7 +483,7 @@ export default function App() {
   }
   function loadCatalog() {
     if (catalogRequest.current) return
-    restoredSwitchCatalogIds.current = null
+    loadedCatalogIds.current = null
     ingredientRequest.current?.abort(); ingredientRequest.current = null
     ingredientStatusRef.current = 'idle'; setIngredientStatus('idle')
     packageRequest.current?.abort(); packageRequest.current = null
@@ -490,7 +495,7 @@ export default function App() {
     setError(null)
     void fetchCatalog(controller.signal).then((data) => {
       if (catalogRequest.current?.id !== id || controller.signal.aborted) return
-      restoredSwitchCatalogIds.current = new Set(data.map(product => product.product_id))
+      loadedCatalogIds.current = new Set(data.map(product => product.product_id))
       setEnergyRows(null)
       setCatalogProducts(data)
       setError(null)
@@ -558,19 +563,20 @@ export default function App() {
       switchHistoryEntryRef.current = incomingSwitchEntry
       const restore = payload.catfoodList ?? null
       const parsed = parseNavigationState(window.location.search)
+      let next = parsed
       if (pendingCompareReturnIds.current !== null && !parsed.compareOpen) {
-        const next = {
-          ...parsed,
-          compareIds: pendingCompareReturnIds.current,
-          compareOpen: false,
-          compareTab: 'overview' as CompareTab,
-        }
+        next = { ...parsed, compareIds: pendingCompareReturnIds.current, compareOpen: false, compareTab: 'overview' }
         pendingCompareReturnIds.current = null
-        applyNavigation(next, restore)
-        replaceHistory(next, payload)
-        return
       }
-      applyNavigation(parsed, restore)
+      const known = loadedCatalogIds.current
+      if (known && next.screen === 'workspace' && next.mode !== 'switch' && !isStandaloneSharedCompare(next, payload)) {
+        const compareIds = next.compareIds.filter(id => known.has(id))
+        if (compareIds.length !== next.compareIds.length) {
+          next = { ...next, compareIds, compareOpen: next.compareOpen && compareIds.length > 0, compareTab: compareIds.length > 0 ? next.compareTab : 'overview' }
+        }
+      }
+      applyNavigation(next, restore)
+      if (next !== parsed) replaceHistory(next, payload)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -606,7 +612,7 @@ export default function App() {
     return () => {
       const request = catalogRequest.current
       catalogRequest.current = null
-      restoredSwitchCatalogIds.current = null
+      loadedCatalogIds.current = null
       catalogRequestId.current += 1
       request?.controller.abort()
       packageRequest.current?.abort(); packageRequest.current = null
@@ -764,9 +770,7 @@ export default function App() {
     && !lookupQuery.trim() && !comparisonCriteriaApplied && !selectedId && !compareOpen
     && countActiveConditions(search, refine) === 0
   const unavailableSharedDetail = detailWithoutReturnList && !detailProduct && !loading && !error
-  const sharedCompareWithoutList = screen === 'workspace' && mode === 'lookup' && compareOpen && compareIds.length > 1
-    && !(window.history.state as HistoryPayload | null)?.catfoodCompareEntry
-    && !lookupQuery.trim() && !comparisonCriteriaApplied && !selectedId && !detailProductId
+  const sharedCompareWithoutList = isStandaloneSharedCompare(snapshot(), window.history.state as HistoryPayload | null)
   const unavailableSharedCompare = sharedCompareWithoutList && !loading && !error && compareItems.length < compareIds.length
   const attachRecoveredCompareHeading = useCallback((heading: HTMLHeadingElement | null) => {
     if (!heading || !focusRecoveredCompare.current) return

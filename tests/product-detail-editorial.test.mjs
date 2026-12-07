@@ -687,6 +687,33 @@ test('returning to overview aligns its actual first content and reselecting over
   window.getComputedStyle = nativeComputedStyle
   window.HTMLElement.prototype.getBoundingClientRect = nativeRect
 })
+test('detail distinguishes equal unit weights from different sale-pack counts in exact evidence', async () => {
+  const normal = handler
+  const packs = [
+    { ...variants[0], variant_id: 'variant_single', package_size_text: '85 g', units_per_sale: 1, sale_total_weight_g: 85 },
+    { ...variants[0], package_size_text: '85 g' },
+    { ...variants[0], variant_id: 'variant_written', package_size_text: '85 g × 12', units_per_sale: 12, sale_total_weight_g: 1020 },
+  ]
+  handler = async (url, init) => {
+    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(packs)
+    if (url.pathname.endsWith('/product_detail_manufacturing_scope')) return Response.json([
+      { product_id: target.product_id, variant_id: 'variant_single', observation_scope: 'variant', country_code: 'US' },
+      { product_id: target.product_id, variant_id: 'variant_bundle', observation_scope: 'variant', country_code: 'TH' },
+    ])
+    return normal(url, init)
+  }
+  await render()
+  assert.equal(document.querySelector('.detail-package-summary')?.textContent, '한국 판매 규격 · 85 g · 85 g × 6 · 85 g × 12')
+  await click('영양')
+  assert.match(document.querySelector('.detail-nutrition-source-disclosure').textContent, /85 g × 6 제품에서 확인/)
+  await click('원재료')
+  assert.match(document.querySelector('.detail-body').textContent, /85 g × 6 제품에서 확인/)
+  await click('제조 · 유통')
+  const observed = [...document.querySelectorAll('.detail-manufacturing-country-value')].map(el => el.textContent)
+  assert.ok(observed.some(x => x.includes('미국85 g 포장에서 확인')))
+  assert.ok(observed.some(x => x.includes('태국85 g × 6 포장에서 확인')))
+})
+
 test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns', async () => {
   await render()
   await click('영양')
@@ -841,7 +868,7 @@ test('detail package failure preserves only the known representative label until
     if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
     reads += 1
     if (url.searchParams.get('product_id') === 'eq.' + unknown.product_id || reads === 1) return new Response('fixture unavailable', { status: 503 })
-    return Response.json([{ ...variants[0], package_size_text: '70 g', package_weight_g: 70 }, { ...variants[1], package_size_text: '100 g', package_weight_g: 100 }])
+    return Response.json([{ ...variants[0], package_size_text: '70 g', package_weight_g: 70, units_per_sale: 1, sale_total_weight_g: 70, sales_bundle_status: 'not_a_bundle' }, { ...variants[1], package_size_text: '100 g', package_weight_g: 100 }])
   }
   const summary = () => document.querySelector('.detail-package-summary')
   const alert = () => document.querySelector('.detail-identity [role="alert"]')
@@ -866,6 +893,10 @@ test('shared package summary preserves API order, wraps long lists and resets du
   const rows = Array.from({ length: 12 }, (_, index) => ({
     ...variants[0], variant_id: 'variant_long_' + index,
     package_size_text: index === 0 ? '120 g × 12' : (100 - index) + ' g',
+    package_weight_g: index === 0 ? 120 : 100 - index,
+    units_per_sale: index === 0 ? 12 : 1,
+    sale_total_weight_g: index === 0 ? 1440 : 100 - index,
+    sales_bundle_status: index === 0 ? 'official_sales_bundle' : 'not_a_bundle',
     display_rank: index + 1,
   }))
   let resolveNext, nextSignal, variantCalls = 0

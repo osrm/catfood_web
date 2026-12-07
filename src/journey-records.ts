@@ -151,6 +151,27 @@ export function removeConfirmedSwitch(value: JourneyRecords): 'stored' | 'memory
   unstoredChanges = true
   return 'memory'
 }
+
+// A recorded candidate must remain retryable if its deletion could not be stored.
+export function removeRetainedCandidate(value: JourneyRecords, id: string): { status: 'stored' | 'memory' | 'blocked'; records: JourneyRecords } {
+  const next = { ...value, retained: value.retained.map(row => row.id === id ? { ...row, active: false, revision: row.revision + 1 } : row) }
+  if (persistJourneyRecords(next)) {
+    memory = next
+    return { status: 'stored', records: next }
+  }
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    if (raw !== null) {
+      const rows: unknown = JSON.parse(raw)?.retained
+      if (!Array.isArray(rows) || rows.some(row => row?.id === id && row.active === true)) return { status: 'blocked', records: value }
+    }
+  } catch { return { status: 'blocked', records: value } }
+  // The active candidate only exists in this page.
+  memory = next
+  unstoredChanges = true
+  return { status: 'memory', records: next }
+}
+
 export function clearJourneyRecords(): boolean {
   const empty = emptyJourneyRecords()
   try {

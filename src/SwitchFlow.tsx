@@ -3,7 +3,7 @@ import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
-import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
+import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, removeRetainedCandidate, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
@@ -1477,8 +1477,17 @@ export default function SwitchFlow({
   function removeRetained(id: string) {
     const row = journeyRef.current.retained.find((item) => item.id === id)
     if (!row?.active) return
-    const saved = updateJourney((value) => ({ ...value, retained: value.retained.map((item) => item.id === id ? { ...item, active: false, revision: item.revision + 1 } : item) }))
-    const message = saved ? '남긴 후보에서 제거했습니다.' : '현재 화면에서만 제거했습니다. 새로고침하면 후보가 다시 보일 수 있습니다.'
+    const removal = removeRetainedCandidate(journeyRef.current, id)
+    const result = removal.status
+    if (result === 'blocked') {
+      setRetainNotice(`${row.candidate.brand} · ${row.candidate.name} — 저장된 후보를 제거하지 못했습니다. 그대로 남겨 뒀으니 다시 시도해 주세요.`)
+      return
+    }
+    const { records: next } = removal
+    setJourneyStorageAvailable(result === 'stored')
+    journeyRef.current = next
+    setJourney(next)
+    const message = result === 'stored' ? '남긴 후보에서 제거했습니다.' : '현재 화면에만 있었던 후보를 제거했습니다.'
     setRetainNotice(`${row.candidate.brand} · ${row.candidate.name} — ${message}`)
     queueJourneyDecision(id, 'retained_candidate_removed', row.candidate.productId, async () => row.searchRunId)
   }

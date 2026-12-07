@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ExploreEnergy } from './api'
 import type { SearchState, RefineState } from './search'
 import { energyReferenceNote } from './nutrition-reading'
@@ -29,13 +29,18 @@ export function EnergyRefine({ max, status, known, unknown, onOpen, onRetry, onC
 }) {
   const [draft, setDraft] = useState(max == null ? '' : String(max))
   const [invalid, setInvalid] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  function beginRead(event: MouseEvent<HTMLButtonElement>, read: () => void) {
+    if (event.currentTarget === document.activeElement) heading.current?.focus({ preventScroll: true })
+    read()
+  }
   useEffect(() => { setDraft(max == null ? '' : String(max)); setInvalid(false) }, [max])
   return <section className="filter-section energy-refine" aria-label="열량으로 좁히기">
-    <h3>열량</h3>
+    <h3 ref={heading} tabIndex={-1}>열량</h3>
     {max != null ? <p className="field-note">선택한 최대 열량 · {energyText(max)} <button className="recipe-list-toggle" type="button" onClick={() => onChange()}>열량 조건 지우기</button></p> : null}
-    {status === 'idle' ? <><p className="field-note">같은 사료 형태 안에서 열량을 고릅니다.</p><button className="secondary-action" type="button" onClick={onOpen}>열량으로 좁히기</button></> : null}
+    {status === 'idle' ? <><p className="field-note">같은 사료 형태 안에서 열량을 고릅니다.</p><button className="secondary-action" type="button" onClick={event => beginRead(event, onOpen)}>열량으로 좁히기</button></> : null}
     {status === 'loading' ? <p className="field-note" role="status">열량을 불러오는 중입니다.</p> : null}
-    {status === 'error' ? <div role="alert"><p className="field-note">열량을 불러오지 못했습니다. 선택한 조건은 유지됩니다.</p><button className="secondary-action" type="button" onClick={onRetry}>열량 다시 불러오기</button></div> : null}
+    {status === 'error' ? <div role="alert"><p className="field-note">열량을 불러오지 못했습니다. 선택한 조건은 유지됩니다.</p><button className="secondary-action" type="button" onClick={event => beginRead(event, onRetry)}>열량 다시 불러오기</button></div> : null}
     {status === 'loaded' ? <form onSubmit={(event) => { event.preventDefault(); const value = parseEnergyMax(draft); setInvalid(value == null); if (value != null) onChange(value) }}>
       <p className="field-note">열량 확인 {known}개 · 미확인 {unknown}개</p>
       <label htmlFor="energy-max">최대 열량 (kcal/100g)</label>

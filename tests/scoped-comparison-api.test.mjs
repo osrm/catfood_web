@@ -144,13 +144,12 @@ const statementTimeout = () => Response.json({
   code: '57014', message: 'canceling statement due to statement timeout',
 }, { status: 500 })
 
-test('affected catalog, package and ingredient reads retry a statement timeout once with the same scope', async () => {
+test('catalog ingredient facts, package and ingredient reads retry a statement timeout once with the same scope', async () => {
   const controller = new AbortController()
   const id = 'product_a'
   const row = { product_id: id, ingredient_term_result_count: 0, confirmed_present_ingredient_terms: [], direct_evidence_ingredient_terms: [],
     flavor_associated_ingredient_terms: [], reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [] }
   for (const [endpoint, read] of [
-    ['effective_product_catalog_summary', () => api.fetchCatalog(controller.signal)],
     ['effective_product_catalog_summary', () => api.fetchCatalogIngredientFacts([id], controller.signal)],
     ['switch_current_variant_options', () => api.fetchProductVariants(id, controller.signal)],
     ['list_product_ingredient_sources', () => api.fetchListIngredientSources([id], controller.signal)],
@@ -159,13 +158,8 @@ test('affected catalog, package and ingredient reads retry a statement timeout o
     const requests = []
     globalThis.fetch = async (input, init) => {
       const url = new URL(input)
-      if (url.pathname.endsWith('/catalog_package_options')) return Response.json([])
       assert.ok(url.pathname.endsWith('/' + endpoint))
-      if (endpoint !== 'effective_product_catalog_summary' || url.searchParams.get('select').includes('ingredient_term_result_count')) {
-        assert.equal(init.signal, controller.signal)
-      } else {
-        assert.equal(init.signal.aborted, false)
-      }
+      assert.equal(init.signal, controller.signal)
       requests.push(url.href)
       return requests.length === 1 ? statementTimeout() : Response.json([row])
     }

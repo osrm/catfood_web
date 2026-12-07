@@ -13,8 +13,8 @@ function startup() {
   return { dom, window: dom.window, document: dom.window.document, timers }
 }
 
-test('entry has readable startup and reload navigation before the application or stylesheet loads', () => {
-  const { dom, document } = startup()
+test('startup stays readable after an image failure and exposes recovery after a module failure', () => {
+  const { dom, window, document, timers } = startup()
   try {
     assert.match(document.querySelector('#root').textContent, /CATFOOD.*화면을 여는 중/s)
     const retry = new URL(document.querySelector('#startup-panel a').href)
@@ -22,12 +22,7 @@ test('entry has readable startup and reload navigation before the application or
     assert.equal(retry.search, '?view=workspace&mode=switch')
     assert.match(document.querySelector('noscript').textContent, /JavaScript/)
     assert.equal(document.querySelector('#startup-retry').hidden,true)
-  } finally { dom.window.close() }
-})
 
-test('failed module reports recovery, while image failures and an already-ready app do not overwrite the screen', () => {
-  const { dom, window, document, timers } = startup()
-  try {
     const image = document.createElement('img');document.body.append(image)
     image.dispatchEvent(new window.Event('error'))
     assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'status')

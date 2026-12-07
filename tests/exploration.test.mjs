@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
+import { actWithNativeBack } from './native-history-act.mjs'
 
 // Set up the DOM before importing React DOM so its event support is detected correctly.
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://catfood.test/' })
@@ -114,7 +115,7 @@ async function click(target) {
   const element = typeof target === 'string' ? button(target) : target
   assert.ok(element, `missing button: ${target}`)
   assert.equal(element.disabled, false)
-  await act(async () => element.click())
+  await actWithNativeBack(() => element.click())
 }
 async function waitForUi(predicate, message) {
   if (predicate()) return
@@ -272,9 +273,11 @@ test('comparison hides server diagnostics and retries nutrition', async () => {
   const fallbackFetch = globalThis.fetch
   let failing = true
   let scopedReads = 0
+  const automaticRetry = Promise.withResolvers()
   globalThis.fetch = window.fetch = async (input, init) => {
     if (new URL(String(input)).pathname.endsWith('/compare_product_nutrition_scoped')) {
       scopedReads++
+      if (scopedReads === 2) automaticRetry.resolve()
       if (failing) return Response.json({ code: '57014', message: 'canceling statement due to statement timeout' }, { status: 500 })
       return Response.json([{ product_id: products[0].product_id, protein_pct: 38, protein_qualifier: 'reported', additional_nutrients: [] }])
     }
@@ -282,6 +285,7 @@ test('comparison hides server diagnostics and retries nutrition', async () => {
   }
   await act(async () => root.render(createElement(app.CompareView, { items: [{ product: products[0] }], onClose() {}, onRemove() {} })))
   await click('영양')
+  await act(() => automaticRetry.promise)
   await waitForUi(() => document.querySelector('[role="alert"]'), 'persistent nutrition timeout offers an explicit retry')
   assert.equal(scopedReads, 2)
   assert.match(document.querySelector('[role="alert"]').textContent, /다시 시도/)
@@ -672,40 +676,30 @@ test('package-qualified lookup matches confirmed individual sizes, retains numer
   assert.deepEqual(ids('Test 습식 1kg'), [], 'volume is not equivalent to weight')
 })
 
-test('lookup requires the size and bundle count on the same confirmed package label', () => {
-  const base = { brand: '모의브랜드', canonical_name: '연어 레시피' }
-  const fixture = [
-    { ...base, product_id: 'twelve', available_package_labels: ['85 g × 6', '85 g × 12'] },
-    { ...base, product_id: 'split', available_package_labels: ['85 g × 6', '100 g × 12'] },
-    { ...base, product_id: 'single', available_package_labels: ['85 g'] },
-    { ...base, product_id: 'volume', available_package_labels: ['85 ml × 12'] },
-    { ...base, product_id: 'unknown' },
-  ]
-  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
-  assert.deepEqual(ids('모의브랜드 85 g × 12'), ['twelve'])
-  assert.deepEqual(ids('연어 레시피(85gX12)'), ['twelve'])
-  assert.deepEqual(ids('연어 레시피 85g'), ['twelve', 'split', 'single'])
-  assert.deepEqual(ids('연어 레시피 1020g'), [])
-  assert.deepEqual(ids('연어 레시피 85g × 120'), [])
-  assert.deepEqual(ids('연어 레시피 85g × 12.5'), [])
-})
-
-test('lookup accepts a neutral Korean count suffix on a copied explicit bundle', () => {
-  const base = { brand: '모의브랜드', canonical_name: '연어 레시피' }
-  const entries = [
-    ['single', ['85 g']],
-    ['exact', ['85 g × 12', '85 g × 6']],
+test('lookup matches only explicit unit size and count on one package, including copied Korean suffixes', () => {
+  const products = [
+    ['exact', ['85 g × 6', '85 g × 12']],
     ['split', ['85 g × 6', '100 g × 12']],
+    ['single', ['85 g']],
     ['aggregate', ['1020 g']],
     ['volume', ['85 ml × 12']],
     ['unknown', []],
-  ].map(([product_id, available_package_labels]) => ({...base, product_id, available_package_labels}))
-  for (const query of ['연어 레시피 85g x 12개', '연어 레시피 (85g × 12 개)', '연어 레시피（８５ｇ Ｘ １２개입）']) {
-    assert.deepEqual(app.lookupCatalog(entries, query).map(row => row.product_id), ['exact'], query)
-  }
-  for (const query of ['연어 레시피 85g x 13개', '연어 레시피 85g x 12.5개', '연어 레시피 85g 12개', '연어 레시피 85g x 12캔', '연어 레시피 85g x 12개입팩']) {
-    assert.deepEqual(app.lookupCatalog(entries, query).map(row => row.product_id), [], query)
-  }
+  ].map(([product_id, available_package_labels]) => ({
+    brand: '모의브랜드', canonical_name: '연어 레시피', product_id, available_package_labels,
+  }))
+  const ids = query => app.lookupCatalog(products, query).map(row => row.product_id)
+
+  for (const query of [
+    '모의브랜드 85 g × 12', '연어 레시피(85gX12)', '연어 레시피 85g x 12개',
+    '연어 레시피 (85g × 12 개)', '연어 레시피（８５ｇ Ｘ １２개입）',
+  ]) assert.deepEqual(ids(query), ['exact'], query)
+
+  assert.deepEqual(ids('연어 레시피 85g'), ['exact', 'split', 'single'])
+  assert.deepEqual(ids('연어 레시피 1020g'), ['aggregate'], 'only the explicit 1020 g package matches, not a bundle total')
+  for (const query of [
+    '연어 레시피 85g × 120', '연어 레시피 85g × 12.5', '연어 레시피 85g x 13개',
+    '연어 레시피 85g x 12.5개', '연어 레시피 85g 12개', '연어 레시피 85g x 12캔', '연어 레시피 85g x 12개입팩',
+  ]) assert.deepEqual(ids(query), [], query)
 })
 
 test('name search and comparison selection stay usable during package delay and package-only retry', async () => {

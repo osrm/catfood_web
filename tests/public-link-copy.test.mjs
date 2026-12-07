@@ -62,26 +62,25 @@ test('late clipboard denial offers manual copy without moving focus back', async
   })
 })
 
-test('clipboard denial selects the whole link when focus stays on the copy button', async () => {
-  await withCopy(async ({ document, queue }) => {
-    await act(async () => queue[0].reject(new Error('denied')))
-    const input = document.querySelector('input')
-    assert.equal(document.activeElement === input, true)
-    assert.deepEqual([input.selectionStart, input.selectionEnd], [0, url.length])
-  })
-})
-
-test('rapid repeat activation starts only one clipboard write and allows retry', async () => {
+test('copy prevents concurrent writes and retries after a denial with the full URL selected', async () => {
   await withCopy(async ({ copy, document, queue }) => {
     assert.equal(copy.getAttribute('aria-disabled'), 'true')
     await act(() => copy.click())
     assert.equal(queue.length, 1)
     assert.equal(queue[0].value, url)
-    await act(async () => queue[0].resolve())
+    await act(async () => queue[0].reject(new Error('denied')))
+    assert.equal(copy.hasAttribute('aria-disabled'), false)
+    const input = document.querySelector('input')
+    assert.equal(document.activeElement, input)
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [0, url.length])
+    await act(() => copy.click())
+    assert.equal(queue.length, 2)
+    assert.equal(queue[1].value, url)
+    await act(async () => queue[1].resolve())
     assert.equal(copy.hasAttribute('aria-disabled'), false)
     assert.equal(document.querySelector('[role="status"]').textContent, '복사했습니다.')
     await act(() => copy.click())
-    assert.equal(queue.length, 2)
-    await act(async () => queue[1].resolve())
+    assert.equal(queue.length, 3, 'a successful copy still allows another copy')
+    await act(async () => queue[2].resolve())
   })
 })

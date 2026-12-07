@@ -1,3 +1,4 @@
+import { variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
 import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient-disclosure'
@@ -158,21 +159,6 @@ function hasStructuredNutrition(row: CompareNutrition | null) {
   return [row.protein_pct, row.fat_pct, row.fiber_pct, row.moisture_pct, row.ash_pct, row.kcal_per_kg, row.kcal_per_100g].some((value) => value != null)
     || (row.additional_nutrients ?? []).some((value) => value.amount != null)
     || basisValues(row).some((value) => value.amount != null)
-}
-function variantSizeLabel(variant: ProductVariant | null) {
-  if (!variant) return null
-  if (variant.package_size_text?.trim()) return variant.package_size_text.trim()
-  return variant.package_weight_g != null ? `${Number(variant.package_weight_g).toLocaleString('ko-KR')}g` : null
-}
-// The compact identity must distinguish equal-size individual and multi-unit
-// packages. Add the confirmed count only to a plain per-unit size.
-function variantSaleLabel(variant: ProductVariant | null) {
-  const size = variantSizeLabel(variant)
-  const units = variant?.units_per_sale
-  return size && units != null && Number.isInteger(units) && units > 1
-    && /^\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|킬로그램|그램|밀리리터|리터)$/i.test(size)
-    ? `${size} × ${units}`
-    : size
 }
 function weightLabel(value: number | null) {
   if (value == null) return '미확인'

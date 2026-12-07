@@ -688,3 +688,31 @@ test('SWITCH keeps current-food standard values separate from candidate dry-matt
   assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /수분을 제외한 영양성분/)
   assert.equal(basisRow.querySelectorAll('.compare-cell')[1].textContent, '39.4%')
 })
+
+test('comparison distinguishes an equal-weight bundle from the selected single pack in linked evidence', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = window.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/switch_current_variant_options') && productFilter(url) === `eq.${current.product_id}`) {
+      return Response.json(currentVariants.map((pack, index) => ({
+        ...pack,
+        package_size_text: '85 g',
+        package_weight_g: 85,
+        units_per_sale: index ? 6 : 1,
+        sale_total_weight_g: index ? 510 : 85,
+        sales_bundle_status: index ? 'bundle' : 'not_a_bundle',
+      })))
+    }
+    return originalFetch(input, init)
+  }
+  try {
+    await renderSwitch({ currentVariantText: '85 g' })
+    assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /사용 규격 · 85 g(?! ×)/)
+    assert.match(mobileCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 85 g × 6 포장에서 확인/s)
+    assert.match(desktopCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 85 g × 6 포장에서 확인/s)
+    assert.match(mobileRecordValue('current').textContent, /85 g × 6 제품에서 확인/)
+    assert.equal(mobileCurrentMetric('조단백질').querySelector('small'), null)
+  } finally {
+    globalThis.fetch = window.fetch = originalFetch
+  }
+})

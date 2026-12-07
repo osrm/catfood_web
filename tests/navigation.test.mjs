@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
+import { actWithNativeBack, waitForTraversal } from './native-history-act.mjs'
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://catfood.test/catfood_web/' })
 globalThis.window = dom.window
@@ -109,14 +110,10 @@ async function renderApp(url) {
 async function click(text) {
   const button = [...document.querySelectorAll('button')].find((element) => element.textContent.includes(text))
   assert.ok(button, `missing button: ${text}`)
-  await act(async () => button.click())
+  await actWithNativeBack(() => button.click())
 }
 async function traverseHistory(action) {
-  await act(async () => {
-    const popped = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }))
-    action()
-    await popped
-  })
+  await act(() => waitForTraversal(action))
 }
 async function inputValue(element, value) {
   await act(async () => {
@@ -607,7 +604,7 @@ test('direct list compare caps additions at five while keeping selected products
   assert.equal(controls[0].disabled, false, 'already compared product remains removable at the cap')
 
   controls[0].focus()
-  await act(async () => controls[0].click())
+  await actWithNativeBack(() => controls[0].click())
   assert.equal(document.activeElement, controls[0])
   assert.equal(controls[0].getAttribute('aria-pressed'), 'false')
   assert.equal(controls[5].disabled, false, 'removing one product re-enables another candidate')
@@ -662,7 +659,7 @@ test('comparison removals survive returning to the list history entry', async ()
   assert.ok(document.querySelector('.compare-stage'))
   const removeFirst = document.querySelector(`button[aria-label="${products[0].canonical_name} 비교에서 제거"]`)
   assert.ok(removeFirst)
-  await act(async () => removeFirst.click())
+  await actWithNativeBack(() => removeFirst.click())
   await act(async () => {
     const close = [...document.querySelectorAll('button')].find((element) => element.textContent.includes('제품 목록으로'))
     assert.ok(close)
@@ -719,13 +716,13 @@ test('two-product overview exposes paired mobile structure and removal falls bac
   assert.ok(feedValues[1].getAttribute('headers').includes(feedHeader.id))
 
   const removeFirst = mobile.querySelector(`button[aria-label="Test Brand Product 000 비교에서 제거"]`)
-  await act(async () => removeFirst.click())
+  await actWithNativeBack(() => removeFirst.click())
   assert.equal(document.querySelector('.compare-mobile-two-product-overview'), null)
   assert.ok(document.querySelector('.compare-table'), 'one product returns to the existing comparison table')
 
   const removeLast = document.querySelector(`button[aria-label="Product 001 비교에서 제거"]`)
   assert.ok(removeLast)
-  await act(async () => removeLast.click())
+  await actWithNativeBack(() => removeLast.click())
   assert.equal(document.querySelector('.compare-stage'), null)
   assert.ok(document.querySelector('.research-results'))
 })
@@ -822,7 +819,7 @@ test('mobile general comparison selects either side from five products, preserve
   mobile = document.querySelector('.compare-mobile-two-product-overview')
   const removeDisplayed = mobile.querySelector(`button[aria-label="Test Brand Product 002 비교에서 제거"]`)
   assert.ok(removeDisplayed)
-  await act(async () => removeDisplayed.click())
+  await actWithNativeBack(() => removeDisplayed.click())
   await waitForUi(
     () => document.querySelector('.compare-mobile-general-pair-picker')?.querySelector('select')?.value === compared[0].product_id,
     'removed visible product is replaced by a remaining product',
@@ -835,7 +832,7 @@ test('mobile general comparison selects either side from five products, preserve
 
   const removeHidden = document.querySelector(`.compare-table button[aria-label="${compared[4].canonical_name} 비교에서 제거"]`)
   assert.ok(removeHidden)
-  await act(async () => removeHidden.click())
+  await actWithNativeBack(() => removeHidden.click())
   picker = document.querySelector('.compare-mobile-general-pair-picker')
   selects = [...picker.querySelectorAll('select')]
   assert.equal(selects[0].value, compared[0].product_id)
@@ -856,7 +853,7 @@ test('mobile general comparison selects either side from five products, preserve
 
   const removeLast = document.querySelector(`button[aria-label="${compared[3].canonical_name} 비교에서 제거"]`)
   assert.ok(removeLast)
-  await act(async () => removeLast.click())
+  await actWithNativeBack(() => removeLast.click())
   assert.equal(document.querySelector('.compare-stage'), null)
   assert.ok(document.querySelector('.research-results'))
 })
@@ -896,7 +893,7 @@ test('general comparison preserves repaired pair focus while nutrition refetch i
     const removeFirst = initialMobile.querySelector(`button[aria-label="Test Brand Product 000 비교에서 제거"]`)
     assert.ok(removeFirst)
     removeFirst.focus()
-    await act(async () => removeFirst.click())
+    await actWithNativeBack(() => removeFirst.click())
 
     await waitForUi(() => {
       const picker = document.querySelector('.compare-mobile-general-pair-picker')
@@ -1291,7 +1288,7 @@ test('removing a product before inspecting another preserves the edited basket t
   await click('비교 보기')
   await click('영양')
   const removed = document.querySelectorAll('.compare-product-head .compare-remove')[2]
-  await act(async () => removed.click())
+  await actWithNativeBack(() => removed.click())
   const remaining = ids.slice(0, 2).join(',')
   const action = document.querySelector('.compare-product-head .compare-detail-link')
   await act(async () => action.click())
@@ -1429,7 +1426,7 @@ test('direct product detail starts an exact current-food search without a second
   assert.equal(state.step, 'sku')
   assert.equal(document.querySelector('.detail-stage'), null)
   assert.equal(document.head.querySelector('link[rel="canonical"]'), null, 'product canonical must not remain on the current-food workspace')
-  await act(async () => window.history.back())
+  await traverseHistory(() => window.history.back())
   await waitForUi(() => document.querySelector('.detail-stage h1')?.textContent === chosen.canonical_name, 'back returns to original exact detail')
   sessionStorage.clear()
 })
@@ -1679,10 +1676,10 @@ test('brand comparison context survives LOOKUP manual additions, reload and deta
     const start=new URL('https://catfood.test/catfood_web/?view=workspace&applied=1')
     start.searchParams.append('brands','로얄캐닌')
     await renderApp(start.href)
-    await act(async()=>document.querySelector('.research-result-compare').click())
+    await act(async () => document.querySelector('.research-result-compare').click())
     await click('제품 찾기')
     await inputValue(document.querySelector('.lookup-input'),b.canonical_name)
-    await act(async()=>document.querySelector('.research-result-compare').click())
+    await act(async () => document.querySelector('.research-result-compare').click())
     await click('비교 보기')
     assert.match(document.querySelector('.compare-stage').textContent,/브랜드 · 파미나 \(선택 로얄캐닌\)/)
     const expected=app.parseNavigationState(window.location.search)
@@ -1691,9 +1688,9 @@ test('brand comparison context survives LOOKUP manual additions, reload and deta
     await act(async()=>root.unmount());root=null
     await renderApp(url)
     assert.deepEqual(app.parseNavigationState(window.location.search).refine.brands,['로얄캐닌'])
-    await act(async()=>[...document.querySelectorAll('.compare-stage button')].find(n=>n.textContent==='상세 보기 →').click())
+    await act(async () => [...document.querySelectorAll('.compare-stage button')].find(n=>n.textContent==='상세 보기 →').click())
     await waitForUi(()=>document.querySelector('.detail-return-action'),'detail opened')
-    await act(async()=>document.querySelector('.detail-return-action').click())
+    await actWithNativeBack(() => document.querySelector('.detail-return-action').click())
     await waitForUi(()=>document.querySelector('.compare-stage'),'comparison returned')
     assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,expected.compareIds)
     assert.deepEqual(app.parseNavigationState(window.location.search).refine.brands,['로얄캐닌'])

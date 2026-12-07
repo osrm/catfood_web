@@ -94,18 +94,20 @@ test('basic catalog skips detail-only statistics and keeps unfetched facts null,
  assert.equal(products[0].direct_evidence_ingredient_terms,null);assert.equal(products[0].canonical_name,'Alpha');assert.equal(facts().length,0)
 })
 
-test('catalog retries a statement timeout and a transport failure before restoring the full list',async()=>{
+test('catalog retries a statement timeout and transport failure without changing the read scope',async()=>{
  const fallback=globalThis.fetch
- let attempts=0
+ const attempts=[]
  globalThis.fetch=window.fetch=async(input,init)=>{
    if(!new URL(input).pathname.endsWith('/effective_product_catalog_summary'))return fallback(input,init)
-   attempts+=1
-   if(attempts===1)return Response.json({code:'57014',message:'canceling statement due to statement timeout'},{status:500})
-   if(attempts===2)throw new TypeError('Failed to fetch')
+   attempts.push(String(input))
+   assert.equal(init.signal.aborted,false)
+   if(attempts.length===1)return Response.json({code:'57014',message:'canceling statement due to statement timeout'},{status:500})
+   if(attempts.length===2)throw new TypeError('Failed to fetch')
    return Response.json(rows)
  }
  assert.deepEqual((await app.fetchCatalog()).map(row=>row.product_id),rows.map(row=>row.product_id))
- assert.equal(attempts,3)
+ assert.equal(attempts.length,3)
+ assert.deepEqual(attempts,Array(3).fill(attempts[0]))
 })
 
 test('catalog does not retry a schema error or hide products when package options time out',async(t)=>{

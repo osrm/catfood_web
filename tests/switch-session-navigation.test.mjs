@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
+import { actWithNativeBack, waitForTraversal } from './native-history-act.mjs'
 
 const BASE = 'https://catfood.test/catfood_web/'
 const dom = new JSDOM('<div id="root"></div>', { url: BASE })
@@ -262,7 +263,7 @@ async function click(target) {
   const node = typeof target === 'string' ? button(target) : target
   assert.ok(node, `missing button: ${target}`)
   assert.equal(node.disabled, false, `disabled button: ${node.textContent}`)
-  await act(async () => node.click())
+  await actWithNativeBack(() => node.click())
 }
 
 async function inputValue(element, value) {
@@ -448,22 +449,12 @@ async function selectCandidate(name = candidateA.canonical_name) {
 }
 
 async function browserBack(predicate, message) {
-  await act(async () => {
-    await new Promise((resolvePromise) => {
-      window.addEventListener('popstate', resolvePromise, { once: true })
-      window.history.back()
-    })
-  })
+  await act(() => waitForTraversal(() => window.history.back()))
   await waitForUi(predicate, message)
 }
 
 async function browserForward(predicate, message) {
-  await act(async () => {
-    await new Promise((resolvePromise) => {
-      window.addEventListener('popstate', resolvePromise, { once: true })
-      window.history.forward()
-    })
-  })
+  await act(() => waitForTraversal(() => window.history.forward()))
   await waitForUi(predicate, message)
 }
 

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
+import { actWithNativeBack } from './native-history-act.mjs'
 
 const BASE = 'https://catfood.test/catfood_web/'
 const dom = new JSDOM('<div id="root"></div>', { url: BASE })
@@ -184,7 +185,7 @@ async function click(target) {
   const node = typeof target === 'string' ? button(target) : target
   assert.ok(node, `missing button: ${target}`)
   assert.equal(node.disabled, false, `disabled button: ${node.textContent}`)
-  await act(async () => node.click())
+  await actWithNativeBack(() => node.click())
 }
 
 async function inputValue(element, value) {

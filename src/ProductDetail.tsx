@@ -5,7 +5,7 @@ import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient
 import IngredientDisclosure from './IngredientDisclosure'
 import IngredientQuestionsButton from './IngredientQuestions'
 import { CatalogIngredientNotice, type CatalogIngredientLoad } from './catalog-ingredients'
-import { nutritionInterpretationNote } from './nutrition-reading'
+import { nutritionInterpretationNote, type NutritionField } from './nutrition-reading'
 import PublicLinkCopy from './PublicLinkCopy'
 import { publicProductUrl, setProductMetadata } from './product-metadata'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -180,6 +180,22 @@ function evidenceContext(detail: CompareNutrition | CompareIngredients | null, v
     scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
   }
   return [market, scope].filter(Boolean).join(' · ')
+}
+function detailNutritionFieldSource(detail: CompareNutrition, field: NutritionField) {
+  const formulaNote = nutritionInterpretationNote(detail, field)
+  if (!detail.supplemental_nutrition_fields?.includes(field)) return formulaNote
+  const market = detail.supplemental_market_code
+  const matched = detail.supplemental_is_current_resolved_formula
+  const scope = detail.supplemental_observation_scope
+  // The representative panel's package ID never identifies a supplemental value.
+  const supplementalScope = scope === 'variant' ? '별도 포장 기준 (용량 미확인)'
+    : scope === 'formula' && matched ? '현재 확인 배합 기준' : scopeLabel(scope ?? '')
+  return [
+    '추가 자료',
+    market ? countryLabel(market) : '국가 미확인',
+    supplementalScope,
+    formulaNote ?? (market && market !== 'KR' && !matched ? '한국 판매 제품 적용 미확인' : null),
+  ].filter(Boolean).join(' · ')
 }
 function supplementalNutritionContext(detail: CompareNutrition | null) {
   const fields = detail?.supplemental_nutrition_fields ?? []
@@ -524,8 +540,8 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
               <div className="detail-section-content">
                 {loading.nutrition ? <div className="detail-state">영양 정보를 불러오는 중입니다.</div> : errors.nutrition ? <LoadError message={errors.nutrition} onRetry={() => loadResource('nutrition')} /> : nutrition && nutritionStructured ? <>
                   <dl className="detail-nutrition-glance">
-                    <div className="detail-nutrition-glance-energy"><dt>열량</dt><dd>{energyValue(nutrition)}{nutritionInterpretationNote(nutrition, 'energy') ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, 'energy')}</small> : null}</dd></div>
-                    {glanceRows.map(([label, key, value, qualifier]) => <div key={key}><dt>{label}</dt><dd>{nutrientValue(value, qualifier)}{!basisFirst && nutritionInterpretationNote(nutrition, key) ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, key)}</small> : null}</dd></div>)}
+                    <div className="detail-nutrition-glance-energy"><dt>열량</dt><dd>{energyValue(nutrition)}{(nutrition.kcal_per_kg != null || nutrition.kcal_per_100g != null) && detailNutritionFieldSource(nutrition, 'energy') ? <small className="detail-nutrition-exception">{detailNutritionFieldSource(nutrition, 'energy')}</small> : null}</dd></div>
+                    {glanceRows.map(([label, key, value, qualifier]) => <div key={key}><dt>{label}</dt><dd>{nutrientValue(value, qualifier)}{!basisFirst && detailNutritionFieldSource(nutrition, key) ? <small className="detail-nutrition-exception">{detailNutritionFieldSource(nutrition, key)}</small> : null}</dd></div>)}
                   </dl>
                   {basisFirst && glanceRows.length ? <p className="detail-evidence-context">{nutrition?.basis_specific_nutrition_basis === 'dry_matter' ? '영양 비율은 수분을 제외한 값입니다.' : basisContext(nutrition)}</p> : null}
                   {nutrition.observation_scope === 'variant' || nutrition.observation_scope === 'formula' || (nutrition.market_code && nutrition.market_code !== 'KR') ? <p className="detail-evidence-context detail-overview-nutrition-source">
@@ -580,11 +596,11 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                   <span>열량</span>
                   <strong>{energyValue(nutrition)}</strong>
                 </div>
-                {nutritionInterpretationNote(nutrition, 'energy') ? <p className="detail-evidence-context detail-nutrition-exception">{nutritionInterpretationNote(nutrition, 'energy')}</p> : null}
+                {(nutrition.kcal_per_kg != null || nutrition.kcal_per_100g != null) && detailNutritionFieldSource(nutrition, 'energy') ? <p className="detail-evidence-context detail-nutrition-exception">{detailNutritionFieldSource(nutrition, 'energy')}</p> : null}
                 {basisFirst ? <BasisNutrition row={nutrition} /> : null}
                 {confirmedStandardRows.length || additionalNutritionValues.length ? <div className="detail-nutrition-list">
-                  {confirmedStandardRows.map(([label, key, value, qualifier]) => <div className="detail-nutrition-row" key={key}><span>{label}</span><strong>{nutrientValue(value, qualifier)}</strong>{nutritionInterpretationNote(nutrition, key) ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, key)}</small> : null}</div>)}
-                  {additionalNutritionValues.map((value, index) => <div className="detail-nutrition-row" key={`${value.nutrient_key}-${index}`}><span>{additionalNutrientLabel(value)}</span><strong>{additionalNutrientValue(value)}</strong>{nutritionInterpretationNote(nutrition, 'additional_nutrients') ? <small className="detail-nutrition-exception">{nutritionInterpretationNote(nutrition, 'additional_nutrients')}</small> : null}</div>)}
+                  {confirmedStandardRows.map(([label, key, value, qualifier]) => <div className="detail-nutrition-row" key={key}><span>{label}</span><strong>{nutrientValue(value, qualifier)}</strong>{detailNutritionFieldSource(nutrition, key) ? <small className="detail-nutrition-exception">{detailNutritionFieldSource(nutrition, key)}</small> : null}</div>)}
+                  {additionalNutritionValues.map((value, index) => <div className="detail-nutrition-row" key={`${value.nutrient_key}-${index}`}><span>{additionalNutrientLabel(value)}</span><strong>{additionalNutrientValue(value)}</strong>{detailNutritionFieldSource(nutrition, 'additional_nutrients') ? <small className="detail-nutrition-exception">{detailNutritionFieldSource(nutrition, 'additional_nutrients')}</small> : null}</div>)}
                 </div> : null}
                 <details className="detail-disclosure detail-nutrition-source-disclosure">
                   <summary>원래 표기 보기</summary>

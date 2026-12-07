@@ -125,8 +125,30 @@ for(const [key,w,h] of [['boundary-760',760,844],['boundary-761',761,844]]){
  const {context,page}=await pageAt(1440,700);await setup(page);await page.locator('.switch-candidate-row').first().click();const inspector=page.locator('.switch-candidate-inspector');await inspector.waitFor({state:'visible'});await waitVisibleImages(page)
  const action=page.locator('.switch-inspector-actions button').first();const actionCheck=await action.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);return{rect:{top:r.top,bottom:r.bottom,left:r.left,right:r.right},center:{x,y},hit:!!hit&&(hit===el||el.contains(hit)),text:(hit?.textContent||'').trim()}})
  assert.ok(actionCheck.rect.top>=0&&actionCheck.rect.bottom<=700&&actionCheck.hit)
- const scroll=page.locator('.switch-inspector-scroll'),box=await scroll.boundingBox();assert.ok(box);const wheelBefore=await page.evaluate(()=>({windowY:scrollY,inspectorY:document.querySelector('.switch-inspector-scroll')?.scrollTop||0}));await page.mouse.move(box.x+box.width/2,Math.min(699,box.y+box.height/2));await page.mouse.wheel(0,900);await page.waitForTimeout(100)
- const wheelAfter=await page.evaluate(()=>({windowY:scrollY,inspectorY:document.querySelector('.switch-inspector-scroll')?.scrollTop||0}));assert.ok(wheelAfter.windowY>wheelBefore.windowY||wheelAfter.inspectorY>wheelBefore.inspectorY)
+ const scroll=page.locator('.switch-inspector-scroll')
+ const wheelTarget=await scroll.evaluate(el=>{
+  const r=el.getBoundingClientRect(),left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom)
+  const x=(left+right)/2,y=(top+bottom)/2,hit=document.elementFromPoint(x,y)
+  return {x,y,hit:right>left&&bottom>top&&el.contains(hit),remaining:el.scrollHeight-el.clientHeight-el.scrollTop,overflow:getComputedStyle(el).overflowY}
+ })
+ const wheelState=()=>page.evaluate(()=>({windowY:scrollY,inspectorY:document.querySelector('.switch-inspector-scroll')?.scrollTop||0}))
+ const wheelBefore=await wheelState()
+ report.shortInspectorWheel={actionCheck,wheelTarget,wheelBefore}
+ let wheelAfter
+ try {
+  assert.ok(wheelTarget.hit,'wheel must target visible inspector content')
+  assert.ok(wheelTarget.remaining>0||await page.evaluate(()=>document.scrollingElement.scrollHeight-innerHeight-scrollY>0),'the inspector or page must still be scrollable')
+  await page.mouse.move(wheelTarget.x,wheelTarget.y)
+  await page.mouse.wheel(0,900)
+  await page.waitForFunction(({windowY,inspectorY})=>scrollY>windowY||((document.querySelector('.switch-inspector-scroll')?.scrollTop??0)>inspectorY),wheelBefore,{timeout:2000})
+  wheelAfter=await wheelState()
+ } catch(error) {
+  report.shortInspectorWheel.failure=String(error)
+  report.shortInspectorWheel.wheelAfter=await wheelState()
+  await page.screenshot({path:`${OUT}/desktop-short-wheel-failure.png`})
+  await writeFile(OUT+'/report.json',JSON.stringify(report,null,2))
+  throw error
+ }
  const facts=page.locator('.switch-inspector-section').last();const factsCheck=await facts.evaluate(el=>{const r=el.getBoundingClientRect(),x=Math.max(r.left+1,Math.min(innerWidth-1,r.left+r.width/2)),scroller=el.closest('.switch-inspector-scroll')?.getBoundingClientRect(),visibleTop=Math.max(0,r.top,scroller?.top??0),visibleBottom=Math.min(innerHeight,r.bottom,scroller?.bottom??innerHeight),y=(visibleTop+visibleBottom)/2,hit=document.elementFromPoint(x,y);return{rect:{top:r.top,bottom:r.bottom,left:r.left,right:r.right},center:{x,y},hit:!!hit&&(hit===el||el.contains(hit)),text:(hit?.textContent||'').trim()}})
  assert.ok(factsCheck.rect.top<700&&factsCheck.rect.bottom>0&&factsCheck.hit)
  await page.keyboard.press('Home');const closeReach=await tabUntil(page,x=>x.text.includes('닫기 ×'));const addReach=await tabUntil(page,x=>/비교에 추가|비교에서 제거/.test(x.text))

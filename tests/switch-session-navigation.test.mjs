@@ -3091,3 +3091,29 @@ test('blocked feeding change replacement leaves the previous record intact and r
   assert.deepEqual({ ...after, confirmedSwitch: old.confirmedSwitch }, old)
   assert.equal(decisions.length, 2, 'replacement never becomes a reporting event')
 })
+
+test('removing a focused retained row keeps keyboard review at the neighboring entry or summary', async () => {
+  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+  await click('돌아가기')
+  await waitForUi(() => document.querySelector('.switch-results-stage'), 'return to results before reload')
+  const key = 'catfood.switch-review.v1'
+  const saved = journey()
+  const selected = saved.retained[0]
+  const older = { ...selected, id: 'retained-neighbor-focus', context: { ...selected.context, selectionKey: selected.context.selectionKey + ':older', variantLabel: '3 kg' }, note: '다른 기준에서 남긴 메모' }
+  saved.retained.push(older)
+  sessionStorage.setItem(key, JSON.stringify(saved))
+  await remountApp()
+  const panel = document.getElementById('journey-records')
+  const focusedRemove = () => panel.querySelector('.journey-panel-heading .journey-inline-action')
+  const first = focusedRemove()
+  first.focus()
+  await click(first)
+  await waitForUi(() => document.activeElement?.id === 'journey-retained-retained-neighbor-focus', 'focus reaches next retained entry')
+  assert.equal(journey().retained.find(row => row.id === older.id).note, older.note)
+  assert.equal(journey().retained.find(row => row.id === selected.id).active, false)
+  const last = focusedRemove()
+  last.focus()
+  await click(last)
+  await waitForUi(() => document.activeElement === panel.querySelector('summary'), 'focus reaches review summary when no entries remain')
+  assert.equal(journey().retained.some(row => row.active), false)
+})

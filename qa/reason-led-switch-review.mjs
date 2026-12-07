@@ -158,7 +158,26 @@ try {
     await page.locator(`[data-switch-compare-product-id="${alleva}"]`).click()
     await page.locator('.switch-compare-dock > button').click()
     await page.getByRole('tab', { name: '원재료', selected: true }).waitFor()
-    await page.locator('.compare-ingredient-reading').getByText(/어유.*세부 어종 미표기/).filter({ visible: true }).first().waitFor({ timeout: 45000 })
+    const compare = page.locator('.compare-stage')
+    const candidateError = compare.getByRole('alert').filter({ hasText: '원재료 정보를 불러오지 못했습니다.' })
+    const royalReading = compare.locator('.compare-ingredient-reading').getByText(/어유.*세부 어종 미표기/).filter({ visible: true }).first()
+    // The list evidence and the comparison panel are separate reads. Recover through
+    // the panel's actual controls, and still require its real source wording.
+    await waitThroughRetry(royalReading, '다시 시도', 'compare-candidate-ingredients', candidateError)
+    const currentWait = compare.getByText('불러오는 중', { exact: true }).filter({ visible: true }).first()
+    await currentWait.waitFor({ state: 'hidden', timeout: 45000 })
+    for (const [phase, name] of [
+      ['compare-current-package', '현재 사료 포장 정보 다시 불러오기'],
+      ['compare-current-ingredients', '현재 사료 다시 시도'],
+    ]) {
+      const retry = compare.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
+      if (!await retry.isVisible()) continue
+      report.recoveries ??= []
+      report.recoveries.push({ width, phase })
+      await retry.click()
+      await currentWait.waitFor({ state: 'hidden', timeout: 45000 })
+      assert.equal(await retry.isVisible(), false, `${phase}: the read still fails after one retry`)
+    }
     assert.match(await page.locator('.compare-stage > .decision-purpose-summary').textContent(), /QA_PRIVATE_REASON/)
     assert.match(await page.locator('.compare-stage > .source-view-context').textContent(), /원료표 보기.*모두 보기/)
     assert.equal(await page.locator('.comparison-highlights').count(), 0)

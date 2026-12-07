@@ -164,6 +164,16 @@ function variantSizeLabel(variant: ProductVariant | null) {
   if (variant.package_size_text?.trim()) return variant.package_size_text.trim()
   return variant.package_weight_g != null ? `${Number(variant.package_weight_g).toLocaleString('ko-KR')}g` : null
 }
+// The compact identity must distinguish equal-size individual and multi-unit
+// packages. Add the confirmed count only to a plain per-unit size.
+function variantSaleLabel(variant: ProductVariant | null) {
+  const size = variantSizeLabel(variant)
+  const units = variant?.units_per_sale
+  return size && units != null && Number.isInteger(units) && units > 1
+    && /^\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|킬로그램|그램|밀리리터|리터)$/i.test(size)
+    ? `${size} × ${units}`
+    : size
+}
 function weightLabel(value: number | null) {
   if (value == null) return '미확인'
   const numeric = Number(value)
@@ -175,7 +185,7 @@ function evidenceContext(detail: CompareNutrition | CompareIngredients | null, v
   const variant = detail.variant_id ? variants.find((item) => item.variant_id === detail.variant_id) ?? null : null
   let scope = scopeLabel(detail.observation_scope)
   if (detail.observation_scope === 'variant') {
-    const size = variantSizeLabel(variant)
+    const size = variantSaleLabel(variant)
     scope = size ? `${size} 제품에서 확인` : variantLoading ? '포장 용량 확인 중' : variantFailed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
   } else if (detail.observation_scope === 'formula') {
     scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
@@ -500,7 +510,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
           {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <>
             {representativePackageSize ? <p className="detail-package-summary">대표 판매 규격 · {representativePackageSize}</p> : null}
             <LoadError message={errors.variants} onRetry={() => loadResource('variants')} />
-          </> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSizeLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
+          </> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSaleLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
           {canShare ? <PublicLinkCopy key={product.product_id} getUrl={() => publicProductUrl(product.product_id).href} title="제품 링크 복사" linkLabel="제품 링크" copiedMessage="제품 링크를 복사했습니다." /> : null}
         </div>
         <ProductImage product={product} />
@@ -645,7 +655,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                     <div className="detail-manufacturing-country-values">
                       {manufacturingVariantGroups.length ? manufacturingVariantGroups.map(({ variantId, variant, countries }) => <div className="detail-manufacturing-country-value" key={variantId ?? 'unlinked'}>
                         <strong>{countries.map(countryLabel).join(' · ')}</strong>
-                        <small>{variant ? `${variantSizeLabel(variant) ?? '확인한 포장'} 포장에서 확인` : loading.variants ? '포장 규격 확인 중' : errors.variants ? '포장 규격 조회 실패' : '연결된 포장 규격을 확인하지 못했습니다'}</small>
+                        <small>{variant ? `${variantSaleLabel(variant) ?? '확인한 포장'} 포장에서 확인` : loading.variants ? '포장 규격 확인 중' : errors.variants ? '포장 규격 조회 실패' : '연결된 포장 규격을 확인하지 못했습니다'}</small>
                       </div>) : <div className="detail-manufacturing-country-value">
                         <strong>미확인</strong>
                         <small>{loading.variants ? '포장 규격 확인 중' : errors.variants ? '포장 규격 조회 실패' : '확인한 포장 기준'}</small>

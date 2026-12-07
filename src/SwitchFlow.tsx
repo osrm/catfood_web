@@ -801,6 +801,7 @@ export default function SwitchFlow({
   const packageHeadingRef = useRef<HTMLHeadingElement>(null)
   const keepHeadingRef = useRef<HTMLHeadingElement>(null)
   const compareDockButtonRef = useRef<HTMLButtonElement>(null)
+  const compareSelectionRef = useRef<HTMLDetailsElement>(null)
   const candidateDetailActionRef = useRef<HTMLButtonElement>(null)
   const detailReturnCandidateId = useRef<string | null>(null)
   const candidateCloseRef = useRef<HTMLButtonElement>(null)
@@ -2385,7 +2386,6 @@ export default function SwitchFlow({
                     <button className="switch-compare-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id)}>열량·영양 비교 →</button>
                     <button className="switch-compare-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, 'ingredients')}>원재료 비교 →</button>
                   </div>
-                  {compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id) ? <p className="switch-option-empty">비교에 담은 후보를 먼저 정리해 주세요.</p> : null}
                   <button ref={candidateDetailActionRef} className="journey-inline-action" type="button" onClick={() => openSwitchDetail(selectedCandidate.product.product_id)}>제품 상세 보기 →</button>
                   {noChangeIntent ? <button className="journey-inline-action" type="button" aria-pressed={compareIds.includes(selectedCandidate.product.product_id)} disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => toggleCompare(selectedCandidate.product.product_id)}>{compareIds.includes(selectedCandidate.product.product_id) ? '비교에서 제거' : '비교에 추가'}</button> : null}
                   <details><summary>가격이나 잘 먹는지가 고민이라면</summary><p>가격과 실제 먹는 반응은 현재 자료로 비교할 수 없습니다. 여기서는 원재료와 표시된 영양 정보의 차이를 살펴볼 수 있습니다.</p></details>
@@ -2415,6 +2415,13 @@ export default function SwitchFlow({
                     {selectedCandidate.ingredientInsufficient.length ? '원재료부터 확인 →' : '상세 보기 →'}
                   </button>
                 </div>}
+
+                {compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id) ? <p className="switch-option-empty">비교에 담은 후보를 먼저 정리해 주세요. <button className="journey-inline-action" aria-controls="switch-compare-selection" type="button" onClick={() => {
+                  const selection = compareSelectionRef.current
+                  if (!selection) return
+                  selection.open = true
+                  selection.querySelector<HTMLButtonElement>('.switch-basket-remove')?.focus()
+                }}>비교 목록 정리</button></p> : null}
 
                 {!purposeFocus && hasChosenCandidateCriteria ? <section className="switch-inspector-section switch-inspector-decision">
                   <h2>선택한 조건과 비교</h2>
@@ -2459,7 +2466,7 @@ export default function SwitchFlow({
           <div className="switch-compare-dock" role="region" aria-label="비교할 후보">
             <strong role="status" aria-live="polite" aria-atomic="true">담은 후보 {compareIds.length}/5</strong>
             <div className="switch-compare-dock-list">
-              <details className="switch-compare-selection" onKeyDown={(event) => {
+              <details id="switch-compare-selection" ref={compareSelectionRef} className="switch-compare-selection" onKeyDown={(event) => {
                 if (event.key !== 'Escape' || !event.currentTarget.open) return
                 event.preventDefault()
                 event.currentTarget.open = false

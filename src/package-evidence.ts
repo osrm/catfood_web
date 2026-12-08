@@ -19,6 +19,12 @@ export function variantSaleLabel(variant: (PackageSize & Pick<ProductVariant, 'u
     : size
 }
 
+export function evidencePackageScope(variantId: string | null | undefined, variants: ProductVariant[], failed: boolean, loading: boolean) {
+  const variant = variantId ? variants.find(item => item.variant_id === variantId) ?? null : null
+  const size = variantSaleLabel(variant)
+  return size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
+}
+
 export const PACKAGE_COUNT_UNVERIFIED = '묶음 수량 확인 필요'
 
 function writtenPackageCount(size: string) {

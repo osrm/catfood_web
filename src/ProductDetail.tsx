@@ -1,4 +1,4 @@
-import { packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
+import { evidencePackageScope, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
 import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient-disclosure'
@@ -164,11 +164,6 @@ function weightLabel(value: number | null) {
   if (value == null) return '미확인'
   const numeric = Number(value)
   return numeric >= 1000 ? `${Number((numeric / 1000).toFixed(3)).toLocaleString('ko-KR')} kg` : `${numeric.toLocaleString('ko-KR')} g`
-}
-function evidencePackageScope(variantId: string | null | undefined, variants: ProductVariant[], failed: boolean, loading: boolean) {
-  const variant = variantId ? variants.find(item => item.variant_id === variantId) ?? null : null
-  const size = variantSaleLabel(variant)
-  return size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
 }
 function evidenceContext(detail: CompareNutrition | CompareIngredients | null, variants: ProductVariant[], variantFailed = false, variantLoading = false) {
   if (!detail) return '자료 미확인'
@@ -483,7 +478,6 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     || variant.sale_total_weight_g == null
     || variant.package_weight_g !== variant.sale_total_weight_g
   )
-  const contextStatus = loading.manufacturing || loading.markets ? '불러오는 중' : errors.manufacturing && errors.markets ? '조회 실패' : errors.manufacturing || errors.markets ? '일부 조회 실패' : hasManufacturing || markets.length ? '확인된 정보 있음' : '확인된 정보 없음'
   const standardRows = [
     ['조단백질', 'protein', nutrition?.protein_pct ?? null, nutrition?.protein_qualifier ?? null],
     ['조지방', 'fat', nutrition?.fat_pct ?? null, nutrition?.fat_qualifier ?? null],

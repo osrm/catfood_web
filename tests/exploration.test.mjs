@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, waitForNavigationUi as waitForUi } from './react-test-dom.mjs'
+import { installReactTestDom, waitForNavigationUi as waitForUi, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack } from './native-history-act.mjs'
 
@@ -149,10 +149,7 @@ test('an unavailable shared detail link explains the problem without losing the 
   await click('제품명으로 다시 찾기')
   const input = document.querySelector('.lookup-input')
   assert.equal(document.activeElement,input)
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'Product 000')
-    input.dispatchEvent(new window.Event('input',{bubbles:true}))
-  })
+  await setNativeInputValue(input, 'Product 000')
   assert.deepEqual(rows('.research-result-card').map(row=>row.dataset.productId),[kept])
   assert.equal(new URL(window.location.href).searchParams.has('detail'),false)
   assert.equal(new URL(window.location.href).searchParams.get('compare'),kept)
@@ -367,10 +364,7 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
     ? held : fetchFailure(input, init)
   const homeHeading = document.querySelector('.home-start h1')
   const input = document.querySelector('.home-entry-search input')
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'Product 001')
-    input.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(input, 'Product 001')
   const retry = document.querySelector('.home-catalog-error button')
   retry.focus()
   await click(retry)
@@ -520,10 +514,7 @@ test('LOOKUP empty result points back to the existing search input without chang
   await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')
   const homeInput = document.querySelector('.home-entry-search input')
   assert.ok(homeInput)
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(homeInput, 'does-not-exist')
-    homeInput.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(homeInput, 'does-not-exist')
   await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
   await waitForUi(() => document.body.textContent.includes('검색 결과가 없습니다.'), 'lookup empty state')
   const empty = document.querySelector('.state-message')
@@ -533,16 +524,10 @@ test('LOOKUP empty result points back to the existing search input without chang
   assert.equal(count.getAttribute('aria-atomic'), 'true')
   const lookup = document.querySelector('.lookup-input')
   assert.equal(lookup.getAttribute('aria-label'), '브랜드 또는 제품명 검색')
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(lookup, 'Test Brand')
-    lookup.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(lookup, 'Test Brand')
   assert.equal(document.querySelector('.research-results-heading [role=status]'), count, 'result changes are announced by the same live node')
   assert.doesNotMatch(count.textContent, /^0개의 제품$/)
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(lookup, 'does-not-exist')
-    lookup.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(lookup, 'does-not-exist')
 
   assert.match(empty.textContent, /검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요\./)
   assert.match(empty.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
@@ -580,10 +565,7 @@ test('LOOKUP retains its 120-row batch and does not collect decisions', async ()
   products = catalog(121)
   await act(async () => root.render(createElement(app.App)))
   const input = document.querySelector('input[type="search"]')
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'Product')
-    input.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(input, 'Product')
   await act(async () => input.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
   assert.equal(rows('.research-result-card').length, 120)
   await click('제품 더 보기')
@@ -718,10 +700,7 @@ test('name search and comparison selection stay usable during package delay and 
   }
   const query = async value => {
     const input = document.querySelector('.lookup-input')
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
-      input.dispatchEvent(new window.Event('input', { bubbles: true }))
-    })
+    await setNativeInputValue(input, value)
   }
   window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000')
   await act(async () => root.render(createElement(app.App)))
@@ -839,7 +818,7 @@ test('a package lookup outage still opens one clearly identified product without
   assert.equal(document.querySelector('.lookup-input').value,inputQuery)
   assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,compare)
   const input=document.querySelector('.lookup-input')
-  await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'Product 2kg');input.dispatchEvent(new window.Event('input',{bubbles:true}))})
+  await setNativeInputValue(input, 'Product 2kg')
   assert.equal(recovery(),null,'an ambiguous name lookup gets no guessed product shortcut')
 })
 
@@ -881,10 +860,7 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
     // First search submits Home's form; subsequent queries use LOOKUP's live input.
     const input = document.querySelector('.lookup-input') ?? document.querySelector('input[type="search"]')
     assert.ok(input, 'LOOKUP input is present')
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, query)
-      input.dispatchEvent(new window.Event('input', { bubbles: true }))
-    })
+    await setNativeInputValue(input, query)
     const form = input.closest('form')
     if (form) await act(async () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
     return rows('.research-result-card').map((row) => row.getAttribute('data-product-id'))
@@ -1321,10 +1297,7 @@ test('EXPLORE recipe shortlist, full list and name search preserve the existing 
   assert.equal(window.location.href, beforeBrowse, 'opening the complete list changes no search or basket state')
   const input = document.querySelector('.recipe-search:not(.brand-search)')
   async function type(value) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
-      input.dispatchEvent(new window.Event('input', { bubbles: true }))
-    })
+    await setNativeInputValue(input, value)
   }
   await type('존재하지않는레시피')
   assert.equal(rows('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 0)
@@ -1509,10 +1482,7 @@ test('brand selector search, multiple selection, zero-result recovery and condit
   const initialReads=dataReads()
   const input=document.querySelector('.brand-search')
   async function type(value) {
-    await act(async()=>{
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value)
-      input.dispatchEvent(new window.Event('input',{bubbles:true}))
-    })
+    await setNativeInputValue(input, value)
   }
   await type('royal canin')
   assert.equal(rows('.brand-refine-grid .choice').length,1)
@@ -1545,7 +1515,7 @@ const energyReads = () => requests.filter(r => r.path.endsWith('/compare_product
 const energyFixture = (index, value, extra={}) => ({product_id:products[index]?.product_id ?? 'energy_'+index, observation_scope:'product', kcal_per_100g:value, kcal_per_kg:null, supplemental_nutrition_fields:[], is_current_resolved_formula:false, ...extra})
 async function energyInput(value) {
  const input=document.querySelector('#energy-max')
- await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new window.Event('input',{bubbles:true}))})
+ await setNativeInputValue(input, value)
 }
 async function energyExplore() {
  dom.reconfigure({url:'https://catfood.test/?view=workspace&applied=1&feed='+encodeURIComponent('건식')+'&features=weight_management'})
@@ -1788,10 +1758,7 @@ test('removing a recipe chip returns focus to visible recipe search while preser
   await waitForUi(()=>rows('.research-result-card').length===2,'both OR recipes rendered')
   const input=document.querySelector('.recipe-detail-search')
   input.getClientRects=()=>[{}]
-  await act(async()=>{
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'존재하지않는레시피')
-    input.dispatchEvent(new window.Event('input',{bubbles:true}))
-  })
+  await setNativeInputValue(input, '존재하지않는레시피')
   const chip=document.querySelector('button[aria-label="연어 선택 해제"]')
   chip.focus();await click(chip)
   await waitForUi(()=>document.activeElement===input,'recipe search gets focus after chip disappears')

@@ -318,6 +318,50 @@ function additionalChangeLabels(criteria: SearchState, ingredientAvoidTerms: str
   return values
 }
 
+type SwitchCriteriaInput = {
+  change: SearchState
+  keep: SearchState
+  changeBrand: boolean
+  keepBrand: boolean
+  ingredientAvoidTerms: string[]
+  currentProduct: CatalogProduct
+}
+
+type SearchCriterion = Pick<SwitchCondition, 'value' | 'label' | 'hard'> & {
+  kind: Exclude<ConditionKind, 'brand' | 'ingredientAvoid'>
+  axis: DecisionCriterion['axis']
+}
+
+// Keep candidate matching and the recorded criteria snapshot in the same order.
+function searchCriteria(criteria: SearchState): SearchCriterion[] {
+  const rows: SearchCriterion[] = []
+  if (criteria.feedType) {
+    rows.push({
+      kind: 'feedType', axis: 'feed_type', value: criteria.feedType, hard: true,
+      label: `형태 · ${optionLabel(criteria.feedType, FEED_TYPE_LABELS)}`,
+    })
+  }
+  if (criteria.lifeStage) {
+    rows.push({
+      kind: 'lifeStage', axis: 'life_stage', value: criteria.lifeStage, hard: true,
+      label: `연령 · ${optionLabel(criteria.lifeStage, LIFE_STAGE_LABELS)}`,
+    })
+  }
+  for (const value of criteria.officialTargets) {
+    rows.push({ kind: 'officialTarget', axis: 'official_target', value, label: `공식 대상 · ${optionLabel(value, TARGET_LABELS)}`, hard: false })
+  }
+  for (const value of criteria.features) {
+    rows.push({ kind: 'feature', axis: 'feature', value, label: `기능 · ${optionLabel(value, FEATURE_LABELS)}`, hard: false })
+  }
+  for (const value of criteria.recipeFamilies) {
+    rows.push({ kind: 'recipeFamily', axis: 'recipe_family', value, label: `레시피 · ${optionLabel(value, RECIPE_FAMILY_LABELS)}`, hard: false })
+  }
+  if (criteria.grainFree) {
+    rows.push({ kind: 'grainFree', axis: 'official_recipe_trait', value: 'grain_free', label: 'Grain-Free 표기', hard: false })
+  }
+  return rows
+}
+
 function buildConditions({
   change,
   keep,
@@ -325,14 +369,7 @@ function buildConditions({
   keepBrand,
   ingredientAvoidTerms,
   currentProduct,
-}: {
-  change: SearchState
-  keep: SearchState
-  changeBrand: boolean
-  keepBrand: boolean
-  ingredientAvoidTerms: string[]
-  currentProduct: CatalogProduct
-}): SwitchCondition[] {
+}: SwitchCriteriaInput): SwitchCondition[] {
   const conditions: SwitchCondition[] = []
 
   if (changeBrand) {
@@ -343,23 +380,8 @@ function buildConditions({
   }
 
   const pushSearch = (source: ConditionSource, criteria: SearchState) => {
-    if (criteria.feedType) {
-      conditions.push({ source, kind: 'feedType', value: criteria.feedType, label: `형태 · ${optionLabel(criteria.feedType, FEED_TYPE_LABELS)}`, hard: true })
-    }
-    if (criteria.lifeStage) {
-      conditions.push({ source, kind: 'lifeStage', value: criteria.lifeStage, label: `연령 · ${optionLabel(criteria.lifeStage, LIFE_STAGE_LABELS)}`, hard: true })
-    }
-    for (const value of criteria.officialTargets) {
-      conditions.push({ source, kind: 'officialTarget', value, label: `공식 대상 · ${optionLabel(value, TARGET_LABELS)}`, hard: false })
-    }
-    for (const value of criteria.features) {
-      conditions.push({ source, kind: 'feature', value, label: `기능 · ${optionLabel(value, FEATURE_LABELS)}`, hard: false })
-    }
-    for (const value of criteria.recipeFamilies) {
-      conditions.push({ source, kind: 'recipeFamily', value, label: `레시피 · ${optionLabel(value, RECIPE_FAMILY_LABELS)}`, hard: false })
-    }
-    if (criteria.grainFree) {
-      conditions.push({ source, kind: 'grainFree', value: 'grain_free', label: 'Grain-Free 표기', hard: false })
+    for (const { kind, value, label, hard } of searchCriteria(criteria)) {
+      conditions.push({ source, kind, value, label, hard })
     }
   }
 
@@ -386,28 +408,16 @@ function switchCriteriaSnapshot({
   keepBrand,
   ingredientAvoidTerms,
   currentProduct,
-}: {
-  change: SearchState
-  keep: SearchState
-  changeBrand: boolean
-  keepBrand: boolean
-  ingredientAvoidTerms: string[]
-  currentProduct: CatalogProduct
-}): DecisionCriterion[] {
+}: SwitchCriteriaInput): DecisionCriterion[] {
   const criteria: DecisionCriterion[] = []
   const pushSearch = (
     values: SearchState,
     role: 'desired_change' | 'keep',
     source: 'user_selected' | 'current_baseline_derived',
   ) => {
-    if (values.feedType) criteria.push({ axis: 'feed_type', value: values.feedType, role, source })
-    if (values.lifeStage) criteria.push({ axis: 'life_stage', value: values.lifeStage, role, source })
-    values.officialTargets.forEach((value) => criteria.push({ axis: 'official_target', value, role, source }))
-    values.features.forEach((value) => criteria.push({ axis: 'feature', value, role, source }))
-    values.recipeFamilies.forEach((value) => criteria.push({ axis: 'recipe_family', value, role, source }))
-    if (values.grainFree) criteria.push({
-      axis: 'official_recipe_trait', value: 'grain_free', role, source,
-    })
+    for (const { axis, value } of searchCriteria(values)) {
+      criteria.push({ axis, value, role, source })
+    }
   }
 
   if (changeBrand) criteria.push({

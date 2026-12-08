@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
-import { build } from './vite-ssr-test-build.mjs'
+import { buildSsrFixture } from './vite-ssr-test-build.mjs'
 
 const url = 'https://catfood.test/foods/example/'
 const dom = new JSDOM('<div id="root"></div><button id="next">다른 항목</button>')
@@ -15,7 +15,7 @@ const { createRoot } = await import('react-dom/client')
 let PublicLinkCopy, temp
 
 before(async () => {
-  const result = await build({
+  const result = await buildSsrFixture({
     configFile: false,
     logLevel: 'silent',
     esbuild: { jsx: 'automatic' },

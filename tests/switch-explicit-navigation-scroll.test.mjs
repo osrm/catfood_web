@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build, loadAppFixture } from './vite-ssr-test-build.mjs'
+import { buildSsrFixture, loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement, useState } from 'react'
 
@@ -113,7 +113,7 @@ before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/catfood-switch-scroll-'))
 
-  const helperResult = await build({
+  const helperResult = await buildSsrFixture({
     configFile: false,
     logLevel: 'silent',
     build: { ssr: 'src/switch-explicit-navigation-scroll.ts', write: false, minify: false },

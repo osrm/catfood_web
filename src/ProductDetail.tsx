@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { COUNTRY_LABELS, RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionLabel, optionListLabel } from './catalog-criteria-labels'
 import { evidencePackageScope, variantOrFormulaEvidenceScope, formatPackageWeight, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
@@ -472,11 +473,11 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
           {canShare ? <PublicLinkCopy key={product.product_id} getUrl={() => publicProductUrl(product.product_id).href} title="제품 링크 복사" linkLabel="제품 링크" copiedMessage="제품 링크를 복사했습니다." /> : null}
         </div>
         <ProductImage product={product} />
-        {!selectionContext && (onToggleCompare || onFindAlternatives) ? <div className="detail-identity-actions">{onFindAlternatives ? <button className="primary-action" type="button" onClick={onFindAlternatives}>이 사료에서 후보 찾기 →</button> : null}{onToggleCompare ? <button className={compared || onFindAlternatives ? 'secondary-action' : 'primary-action'} type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? '비교는 최대 5개' : '비교에 추가'}</button> : null}</div> : null}
+        {!selectionContext && (onToggleCompare || onFindAlternatives) ? <div className="detail-identity-actions">{onFindAlternatives ? <button className="primary-action" type="button" onClick={onFindAlternatives}>이 사료에서 후보 찾기 →</button> : null}{onToggleCompare ? <button className={compared || onFindAlternatives ? 'secondary-action' : 'primary-action'} type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? `비교는 최대 ${COMPARE_SELECTION_LIMIT}개` : '비교에 추가'}</button> : null}</div> : null}
       </aside>
       <section className="detail-document">
         {selectionContext?.((next) => selectTab(next, true))}
-        {onToggleCompare && selectionContext ? <div className="detail-context-actions"><button className="detail-inline-link" type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? '비교는 최대 5개' : '비교에 추가'}</button></div> : null}
+        {onToggleCompare && selectionContext ? <div className="detail-context-actions"><button className="detail-inline-link" type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? `비교는 최대 ${COMPARE_SELECTION_LIMIT}개` : '비교에 추가'}</button></div> : null}
         <nav className="detail-tabs" aria-label="제품 상세 항목" role="tablist" ref={tabsRef}>
           {TABS.map(([key, label], index) => <button key={key} id={`detail-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`detail-panel-${key}`} tabIndex={tab === key ? 0 : -1} className={tab === key ? 'is-active' : ''} type="button" ref={(node) => { tabRefs.current[index] = node }} onKeyDown={(event) => onTabKeyDown(event, index)} onClick={() => selectTab(key)}>{label}</button>)}
         </nav>

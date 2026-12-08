@@ -34,6 +34,7 @@ on:
       - 'src/api.ts'
       - 'src/research-ui.css'
       - 'src/SwitchFlow.tsx'
+      - 'src/comparison-selection.ts'
       - 'src/SwitchRoute.tsx'
       - 'src/WorkspaceRoute.tsx'
       - 'src/CompareRoute.tsx'

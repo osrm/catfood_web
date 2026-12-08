@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { COMPARE_TABS, DETAIL_TABS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, type CompareTab, type DetailTab } from './persisted-state-options'
 import { canRefineEnergy, parseEnergyMax } from './energy-refine'
 import { INGREDIENT_AVOID_OPTIONS, type RefineState, type SearchState } from './search'
@@ -40,7 +41,7 @@ export function parseNavigationState(searchString: string): NavigationState {
   const requestedWorkspace = params.get('view') === 'workspace' || params.has('detail') || params.has('compare') || params.has('q') || params.has('applied') || params.has('criteria')
   const rawVisible = params.get('visible') ?? ''
   const visible = /^\d+$/.test(rawVisible) ? Number(rawVisible) : 0
-  const compareIds = unique(csv(params.get('compare')), 5)
+  const compareIds = unique(csv(params.get('compare')), COMPARE_SELECTION_LIMIT)
   const rawDetailTab = params.get('detailTab') as DetailTab | null
   const rawCompareTab = params.get('compareTab') as CompareTab | null
 
@@ -78,7 +79,7 @@ function setCsv(params: URLSearchParams, key: string, values: string[]) {
 }
 
 function setComparisonParams(params: URLSearchParams, productIds: string[], open: boolean) {
-  const compareIds = unique(productIds, 5)
+  const compareIds = unique(productIds, COMPARE_SELECTION_LIMIT)
   if (compareIds.length) params.set('compare', compareIds.join(','))
   if (open && compareIds.length) params.set('compareOpen', '1')
 }
@@ -125,7 +126,7 @@ export function navigationSearch(state: NavigationState): string {
 }
 
 export function sanitizeProductNavigation(state: NavigationState, validIds: Set<string>, validBrands?: Set<string>): NavigationState {
-  const compareIds = unique(state.compareIds.filter((id) => validIds.has(id)), 5)
+  const compareIds = unique(state.compareIds.filter((id) => validIds.has(id)), COMPARE_SELECTION_LIMIT)
   return {
     ...state,
     refine: validBrands ? { ...state.refine, brands: (state.refine.brands ?? []).filter((brand) => validBrands.has(brand)) } : state.refine,

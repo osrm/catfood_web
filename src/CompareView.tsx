@@ -1,3 +1,4 @@
+import { LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
 import { PACKAGE_COUNT_UNVERIFIED, evidencePackageScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
@@ -42,15 +43,6 @@ export type CompareItem = {
 type CompareRowTone = 'metric' | 'context'
 type OverviewField = 'feedType' | 'lifeStage' | 'targets' | 'features' | 'recipeFamilies' | 'recipeDetails' | 'grainFree' | 'packages' | 'country'
 const TABS: Array<[CompareTab, string]> = [['overview', '개요'], ['nutrition', '영양'], ['ingredients', '원재료']]
-const LIFE_STAGE_LABELS: Record<string, string> = {
-  kitten: '키튼', adult: '성묘', senior: '시니어', all_life_stages: '전연령',
-  gestation_lactation_and_kitten: '임신·수유·키튼',
-}
-const TARGET_LABELS: Record<string, string> = { indoor: '실내묘', sterilized: '중성화묘' }
-const FEATURE_LABELS: Record<string, string> = {
-  weight_management: '체중 관리', stool: '변 상태', hairball: '헤어볼', digestive: '소화',
-  urinary: '요로', skin_coat: '피부·피모', dental: '덴탈',
-}
 const RECIPE_LABELS: Record<string, string> = {
   carp: '잉어', crab: '게', duck_liver: '오리 간', pollock: '폴락', rockfish: '볼락류', sole: '가자미류(Sole)', squid: '오징어',
   eel: '장어', possum: '주머니쥐', veal: '송아지', beef_heart: '소 심장', lamb_heart: '양 심장', scallop: '가리비',

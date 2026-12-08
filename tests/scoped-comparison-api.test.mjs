@@ -3,14 +3,14 @@ import { before, after, test } from 'node:test'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { buildSsrFixture } from './vite-ssr-test-build.mjs'
 
 let api, temp
 const nativeFetch = globalThis.fetch
 before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/scoped-api-'))
-  const result = await build({ configFile: false, logLevel: 'silent',
+  const result = await buildSsrFixture({ configFile: false, logLevel: 'silent',
     define: { 'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"', 'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-public-key"' },
     build: { ssr: 'src/api.ts', write: false, minify: false },
   })

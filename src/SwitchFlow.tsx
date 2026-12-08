@@ -619,10 +619,15 @@ function RelationBlock({ evaluation, ingredientTerms, source }: {
 
 type CatalogPackageStatus = 'loading' | 'loaded' | 'error'
 
-function incompletePackageSearch(products: CatalogProduct[], query: string, status: CatalogPackageStatus) {
-  if (status === 'loaded') return null
+function searchSwitchPackages(products: CatalogProduct[], query: string, status: CatalogPackageStatus) {
+  // Pending package data must not turn a representative size into a confirmed match.
   const name = lookupQueryWithoutPackage(query)
-  return name && lookupCatalog(products, name).length ? name : null
+  if (status !== 'loaded' && name && lookupCatalog(products, name).length) {
+    return { matches: [], nameOnly: name }
+  }
+  const matches = lookupCatalog(products, query)
+  const nameOnly = status === 'loaded' && !matches.length && name && lookupCatalog(products, name).length ? name : null
+  return { matches, nameOnly }
 }
 
 function PackageSearchRecovery({ status, onRetry, onNameOnly, candidate = false }: {
@@ -925,15 +930,10 @@ export default function SwitchFlow({
   const currentRecipeTraits = currentProduct?.official_recipe_traits ?? []
   const currentIsGrainFree = currentRecipeTraits.includes('grain_free')
 
-  const currentWithoutPackage = useMemo(() => incompletePackageSearch(products, query, packageStatus), [products, query, packageStatus])
-  const searchResults = useMemo(() => currentWithoutPackage ? [] : lookupCatalog(products, query).slice(0, 80), [products, query, currentWithoutPackage])
-
-  const currentNameOnly = useMemo(() => {
-    if (currentWithoutPackage) return currentWithoutPackage
-    if (packageStatus !== 'loaded' || searchResults.length) return null
-    const name = lookupQueryWithoutPackage(query)
-    return name && lookupCatalog(products, name).length ? name : null
-  }, [currentWithoutPackage, packageStatus, searchResults.length, query, products])
+  const { matches: currentMatches, nameOnly: currentNameOnly } = useMemo(
+    () => searchSwitchPackages(products, query, packageStatus), [products, query, packageStatus],
+  )
+  const searchResults = currentMatches.slice(0, 80)
 
   const ingredientTerms = useMemo(() => {
     const values = new Set<string>()
@@ -1084,29 +1084,16 @@ export default function SwitchFlow({
     ? presentedCandidates.filter((item) => candidateBrowseUnknowns(item.product) !== null)
     : presentedCandidates, [presentedCandidates, candidateBrowseActive, candidateFeedTypes, candidateRecipeFamilies])
   const candidateSearchActive = candidateSearch.trim().length > 0
-  const candidateWithoutPackage = useMemo(() => incompletePackageSearch(
-    browsedCandidates.map(item => item.product), candidateSearch, packageStatus,
-  ), [browsedCandidates, candidateSearch, packageStatus])
-  const nameMatchedCandidates = useMemo(() => {
-    const values = !candidateBrowseActive ? browsedCandidates : [
+  const { matches: nameMatchedCandidates, nameOnly: candidateNameOnly } = useMemo(() => {
+    const ordered = !candidateBrowseActive ? browsedCandidates : [
       ...browsedCandidates.filter((item) => candidateBrowseUnknowns(item.product)?.length === 0),
       ...browsedCandidates.filter((item) => Boolean(candidateBrowseUnknowns(item.product)?.length)),
     ]
-    const ordered = values
-    if (!candidateSearchActive) return ordered
-    if (candidateWithoutPackage) return []
-    const matchedIds = new Set(
-      lookupCatalog(ordered.map((item) => item.product), candidateSearch)
-        .map((product) => product.product_id),
-    )
-    return ordered.filter((item) => matchedIds.has(item.product.product_id))
-  }, [browsedCandidates, candidateSearch, candidateSearchActive, candidateWithoutPackage, candidateBrowseActive, candidateFeedTypes, candidateRecipeFamilies])
-  const candidateNameOnly = useMemo(() => {
-    if (candidateWithoutPackage) return candidateWithoutPackage
-    if (packageStatus !== 'loaded' || nameMatchedCandidates.length) return null
-    const name = lookupQueryWithoutPackage(candidateSearch)
-    return name && lookupCatalog(browsedCandidates.map(item => item.product), name).length ? name : null
-  }, [candidateWithoutPackage, packageStatus, nameMatchedCandidates.length, candidateSearch, browsedCandidates])
+    if (!candidateSearchActive) return { matches: ordered, nameOnly: null }
+    const { matches, nameOnly } = searchSwitchPackages(ordered.map(item => item.product), candidateSearch, packageStatus)
+    const matchedIds = new Set(matches.map(product => product.product_id))
+    return { matches: ordered.filter(item => matchedIds.has(item.product.product_id)), nameOnly }
+  }, [browsedCandidates, candidateSearch, candidateSearchActive, packageStatus, candidateBrowseActive, candidateFeedTypes, candidateRecipeFamilies])
   const unfilteredCandidates = useMemo(() => {
     if (!lowerEnergyActive || !currentProduct) return nameMatchedCandidates
     const kept = nameMatchedCandidates.filter(item => keepsLowerEnergyCandidate(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)))

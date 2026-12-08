@@ -7,7 +7,7 @@ import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient
 import IngredientDisclosure from './IngredientDisclosure'
 import IngredientQuestionsButton from './IngredientQuestions'
 import { CatalogIngredientNotice, type CatalogIngredientLoad } from './catalog-ingredients'
-import { nutritionInterpretationNote, type NutritionField } from './nutrition-reading'
+import { formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix, type NutritionField } from './nutrition-reading'
 import PublicLinkCopy from './PublicLinkCopy'
 import { publicProductUrl, setProductMetadata } from './product-metadata'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -55,7 +55,6 @@ const TAB_RESOURCES: Record<DetailTab, DetailResource[]> = {
   context: ['variants', 'manufacturing', 'markets'],
 }
 const COUNTRY_LABELS: Record<string, string> = { KR: '한국', US: '미국', CA: '캐나다', GB: '영국', AU: '호주', NZ: '뉴질랜드', NL: '네덜란드', TH: '태국', DE: '독일', FR: '프랑스', IT: '이탈리아', CZ: '체코', AT: '오스트리아', JP: '일본', ES: '스페인' }
-const ADDITIONAL_NUTRIENT_LABELS: Record<string, string> = { calcium: '칼슘', phosphorus: '인', magnesium: '마그네슘', taurine: '타우린' }
 const BASIS_NUTRIENT_LABELS: Record<string, string> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
 const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = { energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분' }
 const INGREDIENT_READING_HELP: Readonly<Record<string, string>> = {
@@ -114,21 +113,12 @@ function formulaMarketLabel(status: string) {
   if (status === 'not_found') return '동일 배합 미확인'
   return '같은 배합인지 확인하지 못했습니다'
 }
-function qualifierLabel(value: string | null) {
-  if (value === 'min') return ' 이상'
-  if (value === 'max') return ' 이하'
-  if (value === 'typical') return ' 평균값'
-  if (!value || value === 'reported' || value === 'exact') return ''
-  return ` ${value}`
-}
 function nutrientValue(value: number | null, qualifier: string | null, unit = '%') {
-  if (value == null) return '미확인'
-  return `${Number(value).toLocaleString('ko-KR')}${unit}${qualifierLabel(qualifier)}`
+  return formatNutritionAmount(value, unit, qualifier)
 }
-function additionalNutrientLabel(value: AdditionalNutrient) { return ADDITIONAL_NUTRIENT_LABELS[value.nutrient_key] ?? value.raw_name ?? value.nutrient_key.replaceAll('_', ' ') }
+function additionalNutrientLabel(value: AdditionalNutrient) { return nutritionNutrientLabel(value.nutrient_key, value.raw_name) }
 function additionalNutrientValue(value: AdditionalNutrient) {
-  const unit = value.unit ?? ''
-  return nutrientValue(value.amount, value.qualifier, unit === '%' ? '%' : unit ? ` ${unit}` : '')
+  return formatNutritionAmount(value.amount, nutritionUnitSuffix(value.unit), value.qualifier)
 }
 function basisValues(row: CompareNutrition | null) { return row?.basis_specific_nutrition_values ?? [] }
 function basisLabel(row: CompareNutrition | null) { return row?.basis_specific_nutrition_basis === 'dry_matter' ? '건물 기준(Dry Matter)' : row?.basis_specific_nutrition_basis?.replaceAll('_', ' ') ?? '다른 기준' }

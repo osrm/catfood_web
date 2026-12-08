@@ -55,6 +55,7 @@ on:
       - 'qa/startup-and-ingredient-reasons.mjs'
       - 'qa/ingredient-disclosure-live-review.mjs'
       - 'src/CompareView.tsx'
+      - 'src/nutrition-reading.ts'
       - 'src/package-evidence.ts'
       - 'src/ComparisonHighlights.tsx'
       - 'src/comparison-highlights.css'

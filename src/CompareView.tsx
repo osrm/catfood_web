@@ -8,7 +8,7 @@ import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientL
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SwitchDetailNavigation } from './ProductDetail'
 import ProductDetailRoute from './ProductDetailRoute'
-import { energyReferenceNote, nutritionInterpretationNote } from './nutrition-reading'
+import { energyReferenceNote, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix } from './nutrition-reading'
 import {
   fetchCompareIngredients,
   fetchCompareNutrition,
@@ -44,7 +44,6 @@ export type CompareItem = {
 type CompareRowTone = 'metric' | 'context'
 type OverviewField = 'feedType' | 'lifeStage' | 'targets' | 'features' | 'recipeFamilies' | 'recipeDetails' | 'grainFree' | 'packages' | 'country'
 const TABS: Array<[CompareTab, string]> = [['overview', '개요'], ['nutrition', '영양'], ['ingredients', '원재료']]
-const ADDITIONAL_NUTRIENT_LABELS: Record<string, string> = { calcium: '칼슘', phosphorus: '인', magnesium: '마그네슘', taurine: '타우린' }
 const BASIS_NUTRIENT_LABELS: Record<string, string> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
 const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = {
   energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분',
@@ -63,11 +62,6 @@ const countryNames = new Intl.DisplayNames(['ko'], { type: 'region' })
 function labels(values: string[], map: Record<string, string>) {
   if (!values.length) return '—'
   return values.map((value) => map[value] ?? value.replaceAll('_', ' ')).join(' · ')
-}
-function formatNumber(value: number | null | undefined, suffix: string, qualifier?: string | null) {
-  if (value == null) return '미확인'
-  const q = qualifier === 'min' ? ' 이상' : qualifier === 'max' ? ' 이하' : qualifier === 'typical' ? ' 평균값' : qualifier && qualifier !== 'reported' && qualifier !== 'exact' ? ` ${qualifier}` : ''
-  return `${Number(value).toLocaleString('ko-KR')}${suffix}${q}`
 }
 function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode {
   if (field === 'feedType') return product.feed_type ?? '미확인'
@@ -95,22 +89,21 @@ function additionalKeys(rows: CompareNutrition[]) {
 }
 function additionalNutrientLabel(key: string, rows: CompareNutrition[]) {
   const raw = rows.flatMap((row) => row.additional_nutrients ?? []).find((item) => item.nutrient_key === key)?.raw_name
-  return ADDITIONAL_NUTRIENT_LABELS[key] ?? raw ?? key.replaceAll('_', ' ')
+  return nutritionNutrientLabel(key, raw)
 }
 function formatAdditionalNutrient(value: AdditionalNutrient | undefined) {
   if (!value || value.amount == null) return '—'
-  const unit = value.unit ?? ''
-  return formatNumber(value.amount, unit === '%' ? '%' : unit ? ` ${unit}` : '', value.qualifier)
+  return formatNutritionAmount(value.amount, nutritionUnitSuffix(value.unit), value.qualifier)
 }
 function selectedEnergy(detail: CompareNutrition | undefined | null) {
   if (!detail) return null
   if (detail.kcal_per_kg != null) {
     const amount = detail.kcal_per_kg / 10
-    return {amount, comparable: formatNumber(amount, ' kcal/100g'), provided: formatNumber(detail.kcal_per_kg, ' kcal/kg')}
+    return {amount, comparable: formatNutritionAmount(amount, ' kcal/100g'), provided: formatNutritionAmount(detail.kcal_per_kg, ' kcal/kg')}
   }
   if (detail.kcal_per_100g != null) {
     const amount = detail.kcal_per_100g
-    const provided = formatNumber(amount, ' kcal/100g')
+    const provided = formatNutritionAmount(amount, ' kcal/100g')
     return {amount, comparable: provided, provided}
   }
   return null
@@ -131,7 +124,7 @@ function CurrentEnergyDifference({ current, candidate }: { current: CompareNutri
   const next = highlightEnergy(candidate)
   if (baseline == null || next == null || !Number.isFinite(baseline) || !Number.isFinite(next) || baseline < 0 || next < 0) return null
   const difference = Number((next - baseline).toFixed(3))
-  return <small className="compare-energy-difference">{difference === 0 ? '100g당 표기 열량이 같아요' : <>표시된 값 기준<br />100g당 {formatNumber(Math.abs(difference), ' kcal')} {difference > 0 ? '높음' : '낮음'}</>}</small>
+  return <small className="compare-energy-difference">{difference === 0 ? '100g당 표기 열량이 같아요' : <>표시된 값 기준<br />100g당 {formatNutritionAmount(Math.abs(difference), ' kcal')} {difference > 0 ? '높음' : '낮음'}</>}</small>
 }
 function sharedEnergyScale(details: Array<CompareNutrition | undefined | null>) {
   const amounts = details.map(detail => graphEnergy(detail)?.amount).filter((amount): amount is number => amount != null)
@@ -177,7 +170,7 @@ function basisSpecificNutrient(row: CompareNutrition | undefined | null, key: st
 }
 function formatStandardNutrient(row: CompareNutrition | undefined, field: StandardNutrient) {
   const value = row?.[`${field}_pct`]
-  return value != null ? formatNumber(value, '%', row?.[`${field}_qualifier`]) : '—'
+  return value != null ? formatNutritionAmount(value, '%', row?.[`${field}_qualifier`]) : '—'
 }
 function hasStandardNutrient(rows: Array<CompareNutrition | undefined | null>, field: StandardNutrient) {
   return rows.some(row => row?.[`${field}_pct`] != null)

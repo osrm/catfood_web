@@ -5,6 +5,7 @@ on:
       - 'src/api.ts'
       - 'src/ProductDetail.tsx'
       - 'src/CompareView.tsx'
+      - 'src/nutrition-reading.ts'
       - 'src/package-evidence.ts'
       - 'src/catalog-criteria-labels.ts'
       - 'src/SwitchFlow.tsx'

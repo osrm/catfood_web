@@ -1,4 +1,4 @@
-import type { ProductVariant } from './api'
+import type { CatalogProduct, ProductVariant } from './api'
 
 type PackageSize = Pick<ProductVariant, 'package_size_text' | 'package_weight_g'>
 
@@ -42,4 +42,20 @@ export function packageLabelWithCount(size: string | null | undefined, units: nu
   if (!Number.isSafeInteger(count) || count <= 1) return label
   const counted = writtenPackageCount(label) != null ? label : `${label} × ${count}`
   return total && !/총\s*\d|\btotal\b/iu.test(label) ? `${counted} · 총 ${total}` : counted
+}
+
+export function hasRepresentativePackageOnly(product: CatalogProduct): boolean {
+  return product.variant_count > 1 && !product.available_package_labels?.length && Boolean(product.representative_package_size_text)
+}
+
+export function formatPackageWeight(value: number | null | undefined) {
+  if (value == null) return null
+  return value >= 1000 ? `${Number((value / 1000).toFixed(3)).toLocaleString('ko-KR')} kg` : `${Number(value).toLocaleString('ko-KR')} g`
+}
+export function representativePackageLabel(product: CatalogProduct) {
+  const packageLabels = product.available_package_labels ?? []
+  if (packageLabels.length) return packageLabels.join(' · ')
+  const size = packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale,
+    formatPackageWeight(product.representative_sale_total_weight_g)) ?? '판매 규격 미확인'
+  return hasRepresentativePackageOnly(product) ? `${size} (대표 규격)` : size
 }

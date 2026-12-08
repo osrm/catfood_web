@@ -1,4 +1,4 @@
-import { packageLabelWithCount } from './package-evidence'
+import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
 import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
@@ -34,7 +34,7 @@ import {
   type ListIngredientSource,
   type ProductVariant,
 } from './api'
-import { hasRepresentativePackageOnly, lookupCatalog, lookupQueryWithoutPackage, matchingPackageLabels, toggleValue, type SwitchSearchState as SearchState } from './search'
+import { lookupCatalog, lookupQueryWithoutPackage, matchingPackageLabels, toggleValue, type SwitchSearchState as SearchState } from './search'
 import {
   createInitialSwitchSession,
   switchSelectionKey,
@@ -204,20 +204,6 @@ function countryListLabel(values: string[]): string {
     .join(' · ')
 }
 
-function formatWeight(value: number | null | undefined): string | null {
-  if (value == null) return null
-  if (value >= 1000) return `${Number((value / 1000).toFixed(3)).toLocaleString('ko-KR')} kg`
-  return `${Number(value).toLocaleString('ko-KR')} g`
-}
-
-function representativePackageLabel(product: CatalogProduct): string {
-  const packageLabels = product.available_package_labels ?? []
-  if (packageLabels.length > 0) return packageLabels.join(' · ')
-  const size = packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale,
-    formatWeight(product.representative_sale_total_weight_g)) ?? '판매 규격 미확인'
-  return hasRepresentativePackageOnly(product) ? `${size} (대표 규격)` : size
-}
-
 function ProductImage({ product, className }: { product: CatalogProduct; className: string }) {
   if (!product.display_image_url) {
     return <div className={`${className} switch-image-placeholder`}>이미지 없음</div>
@@ -285,8 +271,8 @@ function CriterionSection({ title, hint, selectionHint, children }: { title: str
 
 function variantLabel(variant: ProductVariant | null, includeTotal = true): string {
   if (!variant) return '사용 규격 모름'
-  const size = variant.package_size_text?.trim() || (variant.package_weight_g != null ? formatWeight(variant.package_weight_g) : null)
-  return packageLabelWithCount(size, variant.units_per_sale, includeTotal ? formatWeight(variant.sale_total_weight_g) : null) ?? '규격 표기 미확인'
+  const size = variant.package_size_text?.trim() || (variant.package_weight_g != null ? formatPackageWeight(variant.package_weight_g) : null)
+  return packageLabelWithCount(size, variant.units_per_sale, includeTotal ? formatPackageWeight(variant.sale_total_weight_g) : null) ?? '규격 표기 미확인'
 }
 
 function currentStepIndex(step: SwitchStep): number {

@@ -1,3 +1,4 @@
+import { hasRepresentativePackageOnly } from './package-evidence'
 import { JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
 import { clearJourneyRecords, hasJourneyWork, readJourneyRecords } from './journey-records'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
@@ -50,7 +51,6 @@ import {
   evaluateCatalog,
   evaluateComparisonCriteria,
   lookupCatalog,
-  hasRepresentativePackageOnly,
   lookupQueryWithoutPackage,
   matchingPackageLabels,
   matchesBrandQuery,

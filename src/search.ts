@@ -1,9 +1,5 @@
 import { productPackageOptionsLabel, type CatalogProduct } from './api'
 
-export function hasRepresentativePackageOnly(product: CatalogProduct): boolean {
-  return product.variant_count > 1 && !product.available_package_labels?.length && Boolean(product.representative_package_size_text)
-}
-
 export interface SearchState {
   feedType: string[]
   lifeStage: string[]

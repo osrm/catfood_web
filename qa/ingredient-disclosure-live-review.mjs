@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { captureRestFailureDetails } from './rest-failure-details.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core')
@@ -24,10 +25,15 @@ try {
     page.on('response', res => {
       if (!res.url().includes('/rest/v1/')) return
       const url = new URL(res.url())
-      report.requests.push({ path: url.pathname, status: res.status() })
-      if (url.pathname.endsWith('/compare_product_ingredients_scoped')) responseReads.push(res.json().then(rows => {
-        for (const row of rows) report.sources[row.product_id] = row
-      }).catch(() => {}))
+      const request = { width, path: url.pathname, status: res.status() }
+      report.requests.push(request)
+      if (request.status >= 400) {
+        responseReads.push(captureRestFailureDetails(res, request))
+      } else if (url.pathname.endsWith('/compare_product_ingredients_scoped')) {
+        responseReads.push(res.json().then(rows => {
+          for (const row of rows) report.sources[row.product_id] = row
+        }).catch(() => {}))
+      }
     })
     await page.route('**/*', async route => {
       const req = route.request(), url = req.url()

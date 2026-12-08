@@ -1,5 +1,5 @@
 import { nextHorizontalTabIndex } from './tab-keyboard'
-import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
+import { COUNTRY_LABELS, RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
 import { evidencePackageScope, variantOrFormulaEvidenceScope, formatPackageWeight, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
@@ -54,7 +54,6 @@ const TAB_RESOURCES: Record<DetailTab, DetailResource[]> = {
   ingredients: ['facts', 'variants', 'ingredients'],
   context: ['variants', 'manufacturing', 'markets'],
 }
-const COUNTRY_LABELS: Record<string, string> = { KR: '한국', US: '미국', CA: '캐나다', GB: '영국', AU: '호주', NZ: '뉴질랜드', NL: '네덜란드', TH: '태국', DE: '독일', FR: '프랑스', IT: '이탈리아', CZ: '체코', AT: '오스트리아', JP: '일본', ES: '스페인' }
 const BASIS_NUTRIENT_LABELS: Record<string, string> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
 const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = { energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분' }
 const INGREDIENT_READING_HELP: Readonly<Record<string, string>> = {
@@ -81,7 +80,11 @@ const INGREDIENT_READING_HELP: Readonly<Record<string, string>> = {
 
 function valueLabel(value: string, map: Record<string, string>) { return map[value] ?? value.replaceAll('_', ' ') }
 function listLabel(values: string[], map: Record<string, string>) { return values.map((value) => valueLabel(value, map)).join(' · ') }
-function countryLabel(value: string | null) { return value ? COUNTRY_LABELS[value] ?? value : '미확인' }
+function countryLabel(value: string | null) {
+  if (!value) return '미확인'
+  // Product detail also localizes ES; SWITCH keeps its existing code fallback.
+  return value === 'ES' ? '스페인' : COUNTRY_LABELS[value] ?? value
+}
 function completenessLabel(status: string | null) {
   if (status === 'full') return '전체 목록 확인'
   if (status === 'partial') return '일부 목록'

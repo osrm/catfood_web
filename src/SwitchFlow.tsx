@@ -1,4 +1,4 @@
-import { RECIPE_DETAIL_LABELS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
+import { COUNTRY_LABELS, RECIPE_DETAIL_LABELS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
 import { useListExpansionFocus } from './list-expansion-focus'
 import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
 import './switch-consumer-flow.css'
@@ -61,23 +61,6 @@ const INGREDIENT_LABELS: Record<string, string> = {
   ...RECIPE_DETAIL_LABELS,
   poultry: '가금류',
   fish: '생선',
-}
-
-const COUNTRY_LABELS: Record<string, string> = {
-  KR: '한국',
-  US: '미국',
-  CA: '캐나다',
-  GB: '영국',
-  AU: '호주',
-  NZ: '뉴질랜드',
-  NL: '네덜란드',
-  TH: '태국',
-  DE: '독일',
-  FR: '프랑스',
-  IT: '이탈리아',
-  CZ: '체코',
-  AT: '오스트리아',
-  JP: '일본',
 }
 
 const EMPTY_CRITERIA: SearchState = {

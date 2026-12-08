@@ -72,3 +72,21 @@ export const RECIPE_LABELS: Record<string, string> = {
   boar: '멧돼지',
   menhaden: '멘헤이든',
 }
+
+// Country labels shared by SWITCH and product evidence; each surface owns its display format.
+export const COUNTRY_LABELS: Readonly<Record<string, string>> = {
+  KR: '한국',
+  US: '미국',
+  CA: '캐나다',
+  GB: '영국',
+  AU: '호주',
+  NZ: '뉴질랜드',
+  NL: '네덜란드',
+  TH: '태국',
+  DE: '독일',
+  FR: '프랑스',
+  IT: '이탈리아',
+  CZ: '체코',
+  AT: '오스트리아',
+  JP: '일본',
+}

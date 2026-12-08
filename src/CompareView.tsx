@@ -1,6 +1,6 @@
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
-import { PACKAGE_COUNT_UNVERIFIED, evidencePackageScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
+import { PACKAGE_COUNT_UNVERIFIED, variantOrFormulaEvidenceScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -196,12 +196,7 @@ function basisNutritionValue(row: CompareNutrition | null | undefined, basis: st
 function detailContext(detail: CompareNutrition | CompareIngredients | undefined, variants: ProductVariant[] = [], failed = false, loading = false) {
   if (!detail) return '확인값 없음'
   const market = detail.market_code === 'KR' ? '한국 판매 제품 자료' : detail.market_code ? `${countryNames.of(detail.market_code) ?? detail.market_code} 제품 자료` : ''
-  let scope = detail.observation_scope === 'product' ? '제품 자료' : '자료 범위 미확인'
-  if (detail.observation_scope === 'variant') {
-    scope = evidencePackageScope(detail.variant_id, variants, failed, loading)
-  } else if (detail.observation_scope === 'formula') {
-    scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
-  }
+  const scope = variantOrFormulaEvidenceScope(detail, variants, failed, loading) ?? (detail.observation_scope === 'product' ? '제품 자료' : '자료 범위 미확인')
   return [market, scope].filter(Boolean).join(' · ')
 }
 function nutritionSupplementalFields(detail: CompareNutrition | undefined | null) {

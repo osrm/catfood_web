@@ -22,3 +22,19 @@ export function energyReferenceNote(detail: ExploreEnergy | null | undefined) {
   const matched = supplemental ? detail.supplemental_is_current_resolved_formula : detail.is_current_resolved_formula
   return market && market !== 'KR' && !matched ? '한국 판매 제품에 적용되는지 미확인 · 참고 표기' : null
 }
+
+const ADDITIONAL_NUTRIENT_LABELS: Record<string, string> = { calcium: '칼슘', phosphorus: '인', magnesium: '마그네슘', taurine: '타우린' }
+
+export function nutritionNutrientLabel(key: string, rawName?: string | null) {
+  return ADDITIONAL_NUTRIENT_LABELS[key] ?? rawName ?? key.replaceAll('_', ' ')
+}
+
+export function nutritionUnitSuffix(unit?: string | null) {
+  return unit === '%' ? '%' : unit ? ` ${unit}` : ''
+}
+
+export function formatNutritionAmount(value: number | null | undefined, suffix: string, qualifier?: string | null) {
+  if (value == null) return '미확인'
+  const label = qualifier === 'min' ? ' 이상' : qualifier === 'max' ? ' 이하' : qualifier === 'typical' ? ' 평균값' : qualifier && qualifier !== 'reported' && qualifier !== 'exact' ? ` ${qualifier}` : ''
+  return `${Number(value).toLocaleString('ko-KR')}${suffix}${label}`
+}

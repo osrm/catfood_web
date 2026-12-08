@@ -35,6 +35,7 @@ on:
       - 'src/research-ui.css'
       - 'src/SwitchFlow.tsx'
       - 'src/SwitchRoute.tsx'
+      - 'src/WorkspaceRoute.tsx'
       - 'src/CompareRoute.tsx'
       - 'src/ProductDetailRoute.tsx'
       - 'src/route-failure-focus.ts'

@@ -10,6 +10,7 @@ on:
       - 'src/catalog-criteria-labels.ts'
       - 'src/SwitchFlow.tsx'
       - 'src/SwitchRoute.tsx'
+      - 'src/WorkspaceRoute.tsx'
       - 'src/IngredientComposition.tsx'
       - 'src/IngredientDisclosure.tsx'
       - 'src/ingredient-disclosure.ts'

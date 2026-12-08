@@ -1,4 +1,4 @@
-import { catalogProductFixture as product } from './catalog-product-fixture.mjs'
+import { catalogProductFixture as product, chickenPackageVariantFixture, packageSizeOptionFixture } from './catalog-product-fixture.mjs'
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -37,27 +37,7 @@ function energyRow(productId, amount, overrides = {}) {
 }
 
 function variant(productId, variantId, size = '1 kg', rank = 1) {
-  return {
-    product_id: productId,
-    variant_id: variantId,
-    package_size_text: size,
-    package_weight_g: size === '1 kg' ? 1000 : 2000,
-    units_per_sale: 1,
-    sale_total_weight_g: size === '1 kg' ? 1000 : 2000,
-    sales_bundle_status: null,
-    display_rank: rank,
-    variant_count: 2,
-    formula_evidence_status: 'confirmed',
-    recipe_families: ['poultry'],
-    recipe_details: ['chicken'],
-    official_recipe_traits: [],
-    ingredient_term_result_count: 1,
-    confirmed_present_ingredient_terms: ['chicken'],
-    direct_evidence_ingredient_terms: ['chicken'],
-    flavor_associated_ingredient_terms: [],
-    reviewed_not_found_ingredient_terms: [],
-    insufficient_evidence_ingredient_terms: [],
-  }
+  return chickenPackageVariantFixture(productId, variantId, size, rank)
 }
 
 const current = product('product_current', '현재 건식 사료', {
@@ -149,15 +129,7 @@ function installFetch() {
         }
         return Response.json(variantsByProduct.get(productFilter.slice(3)) ?? [])
       }
-      return Response.json([...variantsByProduct.values()].flat().map((row) => ({
-        product_id: row.product_id,
-        variant_id: row.variant_id,
-        package_size_text: row.package_size_text,
-        package_weight_g: row.package_weight_g,
-        units_per_sale: row.units_per_sale,
-        sale_total_weight_g: row.sale_total_weight_g,
-        display_rank: row.display_rank,
-      })))
+      return Response.json([...variantsByProduct.values()].flat().map(packageSizeOptionFixture))
     }
     if (url.pathname.endsWith('/compare_product_nutrition')) {
       if (failEnergyCount > 0) { failEnergyCount--; return new Response('', {status: 503}) }

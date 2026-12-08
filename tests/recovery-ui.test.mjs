@@ -4,8 +4,9 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, setNativeInputValue, clickButton as click, findButtonByText as button } from './react-test-dom.mjs'
+import { installReactTestDom, waitForDomMutation as waitForUi, setNativeInputValue, clickButton as click, findButtonByText as button } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
+import { defaultDecisionIntakeResponse, installDecisionIntakeFetch } from './decision-intake-test-fetch.mjs'
 
 const dom = installReactTestDom({ sessionStorage: true })
 const { createRoot } = await import('react-dom/client')
@@ -59,17 +60,8 @@ beforeEach(() => {
   dom.reconfigure({ url: 'https://catfood.test/' })
   sessionStorage.clear()
   document.getElementById('root').replaceChildren()
-  requestHandler = async (url) => {
-    if (url.pathname.endsWith('/search-runs')) return Response.json({ search_run_id: 'run-test' })
-    if (url.pathname.endsWith('/considerations')) return Response.json({ ok: true })
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    return Response.json([])
-  }
-  globalThis.fetch = window.fetch = async (input, init = {}) => {
-    const url = new URL(input instanceof Request ? input.url : String(input))
-    assert.equal(url.origin, 'https://api.test')
-    return requestHandler(url, init)
-  }
+  requestHandler = defaultDecisionIntakeResponse
+  installDecisionIntakeFetch((url, init) => requestHandler(url, init))
   root = createRoot(document.getElementById('root'))
 })
 
@@ -88,31 +80,6 @@ async function resolveInAct(pending, response) {
   await act(async () => {
     pending.resolve(response)
     await Promise.resolve()
-  })
-}
-
-async function waitForUi(predicate, message) {
-  if (predicate()) return
-  await new Promise((resolvePromise, rejectPromise) => {
-    const observer = new window.MutationObserver(check)
-    const timeout = window.setTimeout(() => finish(new Error(`UI condition not reached: ${message}`)), 1800)
-    let settled = false
-    function finish(error) {
-      if (settled) return
-      settled = true
-      observer.disconnect()
-      window.clearTimeout(timeout)
-      error ? rejectPromise(error) : resolvePromise()
-    }
-    function check() {
-      try {
-        if (predicate()) finish()
-      } catch (error) {
-        finish(error)
-      }
-    }
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true })
-    check()
   })
 }
 

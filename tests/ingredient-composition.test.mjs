@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import {after,afterEach,before,test} from 'node:test'
-import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises'
+import {mkdir,mkdtemp,rm} from 'node:fs/promises'
 import {resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
-import {build} from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import {act,createElement} from 'react'
 const dom = installReactTestDom()
@@ -14,8 +13,7 @@ const source=(names,raw='')=>({product_id:'product_fixture',ingredient_names:nam
 const questionSource=(raw,extra={})=>({product_id:'product_fixture',raw_text:raw,completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false,...extra})
 before(async()=>{
  await mkdir('node_modules/.cache',{recursive:true});temp=await mkdtemp(resolve('node_modules/.cache/composition-'))
- const result=await build({configFile:false,logLevel:'silent',define:{'import.meta.env.DEV':'false','import.meta.env.VITE_SUPABASE_URL':'"https://api.test"','import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':'"test-key"'},build:{ssr:'tests/entry.ts',write:false,minify:false}})
- const chunk=result.output.find(x=>x.type==='chunk'&&x.isEntry),file=resolve(temp,'composition.mjs');await writeFile(file,chunk.code);app=await import(pathToFileURL(file).href)
+ app = await loadAppFixture(temp, 'composition.mjs')
 })
 afterEach(async()=>{if(root){await act(async()=>root.unmount());root=null}globalThis.fetch=nativeFetch;document.body.innerHTML='<div id="root"></div>'})
 after(async()=>{dom.window.close();await rm(temp,{recursive:true})})

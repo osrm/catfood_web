@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 
 const dom = new JSDOM('', { url: 'https://catfood.test/' })
@@ -17,13 +16,7 @@ const input = () => ({ parentSearchRunId: null, mode: 'switch', currentProductId
 before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/north-star-intake-'))
-  const result = await build({ configFile: false, logLevel: 'silent', define: {
-    'import.meta.env.DEV': 'false', 'import.meta.env.VITE_DECISION_INTAKE_ENABLED': '"true"',
-    'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"', 'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',
-  }, build: { ssr: 'tests/entry.ts', write: false, minify: false } })
-  const path = resolve(temp, 'entry.mjs')
-  await writeFile(path, result.output.find((row) => row.type === 'chunk' && row.isEntry).code)
-  api = await import(pathToFileURL(path).href)
+  api = await loadAppFixture(temp, 'entry.mjs', { decisionIntake: true })
 })
 beforeEach(() => {
   sessionStorage.clear(); calls = []; Date.now = originalNow

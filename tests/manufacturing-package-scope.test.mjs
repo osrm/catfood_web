@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
@@ -32,12 +31,7 @@ function scope(productId,variantId,country,rank=1,observationScope='variant'){re
 function primary(productId,country='KR',observationScope='variant',overrides={}){return {product_id:productId,observation_scope:observationScope,country_code:country,manufacturer:null,plant:null,is_current_resolved_formula:false,...overrides}}
 function deferred(){let resolvePromise,rejectPromise;const promise=new Promise((resolve,reject)=>{resolvePromise=resolve;rejectPromise=reject});return {promise,resolve:resolvePromise,reject:rejectPromise}}
 
-async function bundle(){
-  const result=await build({configFile:false,logLevel:'silent',define:{'import.meta.env.DEV':'false','import.meta.env.VITE_DECISION_INTAKE_ENABLED':'"false"','import.meta.env.VITE_SUPABASE_URL':'"https://api.test"','import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':'"test-key"'},build:{ssr:'tests/entry.ts',write:false,minify:false}})
-  const chunk=result.output.find(item=>item.type==='chunk'&&item.isEntry),file=resolve(temp,'manufacturing-scope.mjs')
-  await writeFile(file,chunk.code);return import(pathToFileURL(file).href)
-}
-before(async()=>{await mkdir('node_modules/.cache',{recursive:true});temp=await mkdtemp(resolve('node_modules/.cache/catfood-manufacturing-scope-'));app=await bundle()})
+before(async()=>{await mkdir('node_modules/.cache',{recursive:true});temp=await mkdtemp(resolve('node_modules/.cache/catfood-manufacturing-scope-'));app=await loadAppFixture(temp, 'manufacturing-scope.mjs', { decisionIntake: false })})
 after(async()=>{globalThis.fetch=nativeFetch;dom.window.close();await rm(temp,{recursive:true})})
 beforeEach(()=>{
   document.body.innerHTML='<div id="root"></div>'

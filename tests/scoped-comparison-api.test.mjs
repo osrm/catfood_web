@@ -216,14 +216,16 @@ test('leaving a timed-out ingredient or package read cancels its retry', async (
 })
 
 for (const [resource, method, fields] of [['ingredients', 'fetchCompareIngredients', 18], ['nutrition', 'fetchCompareNutrition', 28]]) {
-test(resource + ': empty selection does not make a request', async () => {
-  globalThis.fetch = () => { throw new Error('unexpected request') }
+test(resource + ': no empty request; scoped GET preserves IDs and source fields', async () => {
+  globalThis.fetch = () => { throw new Error('unexpected request for empty selection') }
   assert.deepEqual(await api[method]([]), [])
-})
 
-test(resource + ': GET scopes one, two and five products and preserves source fields', async () => {
-  for (const size of [1, 2, 5]) {
-    const ids = Array.from({ length: size }, (_, i) => `product_${i}`)
+  const cases = [
+    ['product_0'],
+    ['product_0', 'product_1'],
+    ['product_0', 'product_1', 'product_a,b', 'product_"quoted"', 'product_back\\slash'],
+  ]
+  for (const ids of cases) {
     const controller = new AbortController()
     globalThis.fetch = async (input, init) => {
       const url = new URL(input)
@@ -251,16 +253,6 @@ test(resource + ': GET scopes one, two and five products and preserves source fi
       assert.deepEqual(rows[0].supplemental_nutrition_fields, [])
     }
   }
-})
-
-test(resource + ': IDs are quoted as array elements, not query syntax', async () => {
-  const ids = ['product_a,b', 'product_"quoted"', 'product_back\\slash']
-  globalThis.fetch = async (input) => {
-    const value = new URL(input).searchParams.get('p_product_ids')
-    assert.deepEqual(JSON.parse(`[${value.slice(1, -1)}]`), ids)
-    return Response.json([])
-  }
-  await api[method](ids)
 })
 
 test(resource + ': other errors stay errors and retry is a new explicit call', async () => {

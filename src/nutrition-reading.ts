@@ -2,6 +2,15 @@ import type { ExploreEnergy } from './api'
 
 export type NutritionField = 'energy' | 'protein' | 'fat' | 'fiber' | 'moisture' | 'ash' | 'additional_nutrients'
 
+export const BASIS_NUTRIENT_LABELS: Readonly<Record<string, string>> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
+const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = {
+  energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분',
+}
+
+export function supplementalNutritionFieldLabels(fields: readonly string[]) {
+  return fields.map((field) => SUPPLEMENTAL_NUTRITION_LABELS[field] ?? field.replaceAll('_', ' ')).join(' · ')
+}
+
 // A supplemental field follows its own source, not the representative panel's scope.
 export function nutritionInterpretationNote(detail: ExploreEnergy | null | undefined, field: NutritionField) {
   if (!detail) return null

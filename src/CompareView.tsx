@@ -8,7 +8,7 @@ import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientL
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SwitchDetailNavigation } from './ProductDetail'
 import ProductDetailRoute from './ProductDetailRoute'
-import { energyReferenceNote, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix } from './nutrition-reading'
+import { BASIS_NUTRIENT_LABELS, supplementalNutritionFieldLabels, energyReferenceNote, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix } from './nutrition-reading'
 import {
   fetchCompareIngredients,
   fetchCompareNutrition,
@@ -44,10 +44,6 @@ export type CompareItem = {
 type CompareRowTone = 'metric' | 'context'
 type OverviewField = 'feedType' | 'lifeStage' | 'targets' | 'features' | 'recipeFamilies' | 'recipeDetails' | 'grainFree' | 'packages' | 'country'
 const TABS: Array<[CompareTab, string]> = [['overview', '개요'], ['nutrition', '영양'], ['ingredients', '원재료']]
-const BASIS_NUTRIENT_LABELS: Record<string, string> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
-const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = {
-  energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분',
-}
 const STANDARD_NUTRIENT_ROWS = [
   ['protein', '조단백질'],
   ['fat', '조지방'],
@@ -237,7 +233,7 @@ function CompareDisclosure({ children, label = '추가 정보 보기', className
 function NutritionScope({ detail, variants = [], failed = false, loading = false }: { detail: CompareNutrition | undefined; variants?: ProductVariant[]; failed?: boolean; loading?: boolean }) {
   if (!detail) return <span className="compare-muted">확인값 없음</span>
   const fields = nutritionSupplementalFields(detail)
-  const fieldLabels = fields.map((field) => SUPPLEMENTAL_NUTRITION_LABELS[field] ?? field.replaceAll('_', ' ')).join(' · ')
+  const fieldLabels = supplementalNutritionFieldLabels(fields)
   const providedEnergy = selectedEnergy(detail)?.provided ?? null
   return <div className="compare-scope-summary">
     <CompareDisclosure label="원래 표기 보기" className="compare-evidence-disclosure">

@@ -7,7 +7,7 @@ import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient
 import IngredientDisclosure from './IngredientDisclosure'
 import IngredientQuestionsButton from './IngredientQuestions'
 import { CatalogIngredientNotice, type CatalogIngredientLoad } from './catalog-ingredients'
-import { formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix, type NutritionField } from './nutrition-reading'
+import { BASIS_NUTRIENT_LABELS, supplementalNutritionFieldLabels, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix, type NutritionField } from './nutrition-reading'
 import PublicLinkCopy from './PublicLinkCopy'
 import { publicProductUrl, setProductMetadata } from './product-metadata'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -54,8 +54,6 @@ const TAB_RESOURCES: Record<DetailTab, DetailResource[]> = {
   ingredients: ['facts', 'variants', 'ingredients'],
   context: ['variants', 'manufacturing', 'markets'],
 }
-const BASIS_NUTRIENT_LABELS: Record<string, string> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }
-const SUPPLEMENTAL_NUTRITION_LABELS: Record<string, string> = { energy: '열량', protein: '조단백질', fat: '조지방', fiber: '조섬유', moisture: '수분', ash: '조회분', additional_nutrients: '추가 영양성분' }
 const INGREDIENT_READING_HELP: Readonly<Record<string, string>> = {
   'De-boned duck': '뼈를 제거한 오리',
   'whole dried egg': '건조 전란',
@@ -162,7 +160,7 @@ function detailNutritionFieldSource(detail: CompareNutrition, field: NutritionFi
 function supplementalNutritionContext(detail: CompareNutrition | null) {
   const fields = detail?.supplemental_nutrition_fields ?? []
   if (!fields.length) return null
-  const labels = fields.map((field) => SUPPLEMENTAL_NUTRITION_LABELS[field] ?? field.replaceAll('_', ' ')).join(' · ')
+  const labels = supplementalNutritionFieldLabels(fields)
   return `${labels} · ${detail?.supplemental_is_current_resolved_formula ? '현재 확인 배합 기준' : '다른 영양 자료 기준'}으로 보완`
 }
 function basisContext(detail: CompareNutrition | null) {

@@ -37,6 +37,7 @@ on:
       - 'src/CompareRoute.tsx'
       - 'src/ProductDetailRoute.tsx'
       - 'src/route-failure-focus.ts'
+      - 'src/list-expansion-focus.ts'
       - 'src/switch-consumer-flow.css'
       - 'src/main.tsx'
       - 'tests/switch-session-navigation.test.mjs'

@@ -4,18 +4,13 @@ import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
-import { JSDOM } from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack } from './native-history-act.mjs'
 
-// Set up the DOM before importing React DOM so its event support is detected correctly.
-const dom = new JSDOM('<div id="root"></div>', { url: 'https://catfood.test/' })
-globalThis.window = dom.window
-globalThis.document = dom.window.document
+const dom = installReactTestDom({ sessionStorage: true })
 // jsdom has no layout scrolling; actual visibility and fixed-dock clearance are checked in Chrome.
 window.HTMLElement.prototype.scrollIntoView = () => {}
-globalThis.sessionStorage = dom.window.sessionStorage
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 let root, app, devApp, temp, requests, products, packageOptions, packageFailureOffset, catalogFailure, energyData, energyFailure, energyDeferred
 const nativeFetch = globalThis.fetch

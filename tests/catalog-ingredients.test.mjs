@@ -4,12 +4,10 @@ import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
-import { JSDOM } from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
-const dom = new JSDOM('<div id="root"></div>', {url:'https://catfood.test/'})
-globalThis.window=dom.window; globalThis.document=dom.window.document; globalThis.sessionStorage=dom.window.sessionStorage
+const dom = installReactTestDom({ sessionStorage: true })
 window.HTMLElement.prototype.scrollIntoView=function(){}
-globalThis.IS_REACT_ACT_ENVIRONMENT=true
 const {createRoot}=await import('react-dom/client')
 const nativeFetch=globalThis.fetch
 const hiddenIds=JSON.parse(await readFile(resolve('data/temporarily-hidden-products.json'),'utf8'))

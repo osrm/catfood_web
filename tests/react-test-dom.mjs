@@ -1,5 +1,7 @@
 import { JSDOM } from 'jsdom'
+import assert from 'node:assert/strict'
 import { act } from 'react'
+import { actWithNativeBack } from './native-history-act.mjs'
 
 // Install the DOM before the suite dynamically imports react-dom/client.
 export function installReactTestDom({ url = 'https://catfood.test/', sessionStorage = false } = {}) {
@@ -72,4 +74,26 @@ export async function setNativeInputValue(element, value) {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value)
     element.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
+}
+
+export function findButtonByText(text) {
+  return [...document.querySelectorAll('button')].find((node) => node.textContent.includes(text))
+}
+
+function requireButton(target) {
+  const node = typeof target === 'string' ? findButtonByText(target) : target
+  assert.ok(node, `missing button: ${target}`)
+  return node
+}
+
+export async function clickButton(target) {
+  const node = requireButton(target)
+  assert.equal(node.disabled, false)
+  await act(async () => node.click())
+}
+
+export async function clickButtonWithNativeBack(target) {
+  const node = requireButton(target)
+  assert.equal(node.disabled, false, `disabled button: ${node.textContent}`)
+  await actWithNativeBack(() => node.click())
 }

@@ -4,7 +4,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, setNativeInputValue } from './react-test-dom.mjs'
+import { installReactTestDom, setNativeInputValue, clickButton as click, findButtonByText as button } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
 const dom = installReactTestDom({ sessionStorage: true })
@@ -78,14 +78,6 @@ afterEach(async () => {
 })
 
 const all = (selector) => [...document.querySelectorAll(selector)]
-const button = (text) => all('button').find((node) => node.textContent.includes(text))
-
-async function click(target) {
-  const node = typeof target === 'string' ? button(target) : target
-  assert.ok(node, `missing button: ${target}`)
-  assert.equal(node.disabled, false)
-  await act(async () => node.click())
-}
 
 async function setInput(node, value) {
   assert.ok(node, 'missing input')

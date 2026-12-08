@@ -68,6 +68,14 @@ export function waitForSwitchUi(predicate, message, timeoutMs = 2500) {
   })
 }
 
+export function waitForDomMutation(predicate, message) {
+  return waitForUi(predicate, message, {
+    timeoutMs: 1800,
+    events: [],
+    characterData: true,
+  })
+}
+
 // Use the native setter so React observes the bubbled input event as a change.
 export async function setNativeInputValue(element, value) {
   await act(async () => {

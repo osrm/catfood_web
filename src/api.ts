@@ -345,31 +345,37 @@ function asAdditionalNutrients(value: unknown): AdditionalNutrient[] {
   return value.filter((item): item is AdditionalNutrient => Boolean(item) && typeof item === 'object' && 'nutrient_key' in item)
 }
 
-function normalizeProduct(value: CatalogProduct): CatalogProduct {
+function normalizeRecipeFields(value: Pick<CatalogProduct, 'recipe_families' | 'recipe_details' | 'official_recipe_traits'>) {
   return {
-    ...value,
-    available_package_labels: asStringArray(value.available_package_labels),
-    manufacturing_country_codes: asStringArray(value.manufacturing_country_codes),
-    manufacturing_has_variant_scope: value.manufacturing_has_variant_scope === true,
-    confirmed_present_ingredient_terms: value.confirmed_present_ingredient_terms == null ? null : asStringArray(value.confirmed_present_ingredient_terms),
-    direct_evidence_ingredient_terms: value.direct_evidence_ingredient_terms == null ? null : asStringArray(value.direct_evidence_ingredient_terms),
-    flavor_associated_ingredient_terms: value.flavor_associated_ingredient_terms == null ? null : asStringArray(value.flavor_associated_ingredient_terms),
-    reviewed_not_found_ingredient_terms: value.reviewed_not_found_ingredient_terms == null ? null : asStringArray(value.reviewed_not_found_ingredient_terms),
-    insufficient_evidence_ingredient_terms: value.insufficient_evidence_ingredient_terms == null ? null : asStringArray(value.insufficient_evidence_ingredient_terms),
-    official_targets: asStringArray(value.official_targets),
-    features: asStringArray(value.features),
     recipe_families: asStringArray(value.recipe_families),
     recipe_details: asStringArray(value.recipe_details),
     official_recipe_traits: asStringArray(value.official_recipe_traits),
   }
 }
 
+function normalizeCatalogSummary(value: CatalogProduct): CatalogProduct {
+  return {
+    ...value,
+    // Ingredient evidence and package labels are loaded by separate readers.
+    ingredient_term_result_count: null,
+    confirmed_present_ingredient_terms: null,
+    direct_evidence_ingredient_terms: null,
+    flavor_associated_ingredient_terms: null,
+    reviewed_not_found_ingredient_terms: null,
+    insufficient_evidence_ingredient_terms: null,
+    available_package_labels: [],
+    manufacturing_country_codes: asStringArray(value.manufacturing_country_codes),
+    manufacturing_has_variant_scope: value.manufacturing_has_variant_scope === true,
+    official_targets: asStringArray(value.official_targets),
+    features: asStringArray(value.features),
+    ...normalizeRecipeFields(value),
+  }
+}
+
 function normalizeVariant(value: ProductVariant): ProductVariant {
   return {
     ...value,
-    recipe_families: asStringArray(value.recipe_families),
-    recipe_details: asStringArray(value.recipe_details),
-    official_recipe_traits: asStringArray(value.official_recipe_traits),
+    ...normalizeRecipeFields(value),
     confirmed_present_ingredient_terms: asStringArray(value.confirmed_present_ingredient_terms),
     direct_evidence_ingredient_terms: asStringArray(value.direct_evidence_ingredient_terms),
     flavor_associated_ingredient_terms: asStringArray(value.flavor_associated_ingredient_terms),
@@ -622,16 +628,7 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogProduct
     }
     if (page.length < pageSize) break
   }
-  return rawProducts.filter(value => !hiddenProductIds.has(value.product_id)).map((value) => normalizeProduct({
-    ...value,
-    ingredient_term_result_count: null,
-    confirmed_present_ingredient_terms: null,
-    direct_evidence_ingredient_terms: null,
-    flavor_associated_ingredient_terms: null,
-    reviewed_not_found_ingredient_terms: null,
-    insufficient_evidence_ingredient_terms: null,
-    available_package_labels: [],
-  }))
+  return rawProducts.filter(value => !hiddenProductIds.has(value.product_id)).map(normalizeCatalogSummary)
 }
 
 // Keep this optional enrichment separate so it cannot delay product names or

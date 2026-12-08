@@ -83,6 +83,19 @@ function setCsv(params: URLSearchParams, key: string, values: string[]) {
   else params.delete(key)
 }
 
+function setComparisonParams(params: URLSearchParams, productIds: string[], open: boolean) {
+  const compareIds = unique(productIds, 5)
+  if (compareIds.length) params.set('compare', compareIds.join(','))
+  if (open && compareIds.length) params.set('compareOpen', '1')
+}
+
+// Start from an allowlist, never from the sender's current search or history state.
+export function publicComparisonSearch(productIds: string[]): string {
+  const params = new URLSearchParams({ view: 'workspace', mode: 'lookup' })
+  setComparisonParams(params, productIds, true)
+  return params.toString()
+}
+
 export function navigationSearch(state: NavigationState): string {
   if (state.screen === 'home') return ''
 
@@ -109,9 +122,7 @@ export function navigationSearch(state: NavigationState): string {
   if (state.selectedId) params.set('selected', state.selectedId)
   const defaultVisible = state.mode === 'lookup' ? 120 : 40
   if (state.visibleCount !== defaultVisible) params.set('visible', String(state.visibleCount))
-  const compareIds = unique(state.compareIds, 5)
-  if (compareIds.length) params.set('compare', compareIds.join(','))
-  if (state.compareOpen && compareIds.length) params.set('compareOpen', '1')
+  setComparisonParams(params, state.compareIds, state.compareOpen)
   if (state.compareTab !== 'overview') params.set('compareTab', state.compareTab)
   if (state.detailProductId) params.set('detail', state.detailProductId)
   if (state.detailProductId && state.detailTab !== 'overview') params.set('detailTab', state.detailTab)

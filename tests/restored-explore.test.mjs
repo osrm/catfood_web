@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom } from './react-test-dom.mjs'
+import { installReactTestDom, waitForAnalyticsUi as waitForUi } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
 const dom = installReactTestDom({ sessionStorage: true })
@@ -47,36 +47,6 @@ function installFetch() {
     }
     return Response.json([])
   }
-}
-
-async function waitForUi(predicate, message) {
-  if (predicate()) return
-  await new Promise((resolvePromise, rejectPromise) => {
-    let settled = false
-    const finish = (error) => {
-      if (settled) return
-      settled = true
-      observer.disconnect()
-      window.removeEventListener('popstate', check)
-      window.removeEventListener('analyticsrequest', check)
-      window.clearTimeout(timeout)
-      if (error) rejectPromise(error)
-      else resolvePromise()
-    }
-    const check = () => {
-      try {
-        if (predicate()) finish()
-      } catch (error) {
-        finish(error)
-      }
-    }
-    const observer = new window.MutationObserver(check)
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-    window.addEventListener('popstate', check)
-    window.addEventListener('analyticsrequest', check)
-    const timeout = window.setTimeout(() => finish(new Error(`UI condition not reached: ${message}`)), 1500)
-    check()
-  })
 }
 
 const searchRuns = () => requests.filter((request) => request.kind === 'search-run')

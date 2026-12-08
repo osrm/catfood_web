@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom } from './react-test-dom.mjs'
+import { installReactTestDom, waitForNavigationUi as waitForUi } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack } from './native-history-act.mjs'
 
@@ -95,36 +95,6 @@ async function click(target) {
   assert.equal(element.disabled, false)
   await actWithNativeBack(() => element.click())
 }
-async function waitForUi(predicate, message) {
-  if (predicate()) return
-  await new Promise((resolvePromise, rejectPromise) => {
-    let settled = false
-    const finish = (error) => {
-      if (settled) return
-      settled = true
-      observer.disconnect()
-      document.removeEventListener('focusin', check)
-      window.removeEventListener('popstate', check)
-      window.clearTimeout(timeout)
-      if (error) rejectPromise(error)
-      else resolvePromise()
-    }
-    const check = () => {
-      try {
-        if (predicate()) finish()
-      } catch (error) {
-        finish(error)
-      }
-    }
-    const observer = new window.MutationObserver(check)
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-    document.addEventListener('focusin', check)
-    window.addEventListener('popstate', check)
-    const timeout = window.setTimeout(() => finish(new Error(`UI condition not reached: ${message}`)), 1500)
-    check()
-  })
-}
-
 test('comparison criteria keeps unknown policy and OR recipe meaning without changing search eligibility', () => {
   const product = products[0]
   product.life_stage = 'all_life_stages'

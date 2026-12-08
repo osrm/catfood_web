@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { captureRestFailureDetails } from './rest-failure-details.mjs'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH||'playwright-core')
 const BASE=process.env.CANDIDATE_URL||'http://127.0.0.1:4173/'
 const OUT=process.env.OUT_DIR||'selection-journeys-output'
@@ -29,10 +30,7 @@ try{
    if(path.startsWith('/rest/v1/')&&response.status()>=400){
     const failure={width,path,status:response.status()}
     report.apiFailures.push(failure)
-    allApiFailureDetails.push(response.json().then(body=>{
-     if(typeof body?.code==='string'&&/^[A-Za-z0-9_-]{1,45}$/.test(body.code))failure.code=body.code
-     if(body?.code==='57014'&&typeof body.message==='string')failure.statementTimeout=/statement timeout/i.test(body.message)
-    }).catch(()=>{}))
+    allApiFailureDetails.push(captureRestFailureDetails(response, failure))
    }
    if(path.endsWith('/effective_product_catalog_summary'))reads.push(response.json().then(rows=>{for(const row of rows)facts.set(row.product_id,{...facts.get(row.product_id),...row})}).catch(()=>{}))
   })

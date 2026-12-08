@@ -1,3 +1,4 @@
+import { optionLabel, RECIPE_FAMILY_LABELS, TARGET_LABELS } from './catalog-criteria-labels'
 import { productPackageOptionsLabel, type CatalogProduct } from './api'
 
 export interface SearchState {
@@ -72,17 +73,6 @@ function ingredientAvoidanceEvidence(product: CatalogProduct, search: SearchStat
     else ingredientInsufficient.push(term)
   }
   return { ingredientConflicts, ingredientReviewedNotFound, ingredientInsufficient }
-}
-
-const OFFICIAL_TARGET_LABELS: Record<string, string> = {
-  indoor: '실내묘',
-  sterilized: '중성화묘',
-}
-
-const RECIPE_FAMILY_LABELS: Record<string, string> = {
-  poultry: '가금류',
-  meat: '육류',
-  fish: '생선',
 }
 
 export function toggleValue(values: string[], value: string): string[] {
@@ -290,10 +280,6 @@ export function matchesBrandQuery(brand: string, query: string): boolean {
   return !needle || [brand, ...confirmedBrandAliases(brand)].some((label) => normalizedLookupText(label).includes(needle))
 }
 
-function conditionLabel(value: string, labels: Record<string, string>): string {
-  return labels[value] ?? value.replaceAll('_', ' ')
-}
-
 export function lookupCatalog(products: CatalogProduct[], query: string): CatalogProduct[] {
   const { nameQuery, amounts } = separatePackageQuery(query)
   const originalNeedle = normalizedText(nameQuery)
@@ -389,7 +375,7 @@ export function evaluateComparisonCriteria(
     if (product.official_targets.includes(target)) {
       confirmedMatches.push(`대상:${target}`)
     } else {
-      unknowns.push(`공식 대상 · ${conditionLabel(target, OFFICIAL_TARGET_LABELS)}`)
+      unknowns.push(`공식 대상 · ${optionLabel(target, TARGET_LABELS)}`)
     }
   }
 
@@ -405,7 +391,7 @@ export function evaluateComparisonCriteria(
     if (product.recipe_families.includes(family)) {
       confirmedMatches.push(`계열:${family}`)
     } else {
-      unknowns.push(`레시피 계열 · ${conditionLabel(family, RECIPE_FAMILY_LABELS)}`)
+      unknowns.push(`레시피 계열 · ${optionLabel(family, RECIPE_FAMILY_LABELS)}`)
     }
   }
 
@@ -478,7 +464,7 @@ export function evaluateCatalog(
       if (product.official_targets.includes(target)) {
         confirmedMatches.push(`대상:${target}`)
       } else {
-        unknowns.push(`공식 대상 · ${conditionLabel(target, OFFICIAL_TARGET_LABELS)}`)
+        unknowns.push(`공식 대상 · ${optionLabel(target, TARGET_LABELS)}`)
       }
     }
 
@@ -494,7 +480,7 @@ export function evaluateCatalog(
       if (product.recipe_families.includes(family)) {
         confirmedMatches.push(`계열:${family}`)
       } else {
-        unknowns.push(`레시피 계열 · ${conditionLabel(family, RECIPE_FAMILY_LABELS)}`)
+        unknowns.push(`레시피 계열 · ${optionLabel(family, RECIPE_FAMILY_LABELS)}`)
       }
     }
 

@@ -42,3 +42,13 @@ export function catalogProductFixture(id, name, overrides = {}) {
     ...overrides,
   }
 }
+
+// The exploration and restoration suites model catalog rows without package totals.
+export function exploreCatalogFixture(count) {
+  return Array.from({ length: count }, (_, index) => {
+    const id = `product_${String(index).padStart(16, '0')}`
+    const name = `Product ${String(index).padStart(3, '0')}`
+    const { representative_units_per_sale, representative_sale_total_weight_g, ...row } = catalogProductFixture(id, name)
+    return row
+  })
+}

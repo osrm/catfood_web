@@ -16,6 +16,7 @@ on:
       - 'qa/manufacturing-package-scope-review.mjs'
       - 'qa/ingredient-disclosure-review.mjs'
       - 'qa/install-browser-review.sh'
+      - 'qa/serve-candidate-preview.sh'
       - '.github/workflows/manufacturing-package-scope-review.yml'
 permissions:
   contents: read
@@ -42,11 +43,7 @@ jobs:
           qa/manufacturing-package-scope-review.mjs
           qa/ingredient-disclosure-review.mjs
       - name: Serve exact candidate
-        run: |
-          npm run preview -- --host 127.0.0.1 > /tmp/manufacturing-scope-preview.log 2>&1 &
-          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
-          cat /tmp/manufacturing-scope-preview.log
-          exit 1
+        run: bash qa/serve-candidate-preview.sh /tmp/manufacturing-scope-preview.log
       - name: Fixture browser QA
         run: OUT_DIR="$GITHUB_WORKSPACE/manufacturing-package-scope-output" node /tmp/manufacturing-scope-review/manufacturing-package-scope-review.mjs
       - name: Ingredient disclosure browser QA

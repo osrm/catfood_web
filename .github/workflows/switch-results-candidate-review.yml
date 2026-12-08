@@ -59,6 +59,7 @@ on:
       - 'src/IngredientDisclosure.tsx'
       - 'src/ingredient-disclosure.css'
       - 'qa/install-browser-review.sh'
+      - 'qa/serve-candidate-preview.sh'
       - '.github/workflows/switch-results-candidate-review.yml'
 permissions:
   contents: read
@@ -90,12 +91,7 @@ jobs:
           qa/reason-led-switch-review.mjs
           qa/ingredient-verdict-priority-review.mjs
       - name: Serve exact candidate
-        run: |
-          npm run preview -- --host 127.0.0.1 > /tmp/catfood-preview.log 2>&1 &
-          echo $! > /tmp/catfood-preview.pid
-          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
-          cat /tmp/catfood-preview.log
-          exit 1
+        run: bash qa/serve-candidate-preview.sh /tmp/catfood-preview.log
       - name: Narrow real-data interaction QA
         run: OUT_DIR="$GITHUB_WORKSPACE/switch-results-candidate-output" node /tmp/switch-candidate-review/switch-results-candidate-review.mjs
       - name: Selection journey interaction QA

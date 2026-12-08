@@ -4,15 +4,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
-import { JSDOM } from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement, useState } from 'react'
 
-const dom = new JSDOM('<div id="root"></div>', { url: 'https://catfood.test/catfood_web/?view=workspace&mode=switch' })
-globalThis.window = dom.window
-globalThis.document = dom.window.document
+const dom = installReactTestDom({ url: 'https://catfood.test/catfood_web/?view=workspace&mode=switch' })
 globalThis.HTMLElement = dom.window.HTMLElement
 globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window)
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
 Object.defineProperty(document, 'scrollingElement', { configurable: true, value: document.documentElement })
 Object.defineProperty(window.history, 'scrollRestoration', { configurable: true, writable: true, value: 'auto' })
 const { createRoot } = await import('react-dom/client')

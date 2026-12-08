@@ -3,14 +3,10 @@ import { after, before, beforeEach, afterEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { JSDOM } from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
-const dom = new JSDOM('<div id="root"></div>', { url: 'https://catfood.test/' })
-globalThis.window = dom.window
-globalThis.document = dom.window.document
-globalThis.sessionStorage = dom.window.sessionStorage
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const dom = installReactTestDom({ sessionStorage: true })
 const { createRoot } = await import('react-dom/client')
 let root, app, temp, requests
 const nativeFetch = globalThis.fetch

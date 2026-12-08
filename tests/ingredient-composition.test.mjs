@@ -4,10 +4,9 @@ import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {build} from './vite-ssr-test-build.mjs'
-import {JSDOM} from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import {act,createElement} from 'react'
-const dom=new JSDOM('<div id="root"></div>',{url:'https://catfood.test/'})
-globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.IS_REACT_ACT_ENVIRONMENT=true
+const dom = installReactTestDom()
 const {createRoot}=await import('react-dom/client')
 const nativeFetch=globalThis.fetch
 let app,temp,root

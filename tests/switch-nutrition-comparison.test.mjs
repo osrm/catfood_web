@@ -3,14 +3,11 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { JSDOM } from 'jsdom'
+import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
 const BASE = 'https://catfood.test/catfood_web/'
-const dom = new JSDOM('<div id="root"></div>', { url: BASE })
-globalThis.window = dom.window
-globalThis.document = dom.window.document
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const dom = installReactTestDom({ url: BASE })
 globalThis.requestAnimationFrame = (callback) => setTimeout(() => callback(Date.now()), 0)
 globalThis.cancelAnimationFrame = (handle) => clearTimeout(handle)
 const { createRoot } = await import('react-dom/client')

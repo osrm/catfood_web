@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -28,7 +28,7 @@ jobs:
           for index in "${!files[@]}"; do
             # Editorial detail builds the full SSR fixture; run it separately to avoid contention.
             if [[ "${files[index]}" == "tests/product-detail-editorial.test.mjs" ]]; then continue; fi
-            if (( index % 4 == ${{ matrix.shard }} )); then
+            if (( index % 2 == ${{ matrix.shard }} )); then
               selected+=("${files[index]}")
             fi
           done

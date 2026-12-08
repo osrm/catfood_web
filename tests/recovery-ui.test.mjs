@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
 
@@ -90,28 +89,11 @@ function variant(productId, variantId, label) {
   }
 }
 
-async function bundle() {
-  const result = await build({
-    configFile: false,
-    logLevel: 'silent',
-    define: {
-      'import.meta.env.DEV': 'false',
-      'import.meta.env.VITE_DECISION_INTAKE_ENABLED': '"true"',
-      'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"',
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',
-    },
-    build: { ssr: 'tests/entry.ts', write: false, minify: false },
-  })
-  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
-  const file = resolve(temp, 'recovery-ui.mjs')
-  await writeFile(file, chunk.code)
-  return import(pathToFileURL(file).href)
-}
 
 before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/catfood-recovery-tests-'))
-  app = await bundle()
+  app = await loadAppFixture(temp, 'recovery-ui.mjs', { decisionIntake: true })
 })
 
 after(async () => {

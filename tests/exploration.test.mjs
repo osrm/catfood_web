@@ -388,7 +388,7 @@ for (const mode of ['explore', 'switch']) {
         )
       })
     } else {
-      await click('후보 목록으로')
+      await click('후보 화면으로')
     }
     assert.equal(rows(selector).length, 85, 'returning from compare retains expanded results')
     assert.ok(considerations().some((entry) => entry.body.signal_type === 'compare_view'))

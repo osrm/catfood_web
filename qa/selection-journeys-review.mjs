@@ -298,7 +298,7 @@ try{
   assert.match(await page.locator('.compare-stage').innerText(),/이 값은 3 kg 포장에서 확인/)
   await capture('switch-nutrition','.compare-stage')
   report.observations.push({width,case:'current-food',energyDifference:await difference.innerText()})
-  await page.getByRole('button',{name:'← 후보 목록으로',exact:true}).click();await page.locator('.switch-candidate-inspector').waitFor()
+  await page.getByRole('button',{name:'← 후보 화면으로',exact:true}).click();await page.locator('.switch-candidate-inspector').waitFor()
   assert.match(await page.locator('.switch-candidate-inspector').innerText(),/AATU/)
   assert.equal(await page.locator('.switch-energy-lower input').isChecked(),true)
   assert.equal(energyReads.size,switchEnergyReadyReads,'filter, inspector, comparison and return must reuse the completed energy read')

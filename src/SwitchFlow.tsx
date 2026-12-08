@@ -5,6 +5,7 @@ import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
 import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientLoad } from './catalog-ingredients'
 import SiteHeader from './SiteHeader'
+import ResultCompareButton from './ResultCompareButton'
 import { JourneyMemo, JourneyRecordsPanel, JourneyRecordsShortcut, JourneyDialog, JourneyCopy, JourneyRecoveryCopy, JourneyClearError, openJourneyRecords, retainedCandidateHeadingId } from './JourneyReview'
 import { readJourneyRecords, writeJourneyRecords, saveConfirmedSwitch, removeConfirmedSwitch, removeRetainedCandidate, journeyRecordsStorageAvailable, clearJourneyRecords, hasJourneyWork, sameDecisionPurpose, type JourneyRecords, type JourneyContext, type RetainedCandidate, type JourneyPendingIntake } from './journey-records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -2153,17 +2154,13 @@ export default function SwitchFlow({
             {!showIngredientSummary && !explanation ? <RelationBlock evaluation={rowEvaluation} ingredientTerms={ingredientAvoidTerms} source={listReasons.byProduct.get(product.product_id)} /> : null}
             <span className="switch-candidate-open">{unresolved ? '원료 확인 →' : '빠른 보기 →'}</span>
           </button>
-          <button
-            className={isCompared ? 'switch-candidate-compare is-added' : 'switch-candidate-compare'}
-            type="button"
-            data-switch-compare-product-id={product.product_id}
-            aria-pressed={isCompared}
-            aria-label={`${product.canonical_name} ${isCompared ? '비교에서 제거' : '비교에 추가'}`}
+          <ResultCompareButton
+            surface="switch"
+            product={product}
+            selected={isCompared}
             disabled={compareDisabled}
-            onClick={() => toggleCompare(product.product_id)}
-          >
-            <span>{isCompared ? '비교에서' : '비교에'}</span><strong>{isCompared ? '제거' : compareDisabled ? '5/5' : '추가'}</strong>
-          </button>
+            onToggle={toggleCompare}
+          />
         </div>
       )
     }

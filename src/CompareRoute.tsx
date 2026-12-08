@@ -12,7 +12,7 @@ function CompareRoutePanel({ failed, onClose }: { failed?: boolean; onClose: () 
     <div className={'compare-state' + (failed ? ' is-error' : '')} role={failed ? 'alert' : 'status'}>
       <p>{failed ? '비교 화면을 불러오지 못했습니다.' : '비교 화면을 여는 중입니다.'}</p>
       {failed ? <a ref={reload} href={window.location.href}>이 화면 다시 불러오기</a> : null}
-      <button type="button" className="secondary-action" onClick={onClose}>← 목록으로 돌아가기</button>
+      <button type="button" className="secondary-action" onClick={onClose}>← 돌아가기</button>
     </div>
   </section>
 }

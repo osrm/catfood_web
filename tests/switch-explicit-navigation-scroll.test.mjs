@@ -238,7 +238,7 @@ test('explicit SWITCH navigation resets scroll without affecting unrelated input
   }
   assert.ok(document.querySelector('.compare-stage'))
   drainActiveFrames()
-  await click('← 후보 목록으로')
+  await click('← 후보 화면으로')
   assert.ok(document.querySelector('.switch-candidate-list'))
   drainActiveFrames()
   owner.scrollTop = 281

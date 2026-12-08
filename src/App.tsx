@@ -9,6 +9,7 @@ import type { CompareItem } from './CompareView'
 import CompareRoute from './CompareRoute'
 import Home from './Home'
 import SiteHeader from './SiteHeader'
+import ResultCompareButton from './ResultCompareButton'
 import ProductDetailRoute from './ProductDetailRoute'
 import { publicProductUrl } from './product-metadata'
 import SwitchRoute from './SwitchRoute'
@@ -1391,18 +1392,13 @@ export default function App() {
           </RelationSummary> : null : product.official_targets.length || product.recipe_details.length ? <span className="research-result-facts">{product.official_targets.length ? <><span>제품 표기 대상</span><strong>{compactList(product.official_targets, TARGET_LABELS)}</strong></> : null}{product.recipe_details.length ? <><span>레시피</span><strong>{compactList(product.recipe_details, RECIPE_DETAIL_LABELS)}</strong></> : null}</span> : null}
           <span className="research-result-link">제품 보기 →</span>
         </button>
-        <button
-          className={isCompared ? 'research-result-compare is-added' : 'research-result-compare'}
-          type="button"
-          data-compare-product-id={product.product_id}
-          aria-pressed={isCompared}
-          aria-label={`${product.canonical_name} ${isCompared ? '비교에서 제거' : '비교에 추가'}`}
+        <ResultCompareButton
+          surface={mode}
+          product={product}
+          selected={isCompared}
           disabled={compareDisabled}
-          onClick={() => toggleCompare(product.product_id)}
-        >
-          <span>{isCompared ? '비교에서' : '비교에'}</span><strong>{isCompared ? '제거' : compareDisabled ? '5/5' : '추가'}</strong>
-          {mode === 'lookup' ? <span className="research-result-compare-mobile" aria-hidden="true">{isCompared ? '✓ 담김' : compareDisabled ? '5/5' : '＋ 비교'}</span> : null}
-        </button>
+          onToggle={toggleCompare}
+        />
         {mode === 'explore' && energyEligible && needsEnergy && energyRows != null ? <EnergyResult row={energyByProduct.get(product.product_id)} sameFeed={product.feed_type === search.feedType[0]} /> : null}
       </div>
     }

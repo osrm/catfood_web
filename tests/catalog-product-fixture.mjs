@@ -65,3 +65,41 @@ export function exploreCatalogFixture(count) {
     return row
   })
 }
+
+// Confirmed chicken recipe used in the two SWITCH navigation fixtures.
+export function chickenPackageVariantFixture(productId, variantId, size, rank) {
+  return {
+    product_id: productId,
+    variant_id: variantId,
+    package_size_text: size,
+    package_weight_g: size === '1 kg' ? 1000 : 2000,
+    units_per_sale: 1,
+    sale_total_weight_g: size === '1 kg' ? 1000 : 2000,
+    sales_bundle_status: null,
+    display_rank: rank,
+    variant_count: 2,
+    formula_evidence_status: 'confirmed',
+    recipe_families: ['poultry'],
+    recipe_details: ['chicken'],
+    official_recipe_traits: [],
+    ingredient_term_result_count: 1,
+    confirmed_present_ingredient_terms: ['chicken'],
+    direct_evidence_ingredient_terms: ['chicken'],
+    flavor_associated_ingredient_terms: [],
+    reviewed_not_found_ingredient_terms: [],
+    insufficient_evidence_ingredient_terms: [],
+  }
+}
+
+// The list response omits formula evidence present in the per-product response.
+export function packageSizeOptionFixture(row) {
+  return {
+    product_id: row.product_id,
+    variant_id: row.variant_id,
+    package_size_text: row.package_size_text,
+    package_weight_g: row.package_weight_g,
+    units_per_sale: row.units_per_sale,
+    sale_total_weight_g: row.sale_total_weight_g,
+    display_rank: row.display_rank,
+  }
+}

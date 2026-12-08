@@ -25,6 +25,20 @@ export function evidencePackageScope(variantId: string | null | undefined, varia
   return size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
 }
 
+// Detail and comparison retain their own wording for market and unscoped data.
+export function variantOrFormulaEvidenceScope(
+  evidence: { observation_scope: string | null; variant_id?: string | null; is_current_resolved_formula: boolean },
+  variants: ProductVariant[],
+  failed: boolean,
+  loading: boolean,
+) {
+  if (evidence.observation_scope === 'variant') return evidencePackageScope(evidence.variant_id, variants, failed, loading)
+  if (evidence.observation_scope === 'formula') {
+    return evidence.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
+  }
+  return null
+}
+
 export const PACKAGE_COUNT_UNVERIFIED = '묶음 수량 확인 필요'
 
 function writtenPackageCount(size: string) {

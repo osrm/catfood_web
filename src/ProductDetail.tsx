@@ -1,6 +1,6 @@
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
-import { evidencePackageScope, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
+import { evidencePackageScope, variantOrFormulaEvidenceScope, formatPackageWeight, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
 import { ingredientDisclosureSummary, ingredientSourceScope } from './ingredient-disclosure'
@@ -134,20 +134,10 @@ function hasStructuredNutrition(row: CompareNutrition | null) {
     || (row.additional_nutrients ?? []).some((value) => value.amount != null)
     || basisValues(row).some((value) => value.amount != null)
 }
-function weightLabel(value: number | null) {
-  if (value == null) return '미확인'
-  const numeric = Number(value)
-  return numeric >= 1000 ? `${Number((numeric / 1000).toFixed(3)).toLocaleString('ko-KR')} kg` : `${numeric.toLocaleString('ko-KR')} g`
-}
 function evidenceContext(detail: CompareNutrition | CompareIngredients | null, variants: ProductVariant[], variantFailed = false, variantLoading = false) {
   if (!detail) return '자료 미확인'
   const market = detail.market_code === 'KR' ? '한국 확인' : detail.market_code ? `${countryLabel(detail.market_code)} 확인` : ''
-  let scope = scopeLabel(detail.observation_scope)
-  if (detail.observation_scope === 'variant') {
-    scope = evidencePackageScope(detail.variant_id, variants, variantFailed, variantLoading)
-  } else if (detail.observation_scope === 'formula') {
-    scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
-  }
+  const scope = variantOrFormulaEvidenceScope(detail, variants, variantFailed, variantLoading) ?? scopeLabel(detail.observation_scope)
   return [market, scope].filter(Boolean).join(' · ')
 }
 function detailNutritionFieldSource(detail: CompareNutrition, field: NutritionField) {
@@ -525,7 +515,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
                     return <div className="detail-variant-row" key={variant.variant_id}>
                       <div><span>판매 규격</span><strong>{variantSizeLabel(variant) ?? '규격 표기 미확인'}</strong></div>
                       <div><span>판매 단위</span><strong>{variant.units_per_sale != null ? `${variant.units_per_sale}개${countConflicts ? ' · 표기와 다름' : ''}` : '미확인'}</strong></div>
-                      <div><span>총 판매 중량</span><strong>{countConflicts ? '묶음 수량 확인 후 판단' : weightLabel(variant.sale_total_weight_g)}</strong></div>
+                      <div><span>총 판매 중량</span><strong>{countConflicts ? '묶음 수량 확인 후 판단' : (formatPackageWeight(variant.sale_total_weight_g) ?? '미확인')}</strong></div>
                     </div>
                   })}</div>
                 </details>

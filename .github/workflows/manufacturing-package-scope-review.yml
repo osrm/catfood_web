@@ -5,6 +5,7 @@ on:
       - 'src/api.ts'
       - 'src/ProductDetail.tsx'
       - 'src/CompareView.tsx'
+      - 'src/package-evidence.ts'
       - 'src/SwitchFlow.tsx'
       - 'src/SwitchRoute.tsx'
       - 'src/IngredientComposition.tsx'

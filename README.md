@@ -76,4 +76,15 @@ Pages workflow는 이 public repository만 checkout/build하며 private `catfood
 
 `npm test`는 Node 내장 테스트 러너와 jsdom에서 실제 React를 렌더링한다. 후보 더 보기, 비교·복귀·초기화, 최초 40개 수집 경계, 미확인 유지, LOOKUP, 검증용 데이터와 공개 번들의 분리를 검사한다. 운영 API 요청은 하지 않는다. 실제 브라우저의 레이아웃·포커스·스크롤 검수를 대체하지는 않는다. PR에서 테스트와 타입·빌드를 검사하고 Pages 배포 전에도 같은 테스트를 실행한다.
 
+바꾼 기능만 먼저 확인하려면 아래 파일부터 본다. 그다음 `npm test`와 `npm run build`로 전체를 확인한다.
+
+| 바꾸려는 부분 | 구현 | 먼저 실행할 테스트 |
+| --- | --- | --- |
+| 조건 탐색·제품 검색 | [App](src/App.tsx), [검색 규칙](src/search.ts) | [exploration](tests/exploration.test.mjs), [navigation](tests/navigation.test.mjs) |
+| 현재 사료·교체 후보 | [SwitchFlow](src/SwitchFlow.tsx), [선택 복원](src/switch-session.ts) | [switch-session-navigation](tests/switch-session-navigation.test.mjs) |
+| 비교·제품 상세 | [CompareView](src/CompareView.tsx), [ProductDetail](src/ProductDetail.tsx) | [switch-compare-overview](tests/switch-compare-overview.test.mjs), [product-detail-editorial](tests/product-detail-editorial.test.mjs) |
+| 로딩 실패·재시도 | [App](src/App.tsx), [API 읽기](src/api.ts) | [recovery-ui](tests/recovery-ui.test.mjs) |
+
+예: `node --test --test-force-exit tests/recovery-ui.test.mjs`. [Frontend checks](.github/workflows/check.yml)는 모든 PR에서 실행된다. 브라우저 검수는 [선택 흐름](.github/workflows/switch-results-candidate-review.yml)과 [fixture 검수](.github/workflows/manufacturing-package-scope-review.yml)로 나뉘며 관련 파일을 바꿨을 때 실행된다. [Pages](.github/workflows/pages.yml)는 `main`에서 실제 배포할 결과를 다시 검증한다.
+
 2026-09-07 Windows 로컬 Node 24.13.0에서 기존 `dist`를 정리하는 빌드가 `0xC0000409`로 종료됐다. 같은 코드와 출력 폴더는 Node 22.23.2에서 빌드된다. 같은 증상이 있으면 먼저 검증 기준 Node 버전으로 재현한다. `emptyOutDir: false`를 영구 설정해 오래된 산출물을 남기는 방식으로 우회하지 않는다.

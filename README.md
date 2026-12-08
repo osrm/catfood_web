@@ -88,3 +88,9 @@ Pages workflow는 이 public repository만 checkout/build하며 private `catfood
 예: `node --test --test-force-exit tests/recovery-ui.test.mjs`. [Frontend checks](.github/workflows/check.yml)는 모든 PR에서 실행된다. 브라우저 검수는 [선택 흐름](.github/workflows/switch-results-candidate-review.yml)과 [fixture 검수](.github/workflows/manufacturing-package-scope-review.yml)로 나뉘며 관련 파일을 바꿨을 때 실행된다. [Pages](.github/workflows/pages.yml)는 `main`에서 실제 배포할 결과를 다시 검증한다.
 
 2026-09-07 Windows 로컬 Node 24.13.0에서 기존 `dist`를 정리하는 빌드가 `0xC0000409`로 종료됐다. 같은 코드와 출력 폴더는 Node 22.23.2에서 빌드된다. 같은 증상이 있으면 먼저 검증 기준 Node 버전으로 재현한다. `emptyOutDir: false`를 영구 설정해 오래된 산출물을 남기는 방식으로 우회하지 않는다.
+
+### GitHub Actions에서 막힌 위치 찾기
+
+1. **PR 검사:** 해당 PR의 Checks에서 최신 커밋을 확인한다. `queued`는 실행 대기다. `failure`라면 처음 실패한 단계의 로그와 Artifacts의 실패 화면 또는 `report.json`을 확인한다. 예를 들어 [SWITCH 브라우저 검사](.github/workflows/switch-results-candidate-review.yml)의 `ingredient-source-consistency`에는 원료 조회의 HTTP 상태가 남는다. 화면을 기다리다 실패했어도 API가 500을 반환했다면 테스트를 빼기 전에 조회 실패부터 확인한다.
+2. **공개 배포:** PR 검사가 통과해도 사이트 배포가 끝난 것은 아니다. [Pages Preview](.github/workflows/pages.yml)에서 병합된 `main` 커밋의 실행을 찾아 `build`와 `deploy` 결과를 본 뒤 공개 사이트를 확인한다.
+3. **워크플로우와 실행 기록:** Actions에 남아 있는 과거 실행은 현재 검사 개수와 별개다. 각 검사의 정의는 [워크플로우 파일](.github/workflows/)에서 확인한다.

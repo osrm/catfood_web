@@ -1,4 +1,4 @@
-import { PACKAGE_COUNT_UNVERIFIED, packageLabelWithCount, variantSaleLabel } from './package-evidence'
+import { PACKAGE_COUNT_UNVERIFIED, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -21,7 +21,7 @@ import type { CompareTab, DetailTab } from './navigation-state'
 import ComparisonHighlights, { highlightEnergy, type HighlightFact } from './ComparisonHighlights'
 import { DecisionPurposeSummary } from './DecisionPurpose'
 import type { DecisionPurpose } from './journey-records'
-import { hasRepresentativePackageOnly, INGREDIENT_AVOID_LABELS } from './search'
+import { INGREDIENT_AVOID_LABELS } from './search'
 
 export type CompareIngredientReason = { label: string; summary: string }
 
@@ -82,17 +82,6 @@ function formatNumber(value: number | null | undefined, suffix: string, qualifie
   if (value == null) return '미확인'
   const q = qualifier === 'min' ? ' 이상' : qualifier === 'max' ? ' 이하' : qualifier === 'typical' ? ' 평균값' : qualifier && qualifier !== 'reported' && qualifier !== 'exact' ? ` ${qualifier}` : ''
   return `${Number(value).toLocaleString('ko-KR')}${suffix}${q}`
-}
-function formatWeight(value: number | null | undefined) {
-  if (value == null) return null
-  return value >= 1000 ? `${Number((value / 1000).toFixed(3)).toLocaleString('ko-KR')} kg` : `${Number(value).toLocaleString('ko-KR')} g`
-}
-function representativePackageLabel(product: CatalogProduct) {
-  const packageLabels = product.available_package_labels ?? []
-  if (packageLabels.length) return packageLabels.join(' · ')
-  const size = packageLabelWithCount(product.representative_package_size_text, product.representative_units_per_sale,
-    formatWeight(product.representative_sale_total_weight_g)) ?? '판매 규격 미확인'
-  return hasRepresentativePackageOnly(product) ? `${size} (대표 규격)` : size
 }
 function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode {
   if (field === 'feedType') return product.feed_type ?? '미확인'

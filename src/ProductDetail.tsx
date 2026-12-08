@@ -1,5 +1,5 @@
 import { nextHorizontalTabIndex } from './tab-keyboard'
-import { COUNTRY_LABELS, RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
+import { COUNTRY_LABELS, RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionLabel, optionListLabel } from './catalog-criteria-labels'
 import { evidencePackageScope, variantOrFormulaEvidenceScope, formatPackageWeight, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientComposition } from './ingredient-composition'
@@ -76,8 +76,6 @@ const INGREDIENT_READING_HELP: Readonly<Record<string, string>> = {
   'dried rosemary': '말린 로즈마리',
 }
 
-function valueLabel(value: string, map: Record<string, string>) { return map[value] ?? value.replaceAll('_', ' ') }
-function listLabel(values: string[], map: Record<string, string>) { return values.map((value) => valueLabel(value, map)).join(' · ') }
 function countryLabel(value: string | null) {
   if (!value) return '미확인'
   // Product detail also localizes ES; SWITCH keeps its existing code fallback.
@@ -418,16 +416,16 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     onRequest: () => loadResource('facts'),
     onRetry: () => loadResource('facts'),
   }
-  const directIngredientLabel = summaryFacts?.direct_evidence_ingredient_terms?.length ? listLabel(summaryFacts.direct_evidence_ingredient_terms, RECIPE_LABELS) : null
-  const flavorIngredientLabel = summaryFacts?.flavor_associated_ingredient_terms?.length ? listLabel(summaryFacts.flavor_associated_ingredient_terms, RECIPE_LABELS) : null
+  const directIngredientLabel = summaryFacts?.direct_evidence_ingredient_terms?.length ? optionListLabel(summaryFacts.direct_evidence_ingredient_terms, RECIPE_LABELS) : null
+  const flavorIngredientLabel = summaryFacts?.flavor_associated_ingredient_terms?.length ? optionListLabel(summaryFacts.flavor_associated_ingredient_terms, RECIPE_LABELS) : null
   const hasIngredientSummaryFacts = Boolean(directIngredientLabel || flavorIngredientLabel || hasSupplementalFullIngredients)
   const showComposition = !product.recipe_details.length && Object.values(ingredientComposition(ingredients)).some(values => values.length > 0)
   const fullIngredientSummaryFallback = ingredients?.completeness_status === 'full' && !hasIngredientSummaryFacts
     ? fullIngredientSummaryLabel(ingredients)
     : null
   const overviewFacts = [
-    product.features.length ? ['제품 특징', listLabel(product.features, FEATURE_LABELS)] : null,
-    product.official_targets.length ? ['제품 표기 대상', listLabel(product.official_targets, TARGET_LABELS)] : null,
+    product.features.length ? ['제품 특징', optionListLabel(product.features, FEATURE_LABELS)] : null,
+    product.official_targets.length ? ['제품 표기 대상', optionListLabel(product.official_targets, TARGET_LABELS)] : null,
     product.official_recipe_traits.includes('grain_free') ? ['Grain-Free', '제품에 표기됨'] : null,
   ].filter((item): item is [string, string] => item !== null)
   const packageSummaryLoading = resourceProductId.current !== product.product_id || loading.variants
@@ -466,7 +464,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
         <div className="detail-identity-copy">
           <span>{product.brand}</span>
           <h1 tabIndex={-1}>{product.canonical_name}</h1>
-          <p>{product.feed_type ?? '형태 미확인'} · {product.life_stage ? valueLabel(product.life_stage, LIFE_STAGE_LABELS) : '대상 연령 미확인'}</p>
+          <p>{product.feed_type ?? '형태 미확인'} · {product.life_stage ? optionLabel(product.life_stage, LIFE_STAGE_LABELS) : '대상 연령 미확인'}</p>
           {packageSummaryLoading ? <p className="detail-package-summary">판매 규격을 불러오는 중입니다.</p> : errors.variants ? <>
             {representativePackageSize ? <p className="detail-package-summary">대표 판매 규격 · {representativePackageSize}</p> : null}
             <LoadError message={errors.variants} onRetry={() => loadResource('variants')} />

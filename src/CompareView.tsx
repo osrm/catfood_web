@@ -1,5 +1,5 @@
 import { nextHorizontalTabIndex } from './tab-keyboard'
-import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
+import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionListLabel } from './catalog-criteria-labels'
 import { PACKAGE_COUNT_UNVERIFIED, variantOrFormulaEvidenceScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
@@ -57,7 +57,7 @@ const countryNames = new Intl.DisplayNames(['ko'], { type: 'region' })
 
 function labels(values: string[], map: Record<string, string>) {
   if (!values.length) return '—'
-  return values.map((value) => map[value] ?? value.replaceAll('_', ' ')).join(' · ')
+  return optionListLabel(values, map)
 }
 function overviewValue(product: CatalogProduct, field: OverviewField): ReactNode {
   if (field === 'feedType') return product.feed_type ?? '미확인'

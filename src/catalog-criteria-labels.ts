@@ -44,10 +44,14 @@ export function optionLabel(value: string, labels: Record<string, string>): stri
   return labels[value] ?? value.replaceAll('_', ' ')
 }
 
+export function optionListLabel(values: readonly string[], labels: Record<string, string>): string {
+  return values.map(value => optionLabel(value, labels)).join(' · ')
+}
+
 export function compactList(values: string[], labels: Record<string, string>, max = 3): string {
   if (!values.length) return ''
-  const shown = values.slice(0, max).map(value => optionLabel(value, labels))
-  return values.length > max ? `${shown.join(' · ')} +${values.length - max}` : shown.join(' · ')
+  const shown = optionListLabel(values.slice(0, max), labels)
+  return values.length > max ? `${shown} +${values.length - max}` : shown
 }
 
 export const RECIPE_DETAIL_LABELS: Record<string, string> = {

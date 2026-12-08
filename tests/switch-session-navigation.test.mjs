@@ -4,7 +4,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, waitForSwitchUi as waitForUi } from './react-test-dom.mjs'
+import { installReactTestDom, waitForSwitchUi as waitForUi, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack, waitForTraversal } from './native-history-act.mjs'
 
@@ -203,10 +203,7 @@ async function click(target) {
 
 async function inputValue(element, value) {
   assert.ok(element)
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value)
-    element.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(element, value)
 }
 
 async function renderApp({ preserveHistory = false } = {}) {

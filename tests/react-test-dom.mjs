@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom'
+import { act } from 'react'
 
 // Install the DOM before the suite dynamically imports react-dom/client.
 export function installReactTestDom({ url = 'https://catfood.test/', sessionStorage = false } = {}) {
@@ -62,5 +63,13 @@ export function waitForSwitchUi(predicate, message, timeoutMs = 2500) {
     events: [[window, 'popstate']],
     characterData: true,
     includeBody: true,
+  })
+}
+
+// Use the native setter so React observes the bubbled input event as a change.
+export async function setNativeInputValue(element, value) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value)
+    element.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
 }

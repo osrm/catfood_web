@@ -4,7 +4,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom } from './react-test-dom.mjs'
+import { installReactTestDom, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
 const dom = installReactTestDom({ sessionStorage: true })
@@ -89,10 +89,7 @@ async function click(target) {
 
 async function setInput(node, value) {
   assert.ok(node, 'missing input')
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(node, value)
-    node.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
+  await setNativeInputValue(node, value)
 }
 
 async function resolveInAct(pending, response) {

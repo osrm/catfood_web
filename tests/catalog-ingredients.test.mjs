@@ -4,7 +4,7 @@ import { before, after, beforeEach, afterEach, test } from 'node:test'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom } from './react-test-dom.mjs'
+import { installReactTestDom, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 const dom = installReactTestDom({ sessionStorage: true })
 window.HTMLElement.prototype.scrollIntoView=function(){}
@@ -97,7 +97,7 @@ test('fact API accepts loaded empty facts but rejects missing, duplicate, foreig
 })
 test('HOME and pure name search do not start a fact read',async()=>{
  await mount();assert.equal(facts().length,0)
- const input=document.querySelector('.home-entry-search input');await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,'Alpha');input.dispatchEvent(new window.Event('input',{bubbles:true}))})
+ const input=document.querySelector('.home-entry-search input');await setNativeInputValue(input, 'Alpha')
  assert.equal(facts().length,0)
  await act(async()=>input.closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})))
  assert.match(text(),/Alpha/);assert.equal(facts().length,0)
@@ -338,7 +338,7 @@ test('restored SWITCH basket shows a candidate excluded by newly loaded conditio
  assert.equal(compare().disabled,true,'never open a comparison with zero eligible candidates')
  assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[rows[1].product_id])
  const search=document.querySelector('input[aria-label="후보 제품 검색"]')
- await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(search,'Gamma');search.dispatchEvent(new window.Event('input',{bubbles:true}))})
+ await setNativeInputValue(search, 'Gamma')
  const details=dock().querySelector('details');details.open=true
  const remove=details.querySelector('button[aria-label*="Beta"]')
  assert.ok(remove);remove.focus()

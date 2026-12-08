@@ -3,7 +3,7 @@ import { after, before, afterEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, waitForNavigationUi as waitForUi } from './react-test-dom.mjs'
+import { installReactTestDom, waitForNavigationUi as waitForUi, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack, waitForTraversal } from './native-history-act.mjs'
 
@@ -65,12 +65,6 @@ async function click(text) {
 }
 async function traverseHistory(action) {
   await act(() => waitForTraversal(action))
-}
-async function inputValue(element, value) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value)
-    element.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
 }
 async function selectValue(element, value) {
   await act(async () => {
@@ -353,7 +347,7 @@ test('direct list compare stays separate from quick view and persists across EXP
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
 
   const input = document.querySelector('.lookup-input')
-  await inputValue(input, first.canonical_name)
+  await setNativeInputValue(input, first.canonical_name)
   await waitForUi(() => document.querySelector(`[data-product-id="${first.product_id}"]`) !== null, 'compared product visible in lookup')
   const lookupDirect = document.querySelector(`[data-compare-product-id="${first.product_id}"]`)
   assert.equal(lookupDirect.getAttribute('aria-pressed'), 'true', 'compared state survives EXPLORE to LOOKUP')
@@ -387,7 +381,7 @@ test('general comparison carries applied EXPLORE criteria through LOOKUP, known 
     assert.equal(params.get('applied'), null)
 
     const input = document.querySelector('.lookup-input')
-    await inputValue(input, third.canonical_name)
+    await setNativeInputValue(input, third.canonical_name)
     const thirdCompare = document.querySelector(`[data-compare-product-id="${third.product_id}"]`)
     assert.ok(thirdCompare, 'hard-conflict product remains available to LOOKUP')
     await act(async () => thirdCompare.click())
@@ -506,7 +500,7 @@ test('unapplied condition edits keep the last applied comparison basis when movi
     assert.equal(params.get('applied'), null)
 
     const input = document.querySelector('.lookup-input')
-    await inputValue(input, product.canonical_name)
+    await setNativeInputValue(input, product.canonical_name)
     const compare = document.querySelector(`[data-compare-product-id="${product.product_id}"]`)
     await act(async () => compare.click())
     await click('비교 보기')
@@ -525,7 +519,7 @@ test('starting a new lookup from Home clears prior applied comparison criteria',
   assert.equal(window.location.search, '')
 
   const homeInput = document.querySelector('.home-entry-search input')
-  await inputValue(homeInput, products[5].canonical_name)
+  await setNativeInputValue(homeInput, products[5].canonical_name)
   await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
   await waitForUi(() => document.querySelector(`[data-product-id="${products[5].product_id}"]`) !== null, 'fresh Home lookup result')
 
@@ -567,8 +561,8 @@ test('typing a lookup query replaces URL state instead of adding history entries
   const input = document.querySelector('.lookup-input')
   assert.ok(input)
   const before = window.history.length
-  await inputValue(input, 'Product 0')
-  await inputValue(input, 'Product 00')
+  await setNativeInputValue(input, 'Product 0')
+  await setNativeInputValue(input, 'Product 00')
   assert.equal(window.history.length, before)
   assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product 00')
 })
@@ -1120,7 +1114,7 @@ test('Escape returns from mobile refinements to the list without clearing the ac
   await act(async () => toggle.click())
   const field = document.querySelector('#mobile-recipe-refine-panel .recipe-search')
   await waitForUi(() => document.activeElement === field, 'refine search receives focus')
-  await inputValue(field, '연어')
+  await setNativeInputValue(field, '연어')
   const escape = (options = {}) => field.dispatchEvent(new window.KeyboardEvent('keydown', {
     key: 'Escape', cancelable: true, bubbles: true, ...options,
   }))
@@ -1281,7 +1275,7 @@ test('general comparison survives EXPLORE and LOOKUP roundtrip, zero lookup resu
     assert.equal(new URL(window.location.href).searchParams.get('applied'), null, 'LOOKUP keeps the applied comparison basis without pretending its condition editor is applied')
     assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 2\/5/)
 
-    await inputValue(document.querySelector('.lookup-input'), third.canonical_name)
+    await setNativeInputValue(document.querySelector('.lookup-input'), third.canonical_name)
     await waitForUi(() => document.querySelector(`[data-product-id="${third.product_id}"]`) !== null, 'third product lookup result')
     await act(async () => document.querySelector(`[data-product-id="${third.product_id}"]`).click())
     await waitForUi(() => document.querySelector('.research-quick-view') !== null, 'third product quick view')
@@ -1291,7 +1285,7 @@ test('general comparison survives EXPLORE and LOOKUP roundtrip, zero lookup resu
     assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 3\/5/)
 
     await click('닫기 ×')
-    await inputValue(document.querySelector('.lookup-input'), 'no-such-product-query')
+    await setNativeInputValue(document.querySelector('.lookup-input'), 'no-such-product-query')
     await waitForUi(() => /검색 결과가 없습니다/.test(document.querySelector('.state-message')?.textContent ?? ''), 'zero-result lookup state')
     assert.equal(document.querySelectorAll('.research-result-card').length, 0)
     assert.equal(new URL(window.location.href).searchParams.get('compare'), threeIds.join(','))
@@ -1572,7 +1566,7 @@ test('ingredient criteria and manual comparison survive lookup and refresh, whil
     assert.ok(add)
     await act(async () => add.click())
     await click('제품 찾기')
-    await inputValue(document.querySelector('.lookup-input'), b.canonical_name)
+    await setNativeInputValue(document.querySelector('.lookup-input'), b.canonical_name)
     await act(async () => document.querySelector('.research-result-compare').click())
     await click('비교 보기')
     assert.match(document.querySelector('.compare-stage').textContent, /피하려는 원료 확인/)
@@ -1628,7 +1622,7 @@ test('brand comparison context survives LOOKUP manual additions, reload and deta
     await renderApp(start.href)
     await act(async () => document.querySelector('.research-result-compare').click())
     await click('제품 찾기')
-    await inputValue(document.querySelector('.lookup-input'),b.canonical_name)
+    await setNativeInputValue(document.querySelector('.lookup-input'),b.canonical_name)
     await act(async () => document.querySelector('.research-result-compare').click())
     await click('비교 보기')
     assert.match(document.querySelector('.compare-stage').textContent,/브랜드 · 파미나 \(선택 로얄캐닌\)/)

@@ -4,9 +4,8 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
-import { installReactTestDom, waitForSwitchUi as waitForUi, setNativeInputValue } from './react-test-dom.mjs'
+import { installReactTestDom, waitForSwitchUi as waitForUi, setNativeInputValue, clickButtonWithNativeBack as click } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
-import { actWithNativeBack } from './native-history-act.mjs'
 
 const BASE = 'https://catfood.test/catfood_web/'
 const dom = installReactTestDom({ url: BASE, sessionStorage: true })
@@ -113,15 +112,7 @@ afterEach(async () => {
 
 const all = (selector) => [...document.querySelectorAll(selector)]
 const exactButton = (text) => all('button').find((node) => node.textContent.trim() === text)
-const button = (text) => all('button').find((node) => node.textContent.includes(text))
 const skuButton = (size) => all('.switch-sku-option').find((node) => node.textContent.includes(size))
-
-async function click(target) {
-  const node = typeof target === 'string' ? button(target) : target
-  assert.ok(node, `missing button: ${target}`)
-  assert.equal(node.disabled, false, `disabled button: ${node.textContent}`)
-  await actWithNativeBack(() => node.click())
-}
 
 async function inputValue(element, value) {
   assert.ok(element)

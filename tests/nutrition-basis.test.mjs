@@ -1,3 +1,4 @@
+import { catalogProductFixture } from './catalog-product-fixture.mjs'
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, afterEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -11,45 +12,17 @@ const { createRoot } = await import('react-dom/client')
 let root, app, temp, requests
 const nativeFetch = globalThis.fetch
 
-function product(product_id, canonical_name) {
-  return {
-    product_id,
-    brand: 'Test Brand',
-    canonical_name,
-    feed_type: '건식',
+function product(id, name) {
+  const { representative_units_per_sale, representative_sale_total_weight_g, ...row } = catalogProductFixture(id, name, {
     life_stage: 'senior',
-    display_image_url: null,
-    representative_variant_id: null,
     representative_package_size_text: '1.58kg',
     representative_package_weight_g: 1580,
     variant_count: 1,
     has_variants: true,
-    ingredient_declaration_count: 0,
-    full_ingredient_declaration_count: 0,
-    has_ingredient_details: false,
-    has_full_ingredient_declaration: false,
     nutrition_panel_count: 1,
     has_nutrition_details: true,
-    manufacturing_observation_count: 0,
-    has_manufacturing_details: false,
-    market_observation_count: 0,
-    has_market_details: false,
-    ingredient_term_result_count: 0,
-    manufacturing_country_codes: [],
-    assessed_market_country_codes: [],
-    current_market_country_codes: [],
-    formula_match_market_country_codes: [],
-    confirmed_present_ingredient_terms: [],
-    direct_evidence_ingredient_terms: [],
-    flavor_associated_ingredient_terms: [],
-    reviewed_not_found_ingredient_terms: [],
-    insufficient_evidence_ingredient_terms: [],
-    official_targets: [],
-    features: [],
-    recipe_families: [],
-    recipe_details: [],
-    official_recipe_traits: [],
-  }
+  })
+  return row
 }
 
 const targetProduct = product('product_target00000001', 'Dry Matter Target')

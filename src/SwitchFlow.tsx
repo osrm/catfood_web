@@ -1,3 +1,4 @@
+import { FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
 import { useListExpansionFocus } from './list-expansion-focus'
 import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
 import './switch-consumer-flow.css'
@@ -54,47 +55,6 @@ import {
   type SwitchExplicitScrollSettleHandle,
   type SwitchExplicitScrollTarget,
 } from './switch-explicit-navigation-scroll'
-
-const FEED_TYPES = [
-  ['건식', '건식'],
-  ['습식', '습식'],
-  ['동결건조', '동결건조'],
-] as const
-
-const LIFE_STAGES = [
-  ['kitten', '키튼'],
-  ['adult', '성묘'],
-  ['senior', '시니어'],
-  ['all_life_stages', '전연령'],
-  ['gestation_lactation_and_kitten', '임신·수유·키튼'],
-] as const
-
-const TARGETS = [
-  ['indoor', '실내묘'],
-  ['sterilized', '중성화묘'],
-] as const
-
-const FEATURES = [
-  ['weight_management', '체중 관리'],
-  ['stool', '변 상태'],
-  ['hairball', '헤어볼'],
-  ['digestive', '소화'],
-  ['urinary', '요로'],
-  ['skin_coat', '피부·피모'],
-  ['dental', '덴탈'],
-] as const
-
-const RECIPE_FAMILIES = [
-  ['poultry', '가금류'],
-  ['meat', '육류'],
-  ['fish', '생선'],
-] as const
-
-const FEED_TYPE_LABELS = Object.fromEntries(FEED_TYPES)
-const LIFE_STAGE_LABELS = Object.fromEntries(LIFE_STAGES)
-const TARGET_LABELS = Object.fromEntries(TARGETS)
-const FEATURE_LABELS = Object.fromEntries(FEATURES)
-const RECIPE_FAMILY_LABELS = Object.fromEntries(RECIPE_FAMILIES)
 
 const RECIPE_DETAIL_LABELS: Record<string, string> = {
   carp: '잉어', crab: '게', duck_liver: '오리 간', pollock: '폴락', rockfish: '볼락류', sole: '가자미류(Sole)', squid: '오징어',
@@ -184,18 +144,8 @@ type IngredientEvidenceSource = Pick<
   | 'reviewed_not_found_ingredient_terms'
 >
 
-function optionLabel(value: string, labels: Record<string, string>): string {
-  return labels[value] ?? value.replaceAll('_', ' ')
-}
-
 function ingredientLabel(value: string): string {
   return optionLabel(value, INGREDIENT_LABELS)
-}
-
-function compactList(values: string[], labels: Record<string, string>, max = 3): string {
-  if (values.length === 0) return ''
-  const shown = values.slice(0, max).map((value) => optionLabel(value, labels))
-  return values.length > max ? `${shown.join(' · ')} +${values.length - max}` : shown.join(' · ')
 }
 
 function countryListLabel(values: string[]): string {

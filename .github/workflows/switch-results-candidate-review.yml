@@ -38,6 +38,7 @@ on:
       - 'src/ProductDetailRoute.tsx'
       - 'src/route-failure-focus.ts'
       - 'src/list-expansion-focus.ts'
+      - 'src/catalog-criteria-labels.ts'
       - 'src/switch-consumer-flow.css'
       - 'src/main.tsx'
       - 'tests/switch-session-navigation.test.mjs'

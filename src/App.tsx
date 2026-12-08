@@ -1,3 +1,4 @@
+import { FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
 import { useListExpansionFocus } from './list-expansion-focus'
 import { hasRepresentativePackageOnly } from './package-evidence'
 import { JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
@@ -62,23 +63,6 @@ import {
   type SearchState,
 } from './search'
 
-const FEED_TYPES = [['건식', '건식'], ['습식', '습식'], ['동결건조', '동결건조']] as const
-const LIFE_STAGES = [
-  ['kitten', '키튼'], ['adult', '성묘'], ['senior', '시니어'], ['all_life_stages', '전연령'],
-  ['gestation_lactation_and_kitten', '임신·수유·키튼'],
-] as const
-const TARGETS = [['indoor', '실내묘'], ['sterilized', '중성화묘']] as const
-const FEATURES = [
-  ['weight_management', '체중 관리'], ['stool', '변 상태'], ['hairball', '헤어볼'], ['digestive', '소화'],
-  ['urinary', '요로'], ['skin_coat', '피부·피모'], ['dental', '덴탈'],
-] as const
-const RECIPE_FAMILIES = [['poultry', '가금류'], ['meat', '육류'], ['fish', '생선']] as const
-const FEED_TYPE_LABELS = Object.fromEntries(FEED_TYPES)
-const LIFE_STAGE_LABELS = Object.fromEntries(LIFE_STAGES)
-const TARGET_LABELS = Object.fromEntries(TARGETS)
-const FEATURE_LABELS = Object.fromEntries(FEATURES)
-const RECIPE_FAMILY_LABELS = Object.fromEntries(RECIPE_FAMILIES)
-
 function orderReviewedCandidates(items: CandidateEvaluation[]) {
   const needsReview = (item: CandidateEvaluation) => item.unknowns.length > 0 || Boolean(item.ingredientInsufficient?.length)
   return [...items.filter(item => !needsReview(item)), ...items.filter(needsReview)]
@@ -122,12 +106,6 @@ function invalidSwitchHistoryEntry(entry: SwitchHistoryEntry | null, before: Swi
     || entry === 'step' && before.step !== after.step
 }
 
-function optionLabel(value: string, labels: Record<string, string>) { return labels[value] ?? value.replaceAll('_', ' ') }
-function compactList(values: string[], labels: Record<string, string>, max = 3) {
-  if (!values.length) return ''
-  const shown = values.slice(0, max).map((value) => optionLabel(value, labels))
-  return values.length > max ? `${shown.join(' · ')} +${values.length - max}` : shown.join(' · ')
-}
 function countAdditionalConditions(search: SearchState) {
   return search.officialTargets.length + search.features.length + search.recipeFamilies.length + Number(search.grainFree)
 }

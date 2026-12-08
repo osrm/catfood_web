@@ -42,6 +42,7 @@ on:
       - 'src/switch-consumer-flow.css'
       - 'src/main.tsx'
       - 'tests/switch-session-navigation.test.mjs'
+      - 'tests/vite-ssr-test-build.mjs'
       - 'tests/exploration.test.mjs'
       - 'tests/startup.test.mjs'
       - 'tests/catalog-ingredients.test.mjs'

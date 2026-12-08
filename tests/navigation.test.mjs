@@ -1517,8 +1517,14 @@ test('zero energy remains known and values above 500 expand the energy axis with
   assert.ok(bars.some(bar => bar.firstElementChild.style.width === '100%'))
 })
 
-test('invalid kg energy cannot silently fall back to a different 100g value or create a zero bar', async () => {
+test('missing or invalid energy disables graphs without replacing the reported value', async () => {
   await renderEnergyFixture([energyFixture(0, -10, 422), energyFixture(1, null, null)])
+  const toggles = [...document.querySelectorAll('.compare-nutrition-tools > button')]
+  assert.equal(toggles.length, 2, 'both mobile and desktop graph controls render')
+  for (const toggle of toggles) {
+    assert.equal(toggle.disabled, true)
+    assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  }
   assert.equal(document.querySelectorAll('.compare-energy-bar').length, 0)
   assert.match(document.body.textContent, /-1 kcal\/100g/)
   assert.match(document.body.textContent, /미확인/)
@@ -1558,13 +1564,6 @@ test('reading explanation follows known min/max amounts rather than absent value
   await renderEnergyFixture([row, { ...row, product_id: products[1].product_id }])
   assert.equal(document.querySelectorAll('.compare-nutrition-tools details').length, 2)
   assert.match(document.querySelector('.compare-nutrition-tools details').textContent, /최소값.*최대값.*실제 함량 차이/)
-})
-
-test('a graph is unavailable when only missing or invalid energy is provided', async () => {
-  await renderEnergyFixture([energyFixture(0, -10, 422), energyFixture(1, null, null)])
-  assert.ok([...document.querySelectorAll('.compare-nutrition-tools > button')].every(button => button.disabled && button.getAttribute('aria-pressed') === 'false'))
-  assert.equal(document.querySelectorAll('.compare-energy-bar').length, 0)
-  assert.match(document.body.textContent, /-1 kcal\/100g/)
 })
 
 test('a pure comparison starts with overview and exposes no nutrition tools before nutrition is requested', async () => {

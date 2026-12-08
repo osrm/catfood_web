@@ -43,6 +43,19 @@ export function catalogProductFixture(id, name, overrides = {}) {
   }
 }
 
+// Public row with one 1 kg package; suites add their own optional evidence.
+export function oneKgCatalogProductFixture(id, name, overrides = {}) {
+  return catalogProductFixture(id, name, {
+    representative_package_size_text: '1 kg',
+    representative_package_weight_g: 1000,
+    representative_units_per_sale: 1,
+    representative_sale_total_weight_g: 1000,
+    variant_count: 1,
+    has_variants: true,
+    ...overrides,
+  })
+}
+
 // The exploration and restoration suites model catalog rows without package totals.
 export function exploreCatalogFixture(count) {
   return Array.from({ length: count }, (_, index) => {

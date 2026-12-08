@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { before, after, beforeEach, afterEach, test } from 'node:test'
-import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 const dom = installReactTestDom({ sessionStorage: true })
@@ -60,8 +59,7 @@ function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return
 before(async()=>{
  await mkdir(resolve('node_modules/.cache'),{recursive:true})
  temp=await mkdtemp(resolve('node_modules/.cache/catalog-facts-'))
- const result=await build({configFile:false,logLevel:'silent',define:{'import.meta.env.DEV':'false','import.meta.env.VITE_DECISION_INTAKE_ENABLED':'"false"','import.meta.env.VITE_SUPABASE_URL':'"https://api.test"','import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':'"test-key"'},build:{ssr:'tests/entry.ts',write:false,minify:false}})
- const file=resolve(temp,'entry.mjs');await writeFile(file,result.output.find(x=>x.type==='chunk'&&x.isEntry).code);app=await import(pathToFileURL(file).href)
+ app = await loadAppFixture(temp, 'entry.mjs', { decisionIntake: false })
 })
 after(async()=>{globalThis.fetch=nativeFetch;dom.window.close();if(temp)await rm(temp,{recursive:true})})
 beforeEach(()=>{

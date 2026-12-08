@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 
@@ -29,23 +28,6 @@ const products = Array.from({ length: 45 }, (_, index) => ({
   flavor_associated_ingredient_terms: [], reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
   official_targets: [], features: [], recipe_families: [], recipe_details: [], official_recipe_traits: [],
 }))
-
-async function bundle() {
-  const result = await build({
-    configFile: false, logLevel: 'silent',
-    define: {
-      'import.meta.env.DEV': 'false',
-      'import.meta.env.VITE_DECISION_INTAKE_ENABLED': '"true"',
-      'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"',
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',
-    },
-    build: { ssr: 'tests/entry.ts', write: false, minify: false },
-  })
-  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
-  const file = resolve(temp, 'restored-explore.mjs')
-  await writeFile(file, chunk.code)
-  return import(pathToFileURL(file).href)
-}
 
 function installFetch() {
   globalThis.fetch = window.fetch = async (input, init = {}) => {
@@ -110,7 +92,7 @@ async function click(target) {
 before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/catfood-restored-explore-'))
-  app = await bundle()
+  app = await loadAppFixture(temp, 'restored-explore.mjs', { decisionIntake: true })
 })
 beforeEach(() => {
   sessionStorage.clear()

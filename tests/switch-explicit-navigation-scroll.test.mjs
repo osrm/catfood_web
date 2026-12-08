@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { build, loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement, useState } from 'react'
 
@@ -123,21 +123,7 @@ before(async () => {
   await writeFile(helperFile, helperChunk.code)
   helper = await import(pathToFileURL(helperFile).href)
 
-  const appResult = await build({
-    configFile: false,
-    logLevel: 'silent',
-    define: {
-      'import.meta.env.DEV': 'false',
-      'import.meta.env.VITE_DECISION_INTAKE_ENABLED': '"false"',
-      'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"',
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',
-    },
-    build: { ssr: 'tests/entry.ts', write: false, minify: false },
-  })
-  const appChunk = appResult.output.find((item) => item.type === 'chunk' && item.isEntry)
-  const appFile = resolve(temp, 'switch-explicit-navigation-scroll-app.mjs')
-  await writeFile(appFile, appChunk.code)
-  app = await import(pathToFileURL(appFile).href)
+  app = await loadAppFixture(temp, 'switch-explicit-navigation-scroll-app.mjs', { decisionIntake: false })
 })
 
 after(async () => {

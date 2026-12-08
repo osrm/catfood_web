@@ -20,12 +20,12 @@ export function build(config) {
 }
 
 // Assemble the normal fixture entry with no live service or shared module state.
-export async function loadAppFixture(temp, filename, { decisionIntake } = {}) {
+export async function loadAppFixture(temp, filename, { decisionIntake, dev = false } = {}) {
   const result = await build({
     configFile: false,
     logLevel: 'silent',
     define: {
-      'import.meta.env.DEV': 'false',
+      'import.meta.env.DEV': JSON.stringify(dev),
       ...(decisionIntake === undefined ? {} : { 'import.meta.env.VITE_DECISION_INTAKE_ENABLED': JSON.stringify(String(decisionIntake)) }),
       'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"',
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',

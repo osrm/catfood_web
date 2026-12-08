@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, afterEach, test } from 'node:test'
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from './vite-ssr-test-build.mjs'
+import { build, loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
 import { actWithNativeBack } from './native-history-act.mjs'
@@ -37,28 +36,11 @@ function catalog(count) {
   }))
 }
 
-async function bundle(dev) {
-  const result = await build({
-    configFile: false, logLevel: 'silent',
-    define: {
-      'import.meta.env.DEV': JSON.stringify(dev),
-      'import.meta.env.VITE_DECISION_INTAKE_ENABLED': '"true"',
-      'import.meta.env.VITE_SUPABASE_URL': '"https://api.test"',
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': '"test-key"',
-    },
-    build: { ssr: 'tests/entry.ts', write: false, minify: false },
-  })
-  const chunk = result.output.find((item) => item.type === 'chunk' && item.isEntry)
-  const file = resolve(temp, dev ? 'dev.mjs' : 'production.mjs')
-  await writeFile(file, chunk.code)
-  return import(pathToFileURL(file).href)
-}
-
 before(async () => {
   await mkdir('node_modules/.cache', { recursive: true })
   temp = await mkdtemp(resolve('node_modules/.cache/catfood-tests-'))
-  app = await bundle(false)
-  devApp = await bundle(true)
+  app = await loadAppFixture(temp, 'production.mjs', { decisionIntake: true })
+  devApp = await loadAppFixture(temp, 'dev.mjs', { decisionIntake: true, dev: true })
 })
 after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); await rm(temp, { recursive: true }) })
 

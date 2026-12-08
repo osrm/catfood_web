@@ -1,4 +1,4 @@
-import type { CompareTab, DetailTab } from './navigation-state'
+import { COMPARE_TABS, DETAIL_TABS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, type CompareTab, type DetailTab } from './persisted-state-options'
 import type { SwitchSearchState as SearchState } from './search'
 import { parseSourceFilter, type IngredientSourceFilter } from './ingredient-source-filter'
 
@@ -54,13 +54,6 @@ export type SwitchSessionUpdate = (
 const STORAGE_KEY = 'catfood.switch-session.v1'
 const SNAPSHOT_VERSION = 1
 const STEPS = new Set<SwitchStep>(['current', 'sku', 'change', 'keep', 'results'])
-const DETAIL_TABS = new Set<DetailTab>(['overview', 'nutrition', 'ingredients', 'context'])
-const COMPARE_TABS = new Set<CompareTab>(['overview', 'nutrition', 'ingredients'])
-const FEED_TYPES = new Set(['건식', '습식', '동결건조'])
-const LIFE_STAGES = new Set(['kitten', 'adult', 'senior', 'all_life_stages', 'gestation_lactation_and_kitten'])
-const TARGETS = new Set(['indoor', 'sterilized'])
-const FEATURES = new Set(['weight_management', 'stool', 'hairball', 'digestive', 'urinary', 'skin_coat', 'dental'])
-const RECIPE_FAMILIES = new Set(['poultry', 'meat', 'fish'])
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type UnknownRecord = Record<string, unknown>
@@ -72,10 +65,10 @@ function uniqueStrings(value: unknown, max = 50): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))].slice(0, max)
 }
-function allowedStrings(value: unknown, options: Set<string>, max = 50): string[] {
+function allowedStrings(value: unknown, options: ReadonlySet<string>, max = 50): string[] {
   return uniqueStrings(value, max).filter((item) => options.has(item))
 }
-function allowedOne(value: unknown, options: Set<string>): string {
+function allowedOne(value: unknown, options: ReadonlySet<string>): string {
   return typeof value === 'string' && options.has(value) ? value : ''
 }
 function nullableString(value: unknown): string | null {

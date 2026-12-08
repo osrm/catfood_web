@@ -1,18 +1,12 @@
+import { COMPARE_TABS, DETAIL_TABS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, type CompareTab, type DetailTab } from './persisted-state-options'
 import { canRefineEnergy, parseEnergyMax } from './energy-refine'
 import { INGREDIENT_AVOID_OPTIONS, type RefineState, type SearchState } from './search'
 
+export type { CompareTab, DetailTab } from './persisted-state-options'
+
 export type AppMode = 'switch' | 'explore' | 'lookup'
-export type DetailTab = 'overview' | 'nutrition' | 'ingredients' | 'context'
-export type CompareTab = 'overview' | 'nutrition' | 'ingredients'
 
 const MODES = new Set<AppMode>(['switch', 'explore', 'lookup'])
-const DETAIL_TABS = new Set<DetailTab>(['overview', 'nutrition', 'ingredients', 'context'])
-const COMPARE_TABS = new Set<CompareTab>(['overview', 'nutrition', 'ingredients'])
-const FEED_TYPES = new Set(['건식', '습식', '동결건조'])
-const LIFE_STAGES = new Set(['kitten', 'adult', 'senior', 'all_life_stages', 'gestation_lactation_and_kitten'])
-const TARGETS = new Set(['indoor', 'sterilized'])
-const FEATURES = new Set(['weight_management', 'stool', 'hairball', 'digestive', 'urinary', 'skin_coat', 'dental'])
-const RECIPE_FAMILIES = new Set(['poultry', 'meat', 'fish'])
 
 const INGREDIENT_AVOID_TERMS = new Set<string>(INGREDIENT_AVOID_OPTIONS.map(([term]) => term))
 
@@ -20,7 +14,7 @@ const csv = (value: string | null): string[] => value
   ? value.split(',').map((item) => item.trim()).filter(Boolean)
   : []
 const unique = (values: string[], max = Number.POSITIVE_INFINITY): string[] => [...new Set(values)].slice(0, max)
-const allowed = (values: string[], options: Set<string>): string[] => unique(values.filter((value) => options.has(value)))
+const allowed = (values: string[], options: ReadonlySet<string>): string[] => unique(values.filter((value) => options.has(value)))
 
 export type NavigationState = {
   mode: AppMode

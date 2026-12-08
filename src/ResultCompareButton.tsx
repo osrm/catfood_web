@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import type { CatalogProduct } from './api'
 
 type Props = {
@@ -22,7 +23,7 @@ export default function ResultCompareButton({ surface, product, selected, disabl
     disabled={disabled}
     onClick={() => onToggle(product.product_id)}
   >
-    <span>{selected ? '비교에서' : '비교에'}</span><strong>{selected ? '제거' : disabled ? '5/5' : '추가'}</strong>
-    {surface === 'lookup' ? <span className="research-result-compare-mobile" aria-hidden="true">{selected ? '✓ 담김' : disabled ? '5/5' : '＋ 비교'}</span> : null}
+    <span>{selected ? '비교에서' : '비교에'}</span><strong>{selected ? '제거' : disabled ? `${COMPARE_SELECTION_LIMIT}/${COMPARE_SELECTION_LIMIT}` : '추가'}</strong>
+    {surface === 'lookup' ? <span className="research-result-compare-mobile" aria-hidden="true">{selected ? '✓ 담김' : disabled ? `${COMPARE_SELECTION_LIMIT}/${COMPARE_SELECTION_LIMIT}` : '＋ 비교'}</span> : null}
   </button>
 }

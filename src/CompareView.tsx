@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionListLabel } from './catalog-criteria-labels'
 import { PACKAGE_COUNT_UNVERIFIED, variantOrFormulaEvidenceScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
@@ -1313,7 +1314,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
         ? `현재 사료를 기준으로 담아둔 ${items.length}개 후보의 영양 정보를 같은 항목에서 비교합니다.`
         : `현재 사료와 담아둔 ${items.length}개 후보의 원재료를 살펴봅니다.`
     : singleGeneralProduct ? '목록에서 제품을 더 담으면 나란히 비교할 수 있습니다.'
-      : `${items.length}개 제품을 나란히 비교합니다. 최대 5개까지 선택할 수 있습니다.`
+      : `${items.length}개 제품을 나란히 비교합니다. 최대 ${COMPARE_SELECTION_LIMIT}개까지 선택할 수 있습니다.`
 
   function highlightFacts(product: CatalogProduct): HighlightFact[] {
     const chosen = new Set(criteriaLabels.flatMap(value => value.split(' · ')))

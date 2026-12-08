@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { COMPARE_TABS, DETAIL_TABS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, type CompareTab, type DetailTab } from './persisted-state-options'
 import type { SwitchSearchState as SearchState } from './search'
 import { parseSourceFilter, type IngredientSourceFilter } from './ingredient-source-filter'
@@ -155,7 +156,7 @@ export function parseSwitchSessionState(value: unknown): SwitchSessionState | nu
   const source = record(value)
   if (!source) return null
   const currentProductId = nullableString(source.currentProductId)
-  const compareIds = uniqueStrings(source.compareIds, 5)
+  const compareIds = uniqueStrings(source.compareIds, COMPARE_SELECTION_LIMIT)
   const compareCandidateId = nullableString(source.compareCandidateId)
   const rawVisible = typeof source.visibleCandidateCount === 'number' ? source.visibleCandidateCount : Number.NaN
   const visibleCandidateCount = Number.isFinite(rawVisible) && rawVisible > 0 ? Math.min(Math.floor(rawVisible), 1000) : 40

@@ -1,3 +1,4 @@
+import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { COUNTRY_LABELS, RECIPE_DETAIL_LABELS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
 import { useListExpansionFocus } from './list-expansion-focus'
 import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
@@ -1477,7 +1478,7 @@ export default function SwitchFlow({
   function renderCandidateContext(product: CatalogProduct, selectTab: (tab: SwitchSessionState['detailTab']) => void) {
     const evaluation = candidates.find((item) => item.product.product_id === product.product_id)
     if (!evaluation || !currentProduct) return null
-    const basketFull = compareIds.length >= 5 && !compareIds.includes(product.product_id)
+    const basketFull = compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(product.product_id)
     return <section className="detail-selection-context" aria-label="현재 사료와 선택한 조건의 확인 결과">
       <DecisionPurposeSummary purpose={journey.purpose} compact />
       {sourceViewLabel ? <p className="source-view-context">{sourceViewLabel} · 목록을 나눈 기준이며 이 제품의 품질이나 적합성을 뜻하지 않습니다.</p> : null}
@@ -1489,7 +1490,7 @@ export default function SwitchFlow({
         {ingredientAvoidTerms.length && !evaluation.ingredientInsufficient.length ? <button className="detail-inline-link" type="button" disabled={basketFull} onClick={() => compareCandidateFacts(product.product_id)}>영양도 비교하기 →</button> : null}
       </div>
       {basketFull && basketEntries.length ? <details className="detail-compare-basket">
-        <summary>비교 목록 정리 · {compareIds.length}/5</summary>
+        <summary>비교 목록 정리 · {compareIds.length}/{COMPARE_SELECTION_LIMIT}</summary>
         <p>기존 후보 하나를 제거하면 이 화면에서 비교에 담을 수 있습니다.</p>
         <ul>{basketEntries.map(({ id, name, eligible }) => <li key={id}>
           <span>{name}{!eligible ? ' · 현재 조건에서 제외' : null}</span>
@@ -1504,7 +1505,7 @@ export default function SwitchFlow({
     </section>
   }
   function compareCandidateFacts(productId: string, tab: 'nutrition' | 'ingredients' = 'nutrition') {
-    if (compareIds.length >= 5 && !compareIds.includes(productId)) return
+    if (compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(productId)) return
     if (!compareIds.includes(productId)) recordSwitchConsideration(productId, 'compare_add')
     requestExplicitScroll('compare')
     updateSession((current) => ({ ...current, selectedCandidateId: productId, compareIds: current.compareIds.includes(productId) ? current.compareIds : [...current.compareIds, productId], compareCandidateId: productId, compareOpen: true, compareTab: tab, detailProductId: null, detailTab: 'overview' }), 'push', 'compare')
@@ -1520,9 +1521,9 @@ export default function SwitchFlow({
       removeSwitchCompare(productId)
       return
     }
-    if (compareIds.length >= 5) return
+    if (compareIds.length >= COMPARE_SELECTION_LIMIT) return
     recordSwitchConsideration(productId, 'compare_add')
-    updateSession(current => current.compareIds.includes(productId) || current.compareIds.length >= 5
+    updateSession(current => current.compareIds.includes(productId) || current.compareIds.length >= COMPARE_SELECTION_LIMIT
       ? current : { ...current, compareIds: [...current.compareIds, productId] })
   }
 
@@ -2124,7 +2125,7 @@ export default function SwitchFlow({
       const rowEvaluation = { ...evaluation, keepMatches: evaluation.keepMatches.filter((label) => !sharedKeep.includes(label)), changeMatches: evaluation.changeMatches.filter((label) => !sharedChange.includes(label)) }
       const hasIngredientSummary = showIngredientSummary && Boolean(sourceSummary || evaluation.unknowns.length)
       const explanationId = explanation || hasIngredientSummary ? `candidate-explanation-${product.product_id}` : undefined
-      const compareDisabled = compareIds.length >= 5 && !isCompared
+      const compareDisabled = compareIds.length >= COMPARE_SELECTION_LIMIT && !isCompared
       return (
         <div className={isCompared ? 'switch-candidate-item is-compared' : 'switch-candidate-item'} key={product.product_id}>
           <button
@@ -2305,26 +2306,26 @@ export default function SwitchFlow({
                 {canBrowseCandidates ? <section className="switch-exploratory-actions" aria-label="현재 사료와 비교할 정보 선택">
                   <p>지금 사료와 무엇을 비교해 볼까요?</p>
                   <div className="quick-view-actions switch-inspector-actions">
-                    <button className="switch-compare-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id)}>열량·영양 비교 →</button>
-                    <button className="switch-compare-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, 'ingredients')}>원재료 비교 →</button>
+                    <button className="switch-compare-action" type="button" disabled={compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id)}>열량·영양 비교 →</button>
+                    <button className="switch-compare-action" type="button" disabled={compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, 'ingredients')}>원재료 비교 →</button>
                   </div>
                   <button ref={candidateDetailActionRef} className="journey-inline-action" type="button" onClick={() => openSwitchDetail(selectedCandidate.product.product_id)}>제품 상세 보기 →</button>
-                  {noChangeIntent ? <button className="journey-inline-action" type="button" aria-pressed={compareIds.includes(selectedCandidate.product.product_id)} disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => toggleCompare(selectedCandidate.product.product_id)}>{compareIds.includes(selectedCandidate.product.product_id) ? '비교에서 제거' : '비교에 추가'}</button> : null}
+                  {noChangeIntent ? <button className="journey-inline-action" type="button" aria-pressed={compareIds.includes(selectedCandidate.product.product_id)} disabled={compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => toggleCompare(selectedCandidate.product.product_id)}>{compareIds.includes(selectedCandidate.product.product_id) ? '비교에서 제거' : '비교에 추가'}</button> : null}
                   <details><summary>가격이나 잘 먹는지가 고민이라면</summary><p>가격과 실제 먹는 반응은 현재 자료로 비교할 수 없습니다. 여기서는 원재료와 표시된 영양 정보의 차이를 살펴볼 수 있습니다.</p></details>
                 </section> : <div className="quick-view-actions switch-inspector-actions">
-                  <button className="switch-compare-action switch-current-nutrition-action" type="button" disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, previewCompareTab)}>{previewCompareTab === 'ingredients' ? '현재 사료와 원재료 비교 →' : '현재 사료와 영양 비교 →'}</button>
+                  <button className="switch-compare-action switch-current-nutrition-action" type="button" disabled={compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id)} onClick={() => compareCandidateFacts(selectedCandidate.product.product_id, previewCompareTab)}>{previewCompareTab === 'ingredients' ? '현재 사료와 원재료 비교 →' : '현재 사료와 영양 비교 →'}</button>
                   <button
                     className={compareIds.includes(selectedCandidate.product.product_id) ? 'switch-compare-action is-added' : 'switch-compare-action'}
                     aria-pressed={compareIds.includes(selectedCandidate.product.product_id)}
                     type="button"
-                    disabled={compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id)}
+                    disabled={compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id)}
                     onClick={() => toggleCompare(selectedCandidate.product.product_id)}
                   >
                     {compareIds.includes(selectedCandidate.product.product_id)
                       ? '비교에서 제거'
-                      : compareIds.length >= 5
-                        ? '비교는 최대 5개까지 가능합니다'
-                        : `비교에 추가 · ${compareIds.length}/5`}
+                      : compareIds.length >= COMPARE_SELECTION_LIMIT
+                        ? `비교는 최대 ${COMPARE_SELECTION_LIMIT}개까지 가능합니다`
+                        : `비교에 추가 · ${compareIds.length}/${COMPARE_SELECTION_LIMIT}`}
                   </button>
                   <button
                     ref={candidateDetailActionRef}
@@ -2338,7 +2339,7 @@ export default function SwitchFlow({
                   </button>
                 </div>}
 
-                {compareIds.length >= 5 && !compareIds.includes(selectedCandidate.product.product_id) ? <p className="switch-option-empty">비교에 담은 후보를 먼저 정리해 주세요. <button className="journey-inline-action" aria-controls="switch-compare-selection" type="button" onClick={() => {
+                {compareIds.length >= COMPARE_SELECTION_LIMIT && !compareIds.includes(selectedCandidate.product.product_id) ? <p className="switch-option-empty">비교에 담은 후보를 먼저 정리해 주세요. <button className="journey-inline-action" aria-controls="switch-compare-selection" type="button" onClick={() => {
                   const selection = compareSelectionRef.current
                   if (!selection) return
                   selection.open = true
@@ -2386,7 +2387,7 @@ export default function SwitchFlow({
 
         {compareIds.length > 0 ? (
           <div className="switch-compare-dock" role="region" aria-label="비교할 후보">
-            <strong role="status" aria-live="polite" aria-atomic="true">담은 후보 {compareIds.length}/5</strong>
+            <strong role="status" aria-live="polite" aria-atomic="true">담은 후보 {compareIds.length}/{COMPARE_SELECTION_LIMIT}</strong>
             <div className="switch-compare-dock-list">
               <details id="switch-compare-selection" ref={compareSelectionRef} className="switch-compare-selection" onKeyDown={(event) => {
                 if (event.key !== 'Escape' || !event.currentTarget.open) return
@@ -2431,7 +2432,7 @@ export default function SwitchFlow({
     const isCandidate = detailProduct.product_id !== currentProduct?.product_id
     const compared = compareIds.includes(detailProduct.product_id)
     const canToggleComparison = isCandidate && (compared || ingredientResultsPending || candidates.some(({ product }) => product.product_id === detailProduct.product_id))
-    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compared} compareFull={compareIds.length >= 5} onToggleCompare={canToggleComparison ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => <>{renderVariantRestoreStatus(true)}{renderCandidateContext(detailProduct, selectTab)}</>} reviewActions={isCandidate ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
+    return <ProductDetailRoute product={detailProduct} focusBackOnOpen={detailProductId === selectedCandidateId} switchNavigation={{ onHome, onModeChange, onRestart: restartTask }} compared={compared} compareFull={compareIds.length >= COMPARE_SELECTION_LIMIT} onToggleCompare={canToggleComparison ? () => toggleCompare(detailProduct.product_id) : undefined} selectionContext={(selectTab) => <>{renderVariantRestoreStatus(true)}{renderCandidateContext(detailProduct, selectTab)}</>} reviewActions={isCandidate ? renderRetainAction(detailProduct) : undefined} reviewSummary={renderJourneyRecords()} onClose={closeSwitchDetail} initialTab={detailTab} onTabChange={changeSwitchDetailTab} />
   }
 
   if (currentProductId && !currentProduct) {

@@ -9,6 +9,7 @@ on:
       - 'src/package-evidence.ts'
       - 'src/catalog-criteria-labels.ts'
       - 'src/SwitchFlow.tsx'
+      - 'src/comparison-selection.ts'
       - 'src/SwitchRoute.tsx'
       - 'src/WorkspaceRoute.tsx'
       - 'src/IngredientComposition.tsx'

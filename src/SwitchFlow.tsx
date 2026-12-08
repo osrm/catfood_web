@@ -1,4 +1,4 @@
-import { FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
+import { RECIPE_DETAIL_LABELS, FEED_TYPES, LIFE_STAGES, TARGETS, FEATURES, RECIPE_FAMILIES, FEED_TYPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, RECIPE_FAMILY_LABELS, optionLabel, compactList } from './catalog-criteria-labels'
 import { useListExpansionFocus } from './list-expansion-focus'
 import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
 import './switch-consumer-flow.css'
@@ -56,28 +56,11 @@ import {
   type SwitchExplicitScrollTarget,
 } from './switch-explicit-navigation-scroll'
 
-const RECIPE_DETAIL_LABELS: Record<string, string> = {
-  carp: '잉어', crab: '게', duck_liver: '오리 간', pollock: '폴락', rockfish: '볼락류', sole: '가자미류(Sole)', squid: '오징어',
-  eel: '장어', possum: '주머니쥐', veal: '송아지', beef_heart: '소 심장', lamb_heart: '양 심장', scallop: '가리비',
-  chicken: '닭', duck: '오리', turkey: '칠면조', beef: '소', lamb: '양', rabbit: '토끼', salmon: '연어',
-  tuna: '참치', herring: '청어', mackerel: '고등어', trout: '송어', cod: '대구', pork: '돼지', venison: '사슴',
-  anchovy: '멸치', beef_liver: '소 간', bonito: '보니토(Bonito)', bream: '도미류(Bream)', cheese: '치즈',
-  chicken_liver: '닭 간', coconut_oil: '코코넛오일', egg: '계란', goat: '염소', goose: '거위', green_mussel: '초록홍합',
-  haddock: '해덕대구', hoki: '호키', kahawai: 'Kahawai', mussel: '홍합류', mutton: '양고기(Mutton)', pheasant: '꿩',
-  poultry_hearts: '가금류 심장', poultry_liver: '가금류 간', pumpkin: '호박', quail: '메추리', rice: '쌀', rooster: '수탉',
-  sardine: '정어리', sea_bass: '농어류(Sea bass)', sea_bream: '도미류(Sea bream)', shirasu: '치어(Shirasu)', shrimp: '새우',
-  skipjack_tuna: '가다랑어(Skipjack tuna)', southern_blue_whiting: '남방청대구', tuna_roe: '참치알', wallaby: '왈라비',
-  whitefish: '흰살생선', wild_boar: '야생 멧돼지',
-}
 
 const INGREDIENT_LABELS: Record<string, string> = {
   ...RECIPE_DETAIL_LABELS,
   poultry: '가금류',
   fish: '생선',
-  sardine: '정어리',
-  anchovy: '멸치',
-  shrimp: '새우',
-  egg: '계란',
 }
 
 const COUNTRY_LABELS: Record<string, string> = {

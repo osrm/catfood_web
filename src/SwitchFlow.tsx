@@ -1,3 +1,4 @@
+import { useListExpansionFocus } from './list-expansion-focus'
 import { formatPackageWeight, packageLabelWithCount, representativePackageLabel } from './package-evidence'
 import './switch-consumer-flow.css'
 import IngredientComposition from './IngredientComposition'
@@ -783,7 +784,6 @@ export default function SwitchFlow({
   const variantRequest = useRef<{ id: number; productId: string; controller: AbortController } | null>(null)
   const candidateButtonRefs = useRef(new Map<string, HTMLButtonElement>())
   const candidateListRef = useRef<HTMLDivElement>(null)
-  const moreCandidatesFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const currentSearchInputRef = useRef<HTMLInputElement>(null)
   const currentSearchHeadingRef = useRef<HTMLHeadingElement>(null)
   const switchNavigationRef = useRef<HTMLDivElement>(null)
@@ -1124,31 +1124,21 @@ export default function SwitchFlow({
   const visibleCandidates = searchedCandidates.slice(0, visibleCandidateCount)
   function loadMoreCandidates(event: MouseEvent<HTMLButtonElement>) {
     const nextCount = visibleCandidateCount + 40
-    // Keyboard and assistive-technology activation should enter the new rows
-    // rather than remaining after them (or losing focus on the final batch).
-    if (event.detail === 0) moreCandidatesFocus.current = {
-      trigger: event.currentTarget,
-      added: new Set(searchedCandidates.slice(visibleCandidateCount, nextCount).map(item => item.product.product_id)),
-    }
+    queueMoreCandidatesFocus(event, () => searchedCandidates.slice(visibleCandidateCount, nextCount).map(item => item.product.product_id))
     setVisibleCandidateCount(nextCount)
   }
-  useLayoutEffect(() => {
-    const pending = moreCandidatesFocus.current
-    if (!pending) return
-    moreCandidatesFocus.current = null
-    if (document.activeElement !== pending.trigger && document.activeElement !== document.body) return
-    // Evidence groups can insert new rows before existing rows in the list.
-    const rows = candidateListRef.current?.querySelectorAll<HTMLButtonElement>('.switch-candidate-row[data-product-id]')
-    const row = rows && Array.from(rows).find(button => pending.added.has(button.dataset.productId ?? ''))
-    if (!row) return
-    row.focus({ preventScroll: true })
-    const bounds = row.getBoundingClientRect()
-    const dock = compareDockButtonRef.current?.closest('.switch-compare-dock')
-    const visibleBottom = Math.min(window.innerHeight, dock?.getBoundingClientRect().top ?? window.innerHeight)
-    if (bounds.top < 0 || bounds.bottom > visibleBottom) {
-      row.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' })
-    }
-  }, [visibleCandidateCount])
+  const queueMoreCandidatesFocus = useListExpansionFocus(
+    visibleCandidateCount, () => candidateListRef.current?.querySelectorAll<HTMLElement>('.switch-candidate-row[data-product-id]'),
+    row => {
+      row.focus({ preventScroll: true })
+      const bounds = row.getBoundingClientRect()
+      const dock = compareDockButtonRef.current?.closest('.switch-compare-dock')
+      const visibleBottom = Math.min(window.innerHeight, dock?.getBoundingClientRect().top ?? window.innerHeight)
+      if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+        row.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      }
+    },
+  )
   const sourceCounts = new Map<IngredientSourceFilter, number>(sourceReady ? SOURCE_FILTERS.map(([key]) => [key, browsedCandidates.filter(item => matchesSourceFilter(listReasons.byProduct.get(item.product.product_id), key)).length]) : [])
   const sourceViewLabel = sourceReviewRequested ? `원료표 보기 · ${sourceFilterLabel(candidateSource)}${sourceReady ? '' : ' (확인 중 또는 불러오기 실패로 미적용)'}` : undefined
   function changeSourceFilter(value: IngredientSourceFilter) {

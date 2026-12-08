@@ -1,3 +1,4 @@
+import { useListExpansionFocus } from './list-expansion-focus'
 import { hasRepresentativePackageOnly } from './package-evidence'
 import { JourneyDialog, JourneyCopy, JourneyClearError } from './JourneyReview'
 import { clearJourneyRecords, hasJourneyWork, readJourneyRecords } from './journey-records'
@@ -308,7 +309,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [packageStatus, setPackageStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
   const packageRequest = useRef<AbortController | null>(null)
-  const moreResultsFocus = useRef<{ trigger: HTMLButtonElement; added: Set<string> } | null>(null)
   const pendingRestore = useRef<ListRestore | null>(null)
   const conditionApplyFocus = useRef(false)
   const conditionEditFocus = useRef(false)
@@ -815,16 +815,9 @@ export default function App() {
     trigger?.focus({ preventScroll: true })
   }, [editingConditions])
 
-  useLayoutEffect(() => {
-    const pending = moreResultsFocus.current
-    if (!pending) return
-    moreResultsFocus.current = null
-    if (document.activeElement !== pending.trigger && document.activeElement !== document.body) return
-    // Use rendered order because condition evidence can group results.
-    const result = Array.from(document.querySelectorAll<HTMLElement>('.research-result-card[data-product-id]'))
-      .find(item => pending.added.has(item.dataset.productId ?? ''))
-    result?.focus()
-  }, [visibleCount])
+  const queueMoreResultsFocus = useListExpansionFocus(
+    visibleCount, () => document.querySelectorAll<HTMLElement>('.research-result-card[data-product-id]'), row => row.focus(),
+  )
 
   useEffect(() => { if (!compareOpen) pendingAvoidanceOverview.current = false }, [compareOpen])
   useEffect(() => {
@@ -1167,12 +1160,7 @@ export default function App() {
   }
   function loadMore(event: MouseEvent<HTMLButtonElement>) {
     const nextCount = visibleCount + (mode === 'explore' ? 40 : 120)
-    // The newly shown cards are before the trigger in tab order. Only a
-    // non-pointer activation should advance focus into that new segment.
-    if (event.detail === 0) moreResultsFocus.current = {
-      trigger: event.currentTarget,
-      added: new Set(resultProducts.slice(visibleCount, nextCount).map(product => product.product_id)),
-    }
+    queueMoreResultsFocus(event, () => resultProducts.slice(visibleCount, nextCount).map(product => product.product_id))
     setVisibleCount(nextCount)
     replaceHistory(snapshot({ visibleCount: nextCount }))
   }

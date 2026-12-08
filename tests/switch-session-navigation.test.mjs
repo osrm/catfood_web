@@ -859,7 +859,7 @@ test('SWITCH candidate search scans the full evaluated pool and preserves compar
   assert.equal(searchRuns.length, runsBeforeSearch)
 })
 
-test('closing a filtered-out SWITCH candidate inspector falls back to candidate search focus without clearing state', async () => {
+test('SWITCH preserves choices when closing a filtered inspector or recovering a candidate package search', async () => {
   await renderApp()
   await reachResultsWithConditions()
 
@@ -892,6 +892,25 @@ test('closing a filtered-out SWITCH candidate inspector falls back to candidate 
   assert.equal(session().variantSelection.variantId, 'variant_current_1')
   assert.equal(session().change.feedType, '습식')
   assert.deepEqual(session().keep.officialTargets, ['indoor'])
+
+  await inputValue(searchInput, candidateA.canonical_name + ' 99kg')
+  const list = document.querySelector('.switch-candidate-list')
+  assert.equal(all('.switch-candidate-row').length, 0)
+  assert.match(list.textContent, /입력한 판매 규격을 확인하지 못했습니다/)
+  assert.doesNotMatch(list.textContent, /이름 검색 결과가 없습니다|먹이는 포장을/)
+  assert.doesNotMatch(document.querySelector('.switch-browse-count').textContent, /0개/)
+  const before = session()
+  await click(exactButton('용량 빼고 검색'))
+  assert.equal(searchInput.value, candidateA.canonical_name)
+  assert.equal(document.activeElement, searchInput)
+  assert.deepEqual(all('.switch-candidate-row').map(row => row.dataset.productId), [candidateA.product_id])
+  const next = session()
+  for (const field of ['currentProductId', 'variantSelection', 'change', 'keep', 'compareIds', 'candidateFeedTypes', 'candidateRecipeFamilies', 'candidateEnergy', 'candidateSource']) {
+    assert.deepEqual(next[field], before[field], field)
+  }
+  await inputValue(searchInput, '없는 후보 이름 99kg')
+  assert.match(list.textContent, /이름 검색 결과가 없습니다/)
+  assert.equal(exactButton('용량 빼고 검색'), undefined)
 })
 
 test('SWITCH list compare toggles directly, stays in sync with quick view/search, and excludes current food from the five-candidate cap', async () => {

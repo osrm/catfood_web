@@ -625,16 +625,17 @@ function incompletePackageSearch(products: CatalogProduct[], query: string, stat
   return name && lookupCatalog(products, name).length ? name : null
 }
 
-function PackageSearchRecovery({ status, onRetry, onNameOnly }: {
+function PackageSearchRecovery({ status, onRetry, onNameOnly, candidate = false }: {
   status: CatalogPackageStatus
   onRetry?: () => void
   onNameOnly: () => void
+  candidate?: boolean
 }) {
   const failed = status === 'error'
   return <div className="switch-state-message">
     <div role={failed ? 'alert' : 'status'}>
       <strong>{status === 'loaded' ? '입력한 판매 규격을 확인하지 못했습니다.' : failed ? '판매 규격을 불러오지 못했습니다.' : '판매 규격을 확인하고 있습니다.'}</strong>
-      <p>{status === 'loaded' ? '제품명으로 다시 찾은 뒤 먹이는 포장을 고를 수 있습니다.' : '규격이 맞는지는 아직 확인할 수 없습니다. 제품명만으로는 지금 검색할 수 있습니다.'}</p>
+      <p>{status === 'loaded' ? (candidate ? '용량만 빼고 후보 제품명으로 다시 찾을 수 있습니다.' : '제품명으로 다시 찾은 뒤 먹이는 포장을 고를 수 있습니다.') : '규격이 맞는지는 아직 확인할 수 없습니다. 제품명만으로는 지금 검색할 수 있습니다.'}</p>
     </div>
     {failed && onRetry ? <button className="state-retry" type="button" onClick={onRetry}>판매 규격 다시 불러오기</button> : null}
     <button className="state-retry" type="button" onClick={onNameOnly}>용량 빼고 검색</button>
@@ -1100,6 +1101,12 @@ export default function SwitchFlow({
     )
     return ordered.filter((item) => matchedIds.has(item.product.product_id))
   }, [browsedCandidates, candidateSearch, candidateSearchActive, candidateWithoutPackage, candidateBrowseActive, candidateFeedTypes, candidateRecipeFamilies])
+  const candidateNameOnly = useMemo(() => {
+    if (candidateWithoutPackage) return candidateWithoutPackage
+    if (packageStatus !== 'loaded' || nameMatchedCandidates.length) return null
+    const name = lookupQueryWithoutPackage(candidateSearch)
+    return name && lookupCatalog(browsedCandidates.map(item => item.product), name).length ? name : null
+  }, [candidateWithoutPackage, packageStatus, nameMatchedCandidates.length, candidateSearch, browsedCandidates])
   const unfilteredCandidates = useMemo(() => {
     if (!lowerEnergyActive || !currentProduct) return nameMatchedCandidates
     const kept = nameMatchedCandidates.filter(item => keepsLowerEnergyCandidate(currentProduct, item.product, currentEnergy, energy.byProduct.get(item.product.product_id)))
@@ -2326,7 +2333,7 @@ export default function SwitchFlow({
             </section> : null}
             {sourceFocusAllowed ? <IngredientSourceFilterPanel value={sourceReviewRequested ? candidateSource : 'off'} total={browsedCandidates.length} counts={sourceCounts} status={sourceRequestEnabled ? listReasons.status : 'loading'} displayed={searchedCandidates.length} onChange={changeSourceFilter} onRetry={listReasons.retry} /> : null}
             <div className="switch-candidate-heading">
-              <div><strong ref={candidateListHeadingRef} role="heading" aria-level={2} tabIndex={-1}>후보 제품</strong><span className="switch-browse-count" role="status">{candidateWithoutPackage ? null : candidateSummaryText}</span></div>
+              <div><strong ref={candidateListHeadingRef} role="heading" aria-level={2} tabIndex={-1}>후보 제품</strong><span className="switch-browse-count" role="status">{candidateNameOnly ? null : candidateSummaryText}</span></div>
               <div className="switch-candidate-search">
                 <input
                   ref={candidateSearchInputRef}
@@ -2355,10 +2362,10 @@ export default function SwitchFlow({
               </div> : null}
               {lowerEnergyActive && nameMatchedCandidates.length > 0 && unfilteredCandidates.length === 0 ? <div className="switch-state-message"><strong>이 범위에서 낮은 표기 열량의 후보를 찾지 못했습니다.</strong><span>검색어와 다른 조건은 그대로 두고 열량 좁히기만 해제할 수 있습니다.</span><button type="button" onClick={() => { setLowerEnergyFilter(false); candidateSearchInputRef.current?.focus() }}>열량 좁히기만 해제</button></div> : null}
               {candidates.length === 0 ? <div className="switch-state-message"><strong>조건에 맞는 후보가 없습니다.</strong><span>바꿀 점이나 유지할 점을 수정해 보세요.</span><button className="state-retry" type="button" onClick={() => { requestExplicitScroll('change'); updateSession((current) => ({ ...current, compareOpen: false, detailProductId: null, detailTab: 'overview', step: 'change' }), 'push', 'step') }}>조건 수정</button></div> : null}
-              {candidateWithoutPackage ? <PackageSearchRecovery status={packageStatus}
+              {candidateNameOnly ? <PackageSearchRecovery status={packageStatus} candidate
                 onRetry={onRetryPackages ? () => { candidateSearchInputRef.current?.focus(); onRetryPackages() } : undefined}
-                onNameOnly={() => { setCandidateSearch(candidateWithoutPackage); setVisibleCandidateCount(40); candidateSearchInputRef.current?.focus() }} /> : null}
-              {candidates.length > 0 && candidateSearchActive && !candidateWithoutPackage && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>{candidateBrowseActive ? '좁힌 범위에서 이름 검색 결과가 없습니다.' : '이름 검색 결과가 없습니다.'}</strong><span>{candidateBrowseActive ? '검색어를 유지하고 형태·레시피 좁히기만 해제할 수 있습니다.' : '검색어를 바꾸거나 지워 보세요.'}</span>{candidateBrowseActive ? <button type="button" onClick={() => clearCandidateBrowse(true)}>형태·레시피 좁히기만 해제</button> : null}</div> : null}
+                onNameOnly={() => { setCandidateSearch(candidateNameOnly); setVisibleCandidateCount(40); candidateSearchInputRef.current?.focus() }} /> : null}
+              {candidates.length > 0 && candidateSearchActive && !candidateNameOnly && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>{candidateBrowseActive ? '좁힌 범위에서 이름 검색 결과가 없습니다.' : '이름 검색 결과가 없습니다.'}</strong><span>{candidateBrowseActive ? '검색어를 유지하고 형태·레시피 좁히기만 해제할 수 있습니다.' : '검색어를 바꾸거나 지워 보세요.'}</span>{candidateBrowseActive ? <button type="button" onClick={() => clearCandidateBrowse(true)}>형태·레시피 좁히기만 해제</button> : null}</div> : null}
               {candidates.length > 0 && !candidateSearchActive && candidateBrowseActive && nameMatchedCandidates.length === 0 ? <div className="switch-state-message"><strong>선택한 표기의 후보가 없습니다.</strong><span>형태·레시피 좁히기만 해제하고 다른 조건은 유지할 수 있습니다.</span><button type="button" onClick={() => clearCandidateBrowse(true)}>형태·레시피 좁히기만 해제</button></div> : null}
               {ingredientAvoidTerms.length ? <>
                 {reviewedCandidates.length ? <section className="switch-candidate-group is-reviewed" aria-labelledby="switch-reviewed-heading">

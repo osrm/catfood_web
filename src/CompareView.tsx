@@ -1,4 +1,4 @@
-import { PACKAGE_COUNT_UNVERIFIED, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
+import { PACKAGE_COUNT_UNVERIFIED, evidencePackageScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
 import { IngredientCompositionValue } from './IngredientComposition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientDisclosureSummary, ingredientSourceScope, ingredientWordingExamples } from './ingredient-disclosure'
@@ -227,9 +227,7 @@ function detailContext(detail: CompareNutrition | CompareIngredients | undefined
   const market = detail.market_code === 'KR' ? '한국 판매 제품 자료' : detail.market_code ? `${countryNames.of(detail.market_code) ?? detail.market_code} 제품 자료` : ''
   let scope = detail.observation_scope === 'product' ? '제품 자료' : '자료 범위 미확인'
   if (detail.observation_scope === 'variant') {
-    const variant = detail.variant_id ? variants.find((item) => item.variant_id === detail.variant_id) ?? null : null
-    const size = variantSaleLabel(variant)
-    scope = size ? `${size} 제품에서 확인` : loading ? '포장 용량 확인 중' : failed ? '포장 용량 조회 실패' : '확인한 포장 용량 정보 없음'
+    scope = evidencePackageScope(detail.variant_id, variants, failed, loading)
   } else if (detail.observation_scope === 'formula') {
     scope = detail.is_current_resolved_formula ? '같은 배합으로 확인된 제품 자료' : '한국 판매 제품과 배합이 같은지 확인되지 않은 자료'
   }

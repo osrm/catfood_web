@@ -189,27 +189,54 @@ test('mobile CHANGE disclosure preserves advanced selection across collapse and 
   assert.equal(document.querySelector('.switch-change-additional-toggle').getAttribute('aria-expanded'), 'true', 'clearing values must not auto-fold the disclosure')
 })
 
-test('mobile CHANGE disclosure counts only advanced selections and retains desktop-only presentation contract', async () => {
-  const source = await import('node:fs/promises').then(({ readFile }) => Promise.all([
-    readFile(new URL('../src/SwitchFlow.tsx', import.meta.url), 'utf8'),
-    readFile(new URL('../src/switch-change-disclosure.css', import.meta.url), 'utf8'),
-    readFile(new URL('../src/switch-change-keep-editorial.css', import.meta.url), 'utf8'),
-    readFile(new URL('../src/switch-consumer-flow.css', import.meta.url), 'utf8'),
-  ]))
-  const [flow, css, editorial, refinement] = source
-  const helper = flow.slice(flow.indexOf('function additionalChangeLabels'), flow.indexOf('function buildConditions'))
-  for (const token of ['criteria.lifeStage', 'ingredientAvoidTerms', 'criteria.officialTargets', 'criteria.features', 'criteria.recipeFamilies', 'criteria.grainFree']) {
-    assert.match(helper, new RegExp(token.replace('.', '\\.')))
+test('mobile CHANGE disclosure counts only advanced choices and keeps mobile and desktop choices in sync', async () => {
+  const current = product('current', 'Current food')
+  const initialSession = {
+    ...app.createInitialSwitchSession(),
+    currentProductId: current.product_id,
+    variantSelection: { kind: 'unknown', variantId: null },
+    step: 'change',
+    change: {
+      feedType: '',
+      lifeStage: 'kitten',
+      officialTargets: ['indoor'],
+      features: ['digestive'],
+      recipeFamilies: ['fish'],
+      grainFree: true,
+    },
+    ingredientAvoidTerms: ['chicken'],
   }
-  assert.doesNotMatch(helper, /changeBrand|criteria\.feedType/)
-  assert.match(css, /@media \(max-width: 760px\)/)
-  assert.match(css, /\.switch-change-desktop-criteria \{\s*display: none;/)
-  assert.match(flow, /!changeAdditionalOpen && changeAdditionalLabels\.length > 0/)
-  assert.match(flow, /switch-decision-step-layout/)
-  assert.match(flow, /switch-inline-keep/)
-  assert.match(flow, /그대로 두고 싶은 점/)
-  assert.match(editorial, /\.switch-decision-step-layout \.switch-choice \{[\s\S]*?min-height:\s*44px/)
-  assert.match(editorial, /\.switch-decision-step-layout \.switch-primary-action,[\s\S]*?min-height:\s*48px/)
-  const decisionRules = (refinement.match(/[^{}]*switch-decision-step-layout[^{}]*\{[^{}]*\}/g) ?? []).join('\n')
-  assert.doesNotMatch(css + editorial + decisionRules, /position:\s*(?:fixed|sticky)/)
+  const candidate = product('candidate', 'Candidate', {
+    brand: 'Other Brand', feed_type: '습식', recipe_families: ['fish'],
+  })
+  await act(async () => root.render(createElement(Harness, { initialSession, products: [current, candidate] })))
+
+  const mobile = document.querySelector('.switch-change-mobile-criteria')
+  const desktop = document.querySelector('.switch-change-desktop-criteria')
+  const toggle = all('button[aria-controls][aria-expanded]').find(node => node.textContent.includes('추가 변경 조건'))
+  assert.ok(toggle)
+  const content = document.getElementById(toggle.getAttribute('aria-controls'))
+  assert.ok(mobile.contains(content))
+  assert.equal(content.hidden, false)
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  for (const scope of [content, desktop]) {
+    for (const label of ['키튼', '실내묘', '소화', '생선 레시피']) {
+      assert.equal(exactButton(label, scope)?.getAttribute('aria-pressed'), 'true', label)
+    }
+  }
+
+  await click(exactButton('다른 브랜드로 보기', mobile))
+  await click(exactButton('습식', mobile))
+  assert.equal(exactButton('다른 브랜드로 보기', desktop).getAttribute('aria-pressed'), 'true')
+  assert.equal(exactButton('습식', desktop).getAttribute('aria-pressed'), 'true')
+  assert.match(toggle.textContent, /6개 선택/)
+  assert.ok(all('h2').some(heading => heading.textContent === '그대로 두고 싶은 점'))
+  assert.equal(mobile.querySelector('.switch-change-additional-summary'), null)
+  await click(toggle)
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(content.hidden, true)
+  const summary = mobile.querySelector('.switch-change-additional-summary').textContent
+  for (const label of [/키튼/, /피함 · 닭/, /실내묘/, /소화/, /생선/, /Grain-Free 표기/]) assert.match(summary, label)
+  assert.doesNotMatch(summary, /브랜드|습식/)
+
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from './vite-ssr-test-build.mjs'
@@ -168,27 +168,85 @@ afterEach(async () => {
   globalThis.fetch = nativeFetch
 })
 
-test('explicit navigation remains owned by SwitchFlow and never installs global navigation observers', async () => {
-  const [flow, main, scrollHelper] = await Promise.all([
-    readFile('src/SwitchFlow.tsx', 'utf8'),
-    readFile('src/main.tsx', 'utf8'),
-    readFile('src/switch-explicit-navigation-scroll.ts', 'utf8'),
-  ])
+test('explicit SWITCH navigation resets scroll without affecting unrelated input or history', async () => {
+  const current = product('scroll_current', '현재 사료')
+  const candidate = product('scroll_candidate', '비교 후보')
+  const products = [current, candidate]
+  const initial = {
+    ...app.createInitialSwitchSession(),
+    currentProductId: current.product_id,
+    variantSelection: { kind: 'unknown', variantId: null },
+    noChangeIntent: true,
+    step: 'change',
+  }
+  function Harness() {
+    const [session, setSession] = useState(initial)
+    return createElement(app.SwitchFlow, {
+      products,
+      loading: false,
+      error: null,
+      session,
+      onSessionChange: (update) => setSession(value => typeof update === 'function' ? update(value) : update),
+      onHome: () => {},
+      onModeChange: () => {},
+      onRetryCatalog: () => {},
+    })
+  }
+  const click = async (prefix) => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim().startsWith(prefix))
+    assert.ok(button, prefix)
+    await act(async () => button.click())
+  }
+  const owner = document.documentElement
+  window.history.scrollRestoration = 'manual'
+  root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(createElement(Harness)))
+  drainActiveFrames()
+  owner.scrollTop = 610
+  await click('← 현재 사료와 포장')
+  assert.ok(document.querySelector('.switch-sku-list'))
+  assert.equal(owner.scrollTop, 0)
+  drainActiveFrames()
 
-  assert.match(flow, /useLayoutEffect/)
-  assert.match(flow, /requestExplicitScroll\('results'\)/)
-  assert.match(flow, /requestExplicitScroll\('compare'\)/)
-  assert.match(flow, /requestExplicitScroll\(nextStep, Boolean\(onHistoryBack\)\)/)
-  assert.match(flow, /settle: SwitchExplicitScrollSettleHandle \| null/)
-  assert.match(flow, /cancelSwitchExplicitScrollSettle\(pending\.settle\)/)
-  assert.match(flow, /useEffect\(\(\) => \(\) => releasePendingExplicitScroll\(\), \[\]\)/)
+  owner.scrollTop = 370
+  await click('사용 규격을 모르겠어요')
+  assert.ok(document.querySelector('.switch-no-change'))
+  assert.equal(owner.scrollTop, 0)
+  drainActiveFrames()
 
-  assert.doesNotMatch(main, /installSwitchExplicitNavigationScroll/)
-  assert.match(main, /document\.addEventListener\('scroll', syncCompareScroll, true\)/)
-  assert.doesNotMatch(scrollHelper, /MutationObserver/)
-  assert.doesNotMatch(scrollHelper, /addEventListener\(['"]click/)
-  assert.doesNotMatch(scrollHelper, /textContent|switch-step-header h1/)
-  assert.doesNotMatch(scrollHelper, /scrollRestoration\s*=/)
+  owner.scrollTop = 420
+  await click('후보 제품 보기')
+  assert.ok(document.querySelector('.switch-candidate-list'))
+  assert.equal(owner.scrollTop, 0)
+  drainActiveFrames()
+
+  const outside = document.createElement('button')
+  outside.textContent = '후보 제품 보기'
+  document.body.append(outside)
+  owner.scrollTop = 312
+  outside.click()
+  window.dispatchEvent(new window.PopStateEvent('popstate'))
+  drainActiveFrames()
+  assert.equal(owner.scrollTop, 312)
+  // Load the deferred comparison once before isolating the scroll action.
+  const add = document.querySelector('button[data-switch-compare-product-id="scroll_candidate"]')
+  assert.ok(add)
+  await act(async () => add.click())
+  await click('현재 사료와 비교')
+  for (let attempt = 0; !document.querySelector('.compare-stage') && attempt < 50; attempt++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  }
+  assert.ok(document.querySelector('.compare-stage'))
+  drainActiveFrames()
+  await click('← 후보 목록으로')
+  assert.ok(document.querySelector('.switch-candidate-list'))
+  drainActiveFrames()
+  owner.scrollTop = 281
+  await click('현재 사료와 비교')
+  assert.ok(document.querySelector('.compare-stage'))
+  assert.equal(owner.scrollTop, 0)
+  drainActiveFrames()
+  assert.equal(window.history.scrollRestoration, 'manual')
 })
 
 test('step identifiers reset the actual mobile document owner', () => {

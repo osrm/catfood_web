@@ -121,60 +121,49 @@ export function writeJourneyRecords(value: JourneyRecords, requireStorage = fals
   return saved
 }
 
-// A failed replacement keeps the previous report in view and in storage.
-export function saveConfirmedSwitch(value: JourneyRecords, change: ConfirmedSwitch): 'stored' | 'memory' | 'blocked' {
-  const next = { ...value, confirmedSwitch: change }
-  if (persistJourneyRecords(next)) {
-    memory = next
-    return 'stored'
-  }
-  if (value.confirmedSwitch) return 'blocked'
-  // The first report can remain in the current page with an explicit warning.
+type JourneyUpdateStatus = 'stored' | 'memory' | 'blocked'
+
+// An operation decides when a memory-only fallback cannot revive or replace a saved record.
+function updateJourneyRecords(next: JourneyRecords, canKeepInMemory: () => boolean): JourneyUpdateStatus {
+  if (writeJourneyRecords(next, true)) return 'stored'
+  if (!canKeepInMemory()) return 'blocked'
   memory = next
   unstoredChanges = true
   return 'memory'
+}
+
+// A failed replacement keeps the previous report in view and in storage.
+// The first report can remain in the current page with an explicit warning.
+export function saveConfirmedSwitch(value: JourneyRecords, change: ConfirmedSwitch): JourneyUpdateStatus {
+  return updateJourneyRecords({ ...value, confirmedSwitch: change }, () => !value.confirmedSwitch)
 }
 
 // A deletion must not look complete while a saved report could reappear.
 // Never remove the entire key: it also holds the shortlist and notes.
-export function removeConfirmedSwitch(value: JourneyRecords): 'stored' | 'memory' | 'blocked' {
-  const next = { ...value, confirmedSwitch: undefined }
-  if (persistJourneyRecords(next)) {
-    memory = next
-    return 'stored'
-  }
-  try {
-    const raw = sessionStorage.getItem(KEY)
-    if (raw !== null) {
+export function removeConfirmedSwitch(value: JourneyRecords): JourneyUpdateStatus {
+  return updateJourneyRecords({ ...value, confirmedSwitch: undefined }, () => {
+    try {
+      const raw = sessionStorage.getItem(KEY)
+      if (raw === null) return true
       const stored: unknown = JSON.parse(raw)
-      if (!stored || typeof stored !== 'object' || Array.isArray(stored)
-        || ('confirmedSwitch' in stored && stored.confirmedSwitch != null)) return 'blocked'
-    }
-  } catch { return 'blocked' }
-  // The only copy of the feeding change is in this page.
-  memory = next
-  unstoredChanges = true
-  return 'memory'
+      return Boolean(stored && typeof stored === 'object' && !Array.isArray(stored)
+        && !('confirmedSwitch' in stored && stored.confirmedSwitch != null))
+    } catch { return false }
+  })
 }
 
 // A recorded candidate must remain retryable if its deletion could not be stored.
-export function removeRetainedCandidate(value: JourneyRecords, id: string): { status: 'stored' | 'memory' | 'blocked'; records: JourneyRecords } {
+export function removeRetainedCandidate(value: JourneyRecords, id: string): { status: JourneyUpdateStatus; records: JourneyRecords } {
   const next = { ...value, retained: value.retained.map(row => row.id === id ? { ...row, active: false, revision: row.revision + 1 } : row) }
-  if (persistJourneyRecords(next)) {
-    memory = next
-    return { status: 'stored', records: next }
-  }
-  try {
-    const raw = sessionStorage.getItem(KEY)
-    if (raw !== null) {
+  const status = updateJourneyRecords(next, () => {
+    try {
+      const raw = sessionStorage.getItem(KEY)
+      if (raw === null) return true
       const rows: unknown = JSON.parse(raw)?.retained
-      if (!Array.isArray(rows) || rows.some(row => row?.id === id && row.active === true)) return { status: 'blocked', records: value }
-    }
-  } catch { return { status: 'blocked', records: value } }
-  // The active candidate only exists in this page.
-  memory = next
-  unstoredChanges = true
-  return { status: 'memory', records: next }
+      return Array.isArray(rows) && !rows.some(row => row?.id === id && row.active === true)
+    } catch { return false }
+  })
+  return { status, records: status === 'blocked' ? value : next }
 }
 
 export function clearJourneyRecords(): boolean {

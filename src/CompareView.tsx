@@ -1,3 +1,4 @@
+import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
 import { PACKAGE_COUNT_UNVERIFIED, evidencePackageScope, hasRepresentativePackageOnly, representativePackageLabel, variantSaleLabel } from './package-evidence'
 import PublicLinkCopy from './PublicLinkCopy'
@@ -815,13 +816,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
     if (focus) tabRefs.current[TABS.findIndex(([key]) => key === next)]?.focus()
   }
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next = index
-    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length
-    else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = TABS.length - 1
-    else return
-    event.preventDefault(); selectTab(TABS[next][0], true)
+    const next = nextHorizontalTabIndex(event.key, index, TABS.length)
+    if (next === null) return
+    event.preventDefault()
+    selectTab(TABS[next][0], true)
   }
 
   const productIds = useMemo(() => items.map((item) => item.product.product_id), [items])

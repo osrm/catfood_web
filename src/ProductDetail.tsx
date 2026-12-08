@@ -1,3 +1,4 @@
+import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS } from './catalog-criteria-labels'
 import { evidencePackageScope, packageCountConflicts, variantSaleLabel, variantSizeLabel } from './package-evidence'
 import { IngredientCompositionValue } from './IngredientComposition'
@@ -311,12 +312,8 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
     onTabChange?.(next)
   }
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next = index
-    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length
-    else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = TABS.length - 1
-    else return
+    const next = nextHorizontalTabIndex(event.key, index, TABS.length)
+    if (next === null) return
     event.preventDefault()
     selectTab(TABS[next][0], true)
   }

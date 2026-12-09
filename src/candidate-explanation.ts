@@ -2,6 +2,7 @@ import type { CatalogProduct, ExploreEnergy, ListIngredientSource } from './api'
 import { splitIngredientText } from './ingredient-composition'
 import { ingredientAvoidanceWording, ingredientDisclosureReading, ingredientSourceScope, ingredientWordingExamples, oilIngredientEntries } from './ingredient-disclosure'
 import { energyText, usableEnergy } from './energy-refine'
+import { supportsEnergyComparison } from './nutrition-reading'
 import { energyVariantId } from './switch-energy'
 
 export type CandidateExplanation = { kept: string[]; differences: string[]; unknowns: string[]; references: string[]; ingredientLabelExample?: string }
@@ -94,7 +95,7 @@ export function candidateExplanation({ current, candidate, conditions, focus, be
     const marketKnown = (row?: ExploreEnergy) => Boolean(row && (row.supplemental_nutrition_fields?.includes('energy') ? row.supplemental_market_code === 'KR' || row.supplemental_is_current_resolved_formula : row.market_code === 'KR' || row.is_current_resolved_formula))
     if (energyStatus === 'closed') unknowns.push('열량 보기가 닫혀 있어 차이를 표시하지 않습니다.')
     else if (energyStatus !== 'loaded') unknowns.push(energyStatus === 'error' ? '열량 자료 조회 실패로 현재 사료와의 차이는 미확인입니다.' : '표기 열량을 확인 중입니다.')
-    else if (!['건식', '습식', '동결건조'].includes(current.feed_type ?? '') || current.feed_type !== candidate.feed_type) unknowns.push('사료 형태가 다르거나 미확인이므로 열량 수치를 직접 비교하지 않았습니다.')
+    else if (!supportsEnergyComparison(current.feed_type) || current.feed_type !== candidate.feed_type) unknowns.push('사료 형태가 다르거나 미확인이므로 열량 수치를 직접 비교하지 않았습니다.')
     else if (before == null || after == null || !marketKnown(beforeEnergy) || !marketKnown(afterEnergy)) unknowns.push('현재 사료 또는 후보의 열량·자료 적용 범위 미확인으로 차이를 판단할 수 없습니다.')
     else {
       const line = `표기 열량 · ${energyText(before)} → ${energyText(after)}`

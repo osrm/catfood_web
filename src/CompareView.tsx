@@ -10,7 +10,7 @@ import { CatalogIngredientNotice, useCatalogIngredients, type CatalogIngredientL
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SwitchDetailNavigation } from './ProductDetail'
 import ProductDetailRoute from './ProductDetailRoute'
-import { BASIS_NUTRIENT_LABELS, supplementalNutritionFieldLabels, energyReferenceNote, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix } from './nutrition-reading'
+import { BASIS_NUTRIENT_LABELS, supplementalNutritionFieldLabels, energyReferenceNote, formatNutritionAmount, nutritionInterpretationNote, nutritionNutrientLabel, nutritionUnitSuffix, supportsEnergyComparison } from './nutrition-reading'
 import {
   fetchCompareIngredients,
   fetchCompareNutrition,
@@ -1291,7 +1291,7 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
 
   function energyDifference(productId: string) {
     if (nutritionLoading || currentNutritionLoading || activeNutritionError || activeCurrentNutritionError || !currentProduct || currentNutrition?.product_id !== currentProduct.product_id) return null
-    if (!['건식', '습식', '동결건조'].includes(currentProduct.feed_type ?? '') || items.find(item => item.product.product_id === productId)?.product.feed_type !== currentProduct.feed_type) return null
+    if (!supportsEnergyComparison(currentProduct.feed_type) || items.find(item => item.product.product_id === productId)?.product.feed_type !== currentProduct.feed_type) return null
     return <CurrentEnergyDifference current={currentNutrition} candidate={nutritionByProduct.get(productId)} />
   }
 

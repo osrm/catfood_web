@@ -1,5 +1,10 @@
 import type { ExploreEnergy } from './api'
 
+const COMPARABLE_ENERGY_FEED_TYPES: readonly string[] = ['건식', '습식', '동결건조']
+export function supportsEnergyComparison(feedType: string | null | undefined) {
+  return COMPARABLE_ENERGY_FEED_TYPES.includes(feedType ?? '')
+}
+
 export type NutritionField = 'energy' | 'protein' | 'fat' | 'fiber' | 'moisture' | 'ash' | 'additional_nutrients'
 
 export const BASIS_NUTRIENT_LABELS: Readonly<Record<string, string>> = { protein: '단백질', fat: '지방', fiber: '조섬유', moisture: '수분', ash: '조회분' }

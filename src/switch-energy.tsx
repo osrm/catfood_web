@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchExploreEnergy, fetchEnergyPackages, type CatalogProduct, type ExploreEnergy, type EnergyPackage } from './api'
 import { energyAmount, energyText, usableEnergy } from './energy-refine'
-import { energyReferenceNote } from './nutrition-reading'
+import { energyReferenceNote, supportsEnergyComparison } from './nutrition-reading'
 import { variantSaleLabel } from './package-evidence'
 
 export function useSwitchEnergy(enabled: boolean) {
@@ -48,13 +48,13 @@ export function useEnergyPackages(rows: Array<ExploreEnergy | undefined>) {
 }
 
 export function switchEnergyDifference(current: CatalogProduct, candidate: CatalogProduct, baseline?: ExploreEnergy, row?: ExploreEnergy) {
-  if (!['건식', '습식', '동결건조'].includes(current.feed_type ?? '') || candidate.feed_type !== current.feed_type) return null
+  if (!supportsEnergyComparison(current.feed_type) || candidate.feed_type !== current.feed_type) return null
   const before = usableEnergy(baseline), after = usableEnergy(row)
   return before == null || after == null ? null : Number((after - before).toPrecision(12))
 }
 
 export function keepsLowerEnergyCandidate(current: CatalogProduct, candidate: CatalogProduct, baseline?: ExploreEnergy, row?: ExploreEnergy) {
-  if (candidate.feed_type && ['건식', '습식', '동결건조'].includes(candidate.feed_type) && candidate.feed_type !== current.feed_type) return false
+  if (supportsEnergyComparison(candidate.feed_type) && candidate.feed_type !== current.feed_type) return false
   const difference = switchEnergyDifference(current, candidate, baseline, row)
   return difference == null || difference < 0
 }

@@ -93,6 +93,7 @@ jobs:
           qa/switch-results-candidate-review.mjs
           qa/selection-journeys-review.mjs
           qa/rest-failure-details.mjs
+          qa/read-only-fetch.mjs
           qa/startup-and-ingredient-reasons.mjs
           qa/ingredient-disclosure-live-review.mjs
           qa/reason-led-switch-review.mjs

@@ -91,6 +91,13 @@ Pages workflow는 이 public repository만 checkout/build하며 private `catfood
 
 ### GitHub Actions에서 막힌 위치 찾기
 
-1. **PR 검사:** 해당 PR의 Checks에서 최신 커밋을 확인한다. `queued`는 실행 대기다. `failure`라면 처음 실패한 단계의 로그와 Artifacts의 실패 화면 또는 `report.json`을 확인한다. 예를 들어 [SWITCH 브라우저 검사](.github/workflows/switch-results-candidate-review.yml)의 `ingredient-source-consistency`에는 원료 조회의 HTTP 상태가 남는다. 화면을 기다리다 실패했어도 API가 500을 반환했다면 테스트를 빼기 전에 조회 실패부터 확인한다.
+1. **PR 검사:** 해당 PR의 Checks에서 최신 커밋을 확인한다. `queued`는 실행 대기다. 실패했다면 먼저 실패한 단계 이름을 확인하고, 아래 Artifacts의 `report.json`에서 `sourceSha`가 검사한 커밋과 같은지 확인한다.
+
+   | [SWITCH 브라우저 검사](.github/workflows/switch-results-candidate-review.yml) 단계 | 확인할 Artifacts |
+   | --- | --- |
+   | Ingredient source consistency QA | `ingredient-source-consistency` |
+   | Selected ingredient verdict priority QA | `ingredient-verdict-priority-review` |
+
+   화면 요소를 기다리다 실패했다면 같은 화면 폭의 실패 요청을 먼저 본다. 실패 응답 목록(`requests` 또는 `failedResponses`)에서 `statementTimeout: true`와 HTTP 500·`57014`가 함께 기록되면 조회 제한 시간 초과를 뜻한다. 의도적으로 주입한 `intentional_fixture_outage`와 구분한다. API가 정상 응답했는데도 같은 화면 요소나 문구가 틀리면 테스트를 다시 돌리는 대신 코드와 검증 조건을 확인한다.
 2. **공개 배포:** PR 검사가 통과해도 사이트 배포가 끝난 것은 아니다. [Pages Preview](.github/workflows/pages.yml)에서 병합된 `main` 커밋의 실행을 찾아 `build`와 `deploy` 결과를 본 뒤 공개 사이트를 확인한다.
 3. **워크플로우와 실행 기록:** Actions에 남아 있는 과거 실행은 현재 검사 개수와 별개다. 각 검사의 정의는 [워크플로우 파일](.github/workflows/)에서 확인한다.

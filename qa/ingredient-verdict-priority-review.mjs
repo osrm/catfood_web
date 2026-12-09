@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { captureRestFailureDetails } from './rest-failure-details.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core')
@@ -8,6 +9,7 @@ const reviewedProduct = 'product_2bd53155d56271cf', unresolved = 'product_e7eb6b
 const report = { sourceSha: process.env.CANDIDATE_SHA, base: BASE, realPublicData: true, views: [], errors: [], failedRequests: [], failedResponses: [], ingredientRetries: [], blockedWrites: [] }
 await mkdir(OUT, { recursive: true })
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
+const responseReads = []
 let page
 try {
  for (const width of [390, 768, 1440]) {
@@ -17,7 +19,13 @@ try {
    window.fetch=(input,options)=>{ const method=String(options?.method??(input instanceof Request?input.method:'GET')).toUpperCase(); if(!['GET','HEAD','OPTIONS'].includes(method)){window.__blockedWrites.push({method,url:String(input)});return Promise.reject(new Error('Read-only review blocked write'))}return original(input,options) }
   })
   page=await context.newPage()
-  page.on('response',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/rest/v1/')&&r.status()>=400)report.failedResponses.push({width,path,status:r.status()})})
+  page.on('response',response=>{
+   const {pathname:path}=new URL(response.url())
+   if(!path.startsWith('/rest/v1/')||response.status()<400)return
+   const failure={width,path,status:response.status()}
+   report.failedResponses.push(failure)
+   responseReads.push(captureRestFailureDetails(response,failure))
+  })
   let injected=false
   if(width===Number(process.env.QA_INJECT_INGREDIENT_FAILURE||0))await page.route('**/rest/v1/effective_product_catalog_summary?*',async route=>{
    const url=new URL(route.request().url())
@@ -118,5 +126,5 @@ try {
  }
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.blockedWrites,[])
 }catch(error){report.failure=String(error);if(page&&!page.isClosed()){report.failureText=await page.locator('body').innerText();await page.screenshot({path:`${OUT}/failure.png`,fullPage:true})}throw error}
-finally{await browser.close();await writeFile(`${OUT}/report.json`,JSON.stringify(report,null,2))}
+finally{await Promise.allSettled(responseReads);await browser.close();await writeFile(`${OUT}/report.json`,JSON.stringify(report,null,2))}
 console.log(JSON.stringify({views:report.views.length,errors:report.errors,failedRequests:report.failedRequests,failedResponses:report.failedResponses,ingredientRetries:report.ingredientRetries,blockedWrites:report.blockedWrites}))

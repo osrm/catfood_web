@@ -1,3 +1,4 @@
+import ProductEvidenceImage from './ProductEvidenceImage'
 import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionListLabel } from './catalog-criteria-labels'
@@ -374,19 +375,23 @@ function IngredientSourceDisclosure({ row, context }: { row: CompareIngredients 
   </CompareDisclosure>
 }
 
+function CompareProductImage({ product }: { product: CatalogProduct }) {
+  return <ProductEvidenceImage src={product.display_image_url} placeholderClassName="compare-image-placeholder" />
+}
+
 function ProductHead({ item, onRemove, onDetail, roleLabel }: { item: CompareItem; onRemove: () => void; onDetail: () => void; roleLabel?: string }) {
   const product = item.product
   return <div className="compare-product-head">
     <button className="compare-remove" type="button" onClick={onRemove} aria-label={`${product.canonical_name} 비교에서 제거`}>×</button>
     {roleLabel ? <span className="compare-column-role">{roleLabel}</span> : null}
-    <div className="compare-product-identity">{product.display_image_url ? <img src={product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}<div className="compare-product-copy"><span>{product.brand}</span><strong>{product.canonical_name}</strong><small>판매 규격 · {representativePackageLabel(product)}</small></div></div>
+    <div className="compare-product-identity"><CompareProductImage product={product} /><div className="compare-product-copy"><span>{product.brand}</span><strong>{product.canonical_name}</strong><small>판매 규격 · {representativePackageLabel(product)}</small></div></div>
     <button className="compare-detail-link" type="button" data-compare-detail={product.product_id} onClick={onDetail}>상세 보기 →</button>
   </div>
 }
 function CurrentProductHead({ product, variantText, evidenceNote }: { product: CatalogProduct; variantText?: string; evidenceNote?: ReactNode }) {
   return <div className="compare-product-head compare-current-product-head">
     <span className="compare-column-role">현재 사료 · 기준</span>
-    <div className="compare-product-identity">{product.display_image_url ? <img src={product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}<div className="compare-product-copy"><span>{product.brand}</span><strong>{product.canonical_name}</strong><small>사용 규격 · {variantText || '사용 규격 모름'}</small>{evidenceNote ? <small className="compare-current-nutrition-evidence">{evidenceNote}</small> : null}<small>판매 규격 · {representativePackageLabel(product)}</small></div></div>
+    <div className="compare-product-identity"><CompareProductImage product={product} /><div className="compare-product-copy"><span>{product.brand}</span><strong>{product.canonical_name}</strong><small>사용 규격 · {variantText || '사용 규격 모름'}</small>{evidenceNote ? <small className="compare-current-nutrition-evidence">{evidenceNote}</small> : null}<small>판매 규격 · {representativePackageLabel(product)}</small></div></div>
   </div>
 }
 function MobileProductHead({ role, product, variantText, ingredientVerdict, onDetail, onRemove }: {
@@ -481,7 +486,7 @@ function MobileTwoProductHeads({ items, onDetail, onRemove }: { items: CompareIt
       const nameId = `compare-mobile-two-product-name-${index + 1}-${product.product_id}`
       return <article className="compare-mobile-two-product-head" key={product.product_id} aria-labelledby={nameId}>
         <div className="compare-mobile-two-product-identity">
-          {product.display_image_url ? <img src={product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}
+          <CompareProductImage product={product} />
           <div className="compare-mobile-two-product-meta">
             <span className="compare-mobile-two-product-slot">제품 {index + 1}</span>
             <span className="compare-mobile-two-product-brand">{product.brand}</span>
@@ -570,7 +575,7 @@ function MobileTwoProductNutrition({
       <thead className="compare-mobile-two-product-key">
         <tr className="compare-nutrition-photos">
           {items.map((item, index) => <td key={item.product.product_id} headers={`compare-mobile-two-product-column-${index + 1}-${item.product.product_id}`}>
-            {item.product.display_image_url ? <img src={item.product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}
+            <CompareProductImage product={item.product} />
           </td>)}
         </tr>
         <tr>
@@ -1463,10 +1468,10 @@ export default function CompareView({ ingredientConditionsPending = false, ingre
             <thead className="compare-mobile-two-product-key">
               <tr className="compare-nutrition-photos">
                 <td headers="compare-mobile-switch-current">
-                  {currentProduct.display_image_url ? <img src={currentProduct.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}
+                  <CompareProductImage product={currentProduct} />
                 </td>
                 <td headers="compare-mobile-switch-candidate">
-                  {mobileCandidate.product.display_image_url ? <img src={mobileCandidate.product.display_image_url} alt="" /> : <div className="compare-image-placeholder">이미지 없음</div>}
+                  <CompareProductImage product={mobileCandidate.product} />
                 </td>
               </tr>
               <tr>

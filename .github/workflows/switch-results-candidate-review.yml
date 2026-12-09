@@ -23,6 +23,7 @@ on:
       - 'src/ingredient-questions.css'
       - 'src/IngredientComposition.tsx'
       - 'src/ProductDetail.tsx'
+      - 'src/ProductEvidenceImage.tsx'
       - 'src/JourneyDialog.tsx'
       - 'src/JourneyReview.tsx'
       - 'src/journey-records.ts'

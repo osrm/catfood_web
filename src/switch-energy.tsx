@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchExploreEnergy, fetchEnergyPackages, type CatalogProduct, type ExploreEnergy, type EnergyPackage } from './api'
 import { energyAmount, energyText, usableEnergy } from './energy-refine'
-import { energyReferenceNote } from './nutrition-reading'
+import { energyReferenceNote, nutritionEvidenceSource } from './nutrition-reading'
 import { variantSaleLabel } from './package-evidence'
 
 export function useSwitchEnergy(enabled: boolean) {
@@ -21,13 +21,10 @@ export function useSwitchEnergy(enabled: boolean) {
   return { byProduct, status, retry: () => setRetry(value => value + 1) }
 }
 
-function energyScope(row?: ExploreEnergy) {
-  return row?.supplemental_nutrition_fields?.includes('energy') ? row.supplemental_observation_scope : row?.observation_scope
-}
-
 export function energyVariantId(row?: ExploreEnergy) {
   // The API has no supplemental variant ID; the primary panel ID cannot identify that source.
-  return energyScope(row) === 'variant' && !row?.supplemental_nutrition_fields?.includes('energy') ? row?.variant_id : null
+  const { scope, supplemental } = nutritionEvidenceSource(row, 'energy')
+  return scope === 'variant' && !supplemental ? row?.variant_id : null
 }
 
 export function useEnergyPackages(rows: Array<ExploreEnergy | undefined>) {
@@ -63,8 +60,7 @@ export function EnergyEvidence({ row, packages, packageStatus, currentVariantId 
   row?: ExploreEnergy; packages: Map<string, EnergyPackage>; packageStatus: string; currentVariantId?: string | null
 }) {
   if (!row || energyAmount(row) == null) return null
-  const scope = energyScope(row)
-  const market = row.supplemental_nutrition_fields?.includes('energy') ? row.supplemental_market_code : row.market_code
+  const { scope, market } = nutritionEvidenceSource(row, 'energy')
   const variantId = energyVariantId(row)
   const found = variantId ? packages.get(variantId) : undefined
   const label = found?.product_id === row.product_id ? variantSaleLabel(found) : null

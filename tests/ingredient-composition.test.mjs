@@ -188,12 +188,20 @@ test('confirmation questions ask about unspecified species without asserting abs
  assert.equal(app.validIngredientQuestions({source:'source',items:Array(6).fill('question')}),false)
  assert.equal(app.validIngredientQuestions({source:'source',items:[' '.repeat(5)]}),false)
 })
-test('groups actual meat, fat and flavor separately instead of treating every species as a recipe',()=>{
- assert.deepEqual(app.ingredientComposition(source(['육분(닭, 오리)','동물성유지(돼지, 닭, 오리)','유도단백질(닭, 칠면조)','천연향(닭간/생선)'])),{protein:['닭','오리','칠면조'],fats:['닭','오리','돼지'],eggsDairy:[],flavor:['닭','생선']})
+const emptyComposition = {protein:[],fats:[],eggsDairy:[],flavor:[]}
+test('ingredient composition preserves source roles and does not infer finer species', () => {
+ const cases = [
+  ['mixed source', ['육분(닭, 오리)','동물성유지(돼지, 닭, 오리)','유도단백질(닭, 칠면조)','천연향(닭간/생선)'], {protein:['닭','오리','칠면조'],fats:['닭','오리','돼지'],flavor:['닭','생선']}],
+  ['oil and flavor are not meat', ['Salmon Oil','Natural Chicken Flavor','Dried Whole Egg'], {fats:['연어'],eggsDairy:['계란'],flavor:['닭']}],
+  ['generic sources stay generic', ['Poultry meal','Fish meal','Animal Fat'], {protein:['가금류','생선'],fats:['동물성 지방']}],
+  ['compound oil, eggshell and plant', ['생 통우럭(5%)','농어','명태유(5%)','가금 지방','계란껍질','Milk Thistle'], {protein:['우럭','농어'],fats:['폴락','가금류'],eggsDairy:['계란 껍데기']}],
+ ]
+ for (const [label, names, expected] of cases) {
+  assert.deepEqual(app.ingredientComposition(source(names)), {...emptyComposition,...expected}, label)
+ }
+ assert.deepEqual(app.ingredientComposition(source(['고등어 (Mackerel Meat) 71%'])).protein, ['고등어'], 'named fish remains specific')
 })
-test('oil-only and flavor-only animals do not become meat sources',()=>{
- assert.deepEqual(app.ingredientComposition(source(['Salmon Oil','Natural Chicken Flavor','Dried Whole Egg'])),{protein:[],fats:['연어'],eggsDairy:['계란'],flavor:['닭']})
-})
+
 test('Korean tuna oil is an oil source in both structured names and original label text', () => {
   const ingredients = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
   for (const row of [source(ingredients), source([], ingredients.join(', '))]) {
@@ -206,25 +214,17 @@ test('Korean tuna oil is an oil source in both structured names and original lab
   assert.deepEqual(app.ingredientComposition(source(['참치유 향료'])), { protein: [], fats: [], eggsDairy: [], flavor: ['참치'] })
 })
 
-test('generic poultry/fish and unspecified animal fat are not narrowed to species',()=>{
- assert.deepEqual(app.ingredientComposition(source(['Poultry meal','Fish meal','Animal Fat'])),{protein:['가금류','생선'],fats:['동물성 지방'],eggsDairy:[],flavor:[]})
- assert.deepEqual(app.ingredientComposition(source(['고등어 (Mackerel Meat) 71%'])).protein,['고등어'])
-})
 test('reads a Korean summary without splitting the species inside parentheses',()=>{
  assert.deepEqual(app.splitIngredientText('육분(닭, 오리), 닭지방; 천연향(닭간/생선) 등'),['육분(닭, 오리)','닭지방','천연향(닭간/생선) 등'])
  assert.deepEqual(app.ingredientComposition(source([],'뼈를 발라낸 칠면조, 닭고기, 닭지방, 청어 밀, 연어 오일 등')),{protein:['칠면조','닭','청어'],fats:['닭','연어'],eggsDairy:[],flavor:[]})
 })
-test('does not merge a supplemental formula, trace warning or plant name into the selected source',()=>{
- const row={...source(['Chicken Meal',"Lamb’s quarters",'May contain tuna','corn gluten']),supplemental_full_ingredient_names:['Salmon','Turkey']}
- assert.deepEqual(app.ingredientComposition(row),{protein:['닭'],fats:[],eggsDairy:[],flavor:[]})
+test('ingredient composition does not fill gaps with other labels, trace warnings or plants', () => {
+ const row = {...source(['Chicken Meal', "Lamb’s quarters", 'May contain tuna', 'corn gluten']),supplemental_full_ingredient_names:['Salmon','Turkey']}
+ assert.deepEqual(app.ingredientComposition(row), {...emptyComposition,protein:['닭']}, 'supplemental formula and trace species are ignored')
+ assert.deepEqual(app.ingredientComposition(null), emptyComposition, 'no source available')
+ assert.deepEqual(app.ingredientComposition(source(['Peas','Potatoes','Rosemary'])), emptyComposition, 'plant-only source')
 })
-test('absent rows and plant-only rows do not create absent-animal claims',()=>{
- assert.deepEqual(app.ingredientComposition(null),{protein:[],fats:[],eggsDairy:[],flavor:[]})
- assert.deepEqual(app.ingredientComposition(source(['Peas','Potatoes','Rosemary'])),{protein:[],fats:[],eggsDairy:[],flavor:[]})
-})
-test('Korean compound oil names, eggshell and a plant named milk thistle retain their actual forms',()=>{
- assert.deepEqual(app.ingredientComposition(source(['생 통우럭(5%)','농어','명태유(5%)','가금 지방','계란껍질','Milk Thistle'])),{protein:['우럭','농어'],fats:['폴락','가금류'],eggsDairy:['계란 껍데기'],flavor:[]})
-})
+
 test('literal Japanese and Chinese source words never narrow generic birds or fish',()=>{
  const result=app.ingredientComposition(source(['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸']))
  assert.deepEqual(result.protein,['참치','가다랑어','생선','닭','가금류']);assert.deepEqual(result.fats,['닭']);assert.deepEqual(result.eggsDairy,['계란'])

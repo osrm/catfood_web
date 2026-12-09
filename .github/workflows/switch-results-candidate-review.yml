@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/App.tsx'
+      - 'src/explore-criteria.ts'
       - 'src/Home.tsx'
       - 'src/home-flow.css'
       - 'src/DecisionPurpose.tsx'

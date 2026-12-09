@@ -17,6 +17,10 @@ const csv = (value: string | null): string[] => value
 const unique = (values: string[], max = Number.POSITIVE_INFINITY): string[] => [...new Set(values)].slice(0, max)
 const allowed = (values: string[], options: ReadonlySet<string>): string[] => unique(values.filter((value) => options.has(value)))
 
+function cleanBrands(values: string[]): string[] {
+  return unique(values.map((value) => value.trim()).filter((value) => value && value.length <= 120), 100)
+}
+
 export type NavigationState = {
   mode: AppMode
   screen: 'home' | 'workspace'
@@ -45,20 +49,27 @@ export function parseNavigationState(searchString: string): NavigationState {
   const rawDetailTab = params.get('detailTab') as DetailTab | null
   const rawCompareTab = params.get('compareTab') as CompareTab | null
 
+  const search: SearchState = {
+    feedType: allowed(csv(params.get('feed')), FEED_TYPES),
+    lifeStage: allowed(csv(params.get('age')), LIFE_STAGES),
+    officialTargets: allowed(csv(params.get('targets')), TARGETS),
+    features: allowed(csv(params.get('features')), FEATURES),
+    recipeFamilies: allowed(csv(params.get('recipes')), RECIPE_FAMILIES),
+    grainFree: params.get('grainFree') === '1',
+    ingredientAvoidTerms: mode === 'switch' ? [] : allowed(csv(params.get('avoidIngredients')), INGREDIENT_AVOID_TERMS),
+  }
+  const energyMax = mode !== 'switch' && canRefineEnergy(search) ? parseEnergyMax(params.get('energyMax')) : undefined
+
   return {
     mode,
     screen: requestedWorkspace ? 'workspace' : 'home',
     lookupQuery: params.get('q') ?? '',
-    search: {
-      feedType: allowed(csv(params.get('feed')), FEED_TYPES),
-      lifeStage: allowed(csv(params.get('age')), LIFE_STAGES),
-      officialTargets: allowed(csv(params.get('targets')), TARGETS),
-      features: allowed(csv(params.get('features')), FEATURES),
-      recipeFamilies: allowed(csv(params.get('recipes')), RECIPE_FAMILIES),
-      grainFree: params.get('grainFree') === '1',
-      ingredientAvoidTerms: mode === 'switch' ? [] : allowed(csv(params.get('avoidIngredients')), INGREDIENT_AVOID_TERMS),
+    search,
+    refine: {
+      recipeDetails: unique(csv(params.get('recipeDetails')), 36),
+      brands: mode === 'switch' ? [] : cleanBrands(params.getAll('brands')),
+      ...(energyMax == null ? {} : { energyMax }),
     },
-    refine: { recipeDetails: unique(csv(params.get('recipeDetails')), 36), brands: mode === 'switch' ? [] : unique(params.getAll('brands').map((value) => value.trim()).filter((value) => value && value.length <= 120), 100), ...(mode !== 'switch' && allowed(csv(params.get('feed')), FEED_TYPES).length === 1 && allowed(csv(params.get('features')), FEATURES).includes('weight_management') && parseEnergyMax(params.get('energyMax')) != null ? { energyMax: parseEnergyMax(params.get('energyMax')) } : {}) },
     comparisonCriteriaApplied: params.get('criteria') === '1' || params.get('applied') === '1',
     editingConditions: mode === 'explore' ? params.get('applied') !== '1' : false,
     selectedId: params.get('selected') || null,
@@ -112,7 +123,7 @@ export function navigationSearch(state: NavigationState): string {
     setCsv(params, 'avoidIngredients', allowed(state.search.ingredientAvoidTerms ?? [], INGREDIENT_AVOID_TERMS))
     setCsv(params, 'recipeDetails', state.refine.recipeDetails)
     if (canRefineEnergy(state.search) && parseEnergyMax(state.refine.energyMax) != null) params.set('energyMax', String(state.refine.energyMax))
-    for (const brand of unique((state.refine.brands ?? []).map((value) => value.trim()).filter((value) => value && value.length <= 120), 100)) params.append('brands', brand)
+    for (const brand of cleanBrands(state.refine.brands ?? [])) params.append('brands', brand)
   }
   if (state.selectedId) params.set('selected', state.selectedId)
   const defaultVisible = state.mode === 'lookup' ? 120 : 40

@@ -291,15 +291,11 @@ test('source scope distinguishes country, package and current formula consistent
  assert.match(app.ingredientSourceScope({...full,observation_scope:'variant'}).label,/확인한 포장 기준/)
  assert.equal(app.ingredientSourceScope({...full,observation_scope:'unknown'}).needsCheck,true)
 })
-test('specifically named oils and flavors are not misclassified as unspecified',()=>{
- const reading=app.ingredientDisclosureReading({raw_text:'닭고기, 어유(정어리, 멸치), 연어 오일, 천연향료(닭간), 계란',completeness_status:'full'})
- assert.equal(reading.examples.length,0)
- assert.match(reading.label,/원료표 세부 표기 안내/)
- assert.match(reading.explanation,/모든 세부 원료가 확인됐거나 특정 원료가 없다는 뜻은 아닙니다/)
-})
 test('full-label wording keeps generic ingredients literal and does not mistake named sources for gaps',()=>{
  const longPhrase='생선추출물('+'확인되지 않은 세부 구성 '.repeat(6)+')'
+ const namedOilsAndFlavors='닭고기, 어유(정어리, 멸치), 연어 오일, 천연향료(닭간), 계란'
  const cases=[
+  [namedOilsAndFlavors,[]],
   ['육분(닭, 오리), 동물성 지방, 생선추출물, 정어리',['동물성 지방','생선추출물']],
   ['육분(닭, 오리), 동물성 지방(소), 어유',['어유']],
   ['닭고기, '+longPhrase,[longPhrase]],
@@ -311,15 +307,11 @@ test('full-label wording keeps generic ingredients literal and does not mistake 
   const reading=app.ingredientDisclosureReading({raw_text,completeness_status:'full'})
   assert.deepEqual(reading.examples,examples,raw_text)
  }
+ const named=app.ingredientDisclosureReading({raw_text:namedOilsAndFlavors,completeness_status:'full'})
+ assert.match(named.label,/원료표 세부 표기 안내/)
+ assert.match(named.explanation,/모든 세부 원료가 확인됐거나 특정 원료가 없다는 뜻은 아닙니다/)
  const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
  assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
-})
-test('partial, unreadable and supplementary-source-only ingredient evidence never becomes full disclosure',()=>{
- const partial=app.ingredientDisclosureReading({raw_text:'닭고기, 계란',completeness_status:'summary'})
- assert.equal(partial.label,'일부 원료표 확인')
- const otherFormula=app.ingredientDisclosureReading({raw_text:null,completeness_status:'summary',supplemental_full_raw_text:'연어, 정어리'})
- assert.equal(otherFormula.label,'원료표 미확인')
- assert.deepEqual(otherFormula.examples,[])
 })
 test('partial list coverage stays visible when a generic ingredient is also present',async()=>{
  let calls=0
@@ -336,13 +328,21 @@ test('partial list coverage stays visible when a generic ingredient is also pres
  assert.equal(calls,1)
 })
 
-test('unknown list status and missing primary text cannot inherit full coverage from another source',()=>{
- const unknown=app.ingredientDisclosureReading({raw_text:'어유',completeness_status:null})
- assert.equal(unknown.listLabel,'전체 목록 여부 미확인')
- assert.match(app.ingredientDisclosureSummary({raw_text:'어유',completeness_status:null}),/^전체 목록 여부 미확인/)
- const missing=app.ingredientDisclosureReading({raw_text:null,completeness_status:'full',supplemental_full_raw_text:'닭고기, 연어'})
- assert.equal(missing.listLabel,'원료표 미확인')
- assert.deepEqual(missing.examples,[])
+test('primary label coverage stays partial, unknown or missing despite supplementary text',()=>{
+ const supplemental={raw_text:null,supplemental_full_raw_text:'닭고기, 연어'}
+ const cases=[
+  ['partial list',{raw_text:'닭고기, 계란',completeness_status:'summary'},'일부 원료표 확인'],
+  ['unknown list status',{raw_text:'어유',completeness_status:null},'전체 목록 여부 미확인'],
+  ['supplemental only, summary',{...supplemental,completeness_status:'summary',supplemental_full_raw_text:'연어, 정어리'},'원료표 미확인'],
+  ['supplemental only, full',{...supplemental,completeness_status:'full'},'원료표 미확인'],
+ ]
+ for(const [scenario,row,listLabel] of cases) {
+  const reading=app.ingredientDisclosureReading(row)
+  assert.equal(reading.listLabel,listLabel,scenario)
+  if(row.raw_text===null) assert.deepEqual(reading.examples,[],scenario)
+  if(row.completeness_status===null) assert.match(app.ingredientDisclosureSummary(row),/^전체 목록 여부 미확인/,scenario)
+  if(row.completeness_status==='summary') assert.equal(reading.label,listLabel,scenario)
+ }
 })
 
 test('a source heading naming chicken is not a claim that its animal type was omitted',()=>{

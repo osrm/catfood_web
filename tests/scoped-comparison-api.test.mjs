@@ -171,30 +171,26 @@ test('catalog ingredient facts, package and ingredient reads retry a statement t
   }
 })
 
-test('a repeated ingredient or package timeout surfaces the error after two attempts', async () => {
-  const reads = [
-    () => api.fetchCompareIngredients(['product_a']),
-    () => api.fetchProductVariants('product_a'),
+test('public evidence reads stop after one statement-timeout retry and surface unrelated failures immediately', async () => {
+  const id = 'product_a'
+  const canceledByUser = () => Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
+  const unavailable = () => new Response('Temporarily unavailable', { status: 503 })
+  const cases = [
+    ['comparison ingredients: repeated timeout', () => api.fetchCompareIngredients([id]), statementTimeout, /Data API 500/, 2],
+    ['selected product packages: repeated timeout', () => api.fetchProductVariants(id), statementTimeout, /Data API 500/, 2],
+    ['selected product packages: user cancellation', () => api.fetchProductVariants(id), canceledByUser, /Data API 500/, 1],
+    ['catalog energy: repeated timeout', () => api.fetchExploreEnergy(), statementTimeout, /Energy API 500/, 2],
+    ['catalog energy: user cancellation', () => api.fetchExploreEnergy(), canceledByUser, /Energy API 500/, 1],
+    ['catalog energy: unavailable', () => api.fetchExploreEnergy(), unavailable, /Energy API 503/, 1],
+    ['scoped nutrition: repeated timeout', () => api.fetchCompareNutrition([id]), statementTimeout, /Data API 500/, 2],
+    ['scoped nutrition: unavailable', () => api.fetchCompareNutrition([id]), unavailable, /Data API 503/, 1],
   ]
-  for (const read of reads) {
+  for (const [label, read, reply, error, expectedCalls] of cases) {
     let calls = 0
-    globalThis.fetch = async () => {
-      calls++
-      return statementTimeout()
-    }
-    await assert.rejects(read(), /Data API 500/)
-    assert.equal(calls, 2)
+    globalThis.fetch = async () => { calls++; return reply() }
+    await assert.rejects(read(), error, label)
+    assert.equal(calls, expectedCalls, label)
   }
-})
-
-test('a package error unrelated to a statement timeout is returned immediately', async () => {
-  let calls = 0
-  globalThis.fetch = async () => {
-    calls++
-    return Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
-  }
-  await assert.rejects(api.fetchProductVariants('product_a'), /Data API 500/)
-  assert.equal(calls, 1)
 })
 
 test('leaving a timed-out ingredient or package read cancels its retry', async () => {
@@ -313,19 +309,6 @@ test('full-view energy retries only a timed-out page and keeps its request scope
   assert.equal(urls[1], urls[2])
 })
 
-test('full-view energy gives up after one timeout retry, and never retries a different failure', async () => {
-  for (const [reply, expected] of [
-    [statementTimeout, 2],
-    [() => Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 }), 1],
-    [() => new Response('Temporarily unavailable', { status: 503 }), 1],
-  ]) {
-    let requests = 0
-    globalThis.fetch = async () => { requests++; return reply() }
-    await assert.rejects(api.fetchExploreEnergy(), /Energy API (500|503)/)
-    assert.equal(requests, expected)
-  }
-})
-
 test('leaving the energy screen before a timeout retry prevents its second request', async () => {
   const controller = new AbortController()
   let requests = 0
@@ -364,15 +347,6 @@ test('scoped nutrition retries a typed timeout on only the failed side and retai
   const [request, retry] = seen.get('{"product_current"}')
   assert.equal(request, retry)
   assert.equal(seen.get('{"product_candidate"}').length, 1)
-})
-
-test('scoped nutrition does not hide a second timeout or retry an unavailable gateway', async () => {
-  for (const [reply, expected] of [[statementTimeout, 2], [() => new Response('Unavailable', {status:503}), 1]]) {
-    let requests = 0
-    globalThis.fetch = async () => { requests++; return reply() }
-    await assert.rejects(api.fetchCompareNutrition(['product_a']), /Data API (500|503)/)
-    assert.equal(requests, expected)
-  }
 })
 
 test('leaving scoped nutrition before retry aborts without starting a second read', async () => {

@@ -297,9 +297,22 @@ test('specifically named oils and flavors are not misclassified as unspecified',
  assert.match(reading.label,/원료표 세부 표기 안내/)
  assert.match(reading.explanation,/모든 세부 원료가 확인됐거나 특정 원료가 없다는 뜻은 아닙니다/)
 })
-test('generic fish extract and unspecified animal fat are shown, not confused with listed species',()=>{
- const reading=app.ingredientDisclosureReading({raw_text:'육분(닭, 오리), 동물성 지방, 생선추출물, 정어리',completeness_status:'full'})
- assert.deepEqual(reading.examples,['동물성 지방','생선추출물'])
+test('full-label wording keeps generic ingredients literal and does not mistake named sources for gaps',()=>{
+ const longPhrase='생선추출물('+'확인되지 않은 세부 구성 '.repeat(6)+')'
+ const cases=[
+  ['육분(닭, 오리), 동물성 지방, 생선추출물, 정어리',['동물성 지방','생선추출물']],
+  ['육분(닭, 오리), 동물성 지방(소), 어유',['어유']],
+  ['닭고기, '+longPhrase,[longPhrase]],
+  ['닭고기, 미세해양조류오일, 호박',[]],
+  ...['연어 및 어유','연어 어분 및 어유','어유(정어리, 기타 어류)','어유(정어리 또는 멸치)','천연향료(닭간/생선)'].map(phrase=>[phrase,[phrase]]),
+  ...['연어 어유','생선기름(정어리, 멸치)','Fish oil (salmon, tuna)','동물성 지방(소)'].map(phrase=>[phrase,[]]),
+ ]
+ for(const [raw_text,examples] of cases) {
+  const reading=app.ingredientDisclosureReading({raw_text,completeness_status:'full'})
+  assert.deepEqual(reading.examples,examples,raw_text)
+ }
+ const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
+ assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })
 test('partial, unreadable and supplementary-source-only ingredient evidence never becomes full disclosure',()=>{
  const partial=app.ingredientDisclosureReading({raw_text:'닭고기, 계란',completeness_status:'summary'})
@@ -308,21 +321,6 @@ test('partial, unreadable and supplementary-source-only ingredient evidence neve
  assert.equal(otherFormula.label,'원료표 미확인')
  assert.deepEqual(otherFormula.examples,[])
 })
-test('species named in a generic animal-fat parenthesis are not called undisclosed',()=>{
- const reading=app.ingredientDisclosureReading({raw_text:'육분(닭, 오리), 동물성 지방(소), 어유',completeness_status:'full'})
- assert.deepEqual(reading.examples,['어유'])
-})
-test('the original generic ingredient phrase is not cut off in disclosure comparison',()=>{
- const phrase='생선추출물('+'확인되지 않은 세부 구성 '.repeat(6)+')'
- const reading=app.ingredientDisclosureReading({raw_text:'닭고기, '+phrase,completeness_status:'full'})
- assert.deepEqual(reading.examples,[phrase])
-})
-
-test('algae oil is not a generic fish ingredient',()=>{
- const reading=app.ingredientDisclosureReading({raw_text:'닭고기, 미세해양조류오일, 호박',completeness_status:'full'})
- assert.deepEqual(reading.examples,[])
-})
-
 test('partial list coverage stays visible when a generic ingredient is also present',async()=>{
  let calls=0
  globalThis.fetch=async()=>{calls++;return Response.json([{...source(['Chicken','Fish oil'],'닭고기, 어유'),completeness_status:'partial',market_code:'KR'}])}
@@ -336,18 +334,6 @@ test('partial list coverage stays visible when a generic ingredient is also pres
  assert.doesNotMatch(text,/전체 원료표 확인/)
  assert.match(app.ingredientDisclosureSummary({raw_text:'닭고기, 어유',completeness_status:'partial'}),/^일부 원료표 확인/)
  assert.equal(calls,1)
-})
-
-test('a named species does not identify a different generic oil or an alternative source',()=>{
- for(const phrase of ['연어 및 어유','연어 어분 및 어유','어유(정어리, 기타 어류)','어유(정어리 또는 멸치)','천연향료(닭간/생선)']) {
-  const reading=app.ingredientDisclosureReading({raw_text:phrase,completeness_status:'full'})
-  assert.deepEqual(reading.examples,[phrase],phrase)
- }
- for(const phrase of ['연어 어유','생선기름(정어리, 멸치)','Fish oil (salmon, tuna)','동물성 지방(소)']) {
-  assert.deepEqual(app.ingredientDisclosureReading({raw_text:phrase,completeness_status:'full'}).examples,[],phrase)
- }
- const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
- assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })
 
 test('unknown list status and missing primary text cannot inherit full coverage from another source',()=>{

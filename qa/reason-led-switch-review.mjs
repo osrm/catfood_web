@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { installReadOnlyFetch } from './read-only-fetch.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core')
@@ -15,15 +16,7 @@ let page
 try {
   for (const width of [390, 768, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 }, serviceWorkers: 'block' })
-    await context.addInitScript(() => {
-      window.__blockedWrites = []
-      const original = window.fetch.bind(window)
-      window.fetch = (input, options) => {
-        const method = String(options?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) { window.__blockedWrites.push({ method, url: String(input) }); return Promise.reject(new Error('Read-only review blocked write')) }
-        return original(input, options)
-      }
-    })
+    await context.addInitScript(installReadOnlyFetch)
     page = await context.newPage()
     page.on('pageerror', e => report.errors.push({ width, error: String(e) }))
     page.on('requestfailed', r => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') report.failedRequests.push({ width, url: r.url(), error: r.failure()?.errorText }) })

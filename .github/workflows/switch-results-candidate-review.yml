@@ -52,6 +52,7 @@ on:
       - 'qa/switch-results-candidate-review.mjs'
       - 'qa/selection-journeys-review.mjs'
       - 'qa/rest-failure-details.mjs'
+      - 'qa/read-only-fetch.mjs'
       - 'qa/reason-led-switch-review.mjs'
       - 'qa/ingredient-verdict-priority-review.mjs'
       - 'qa/startup-and-ingredient-reasons.mjs'

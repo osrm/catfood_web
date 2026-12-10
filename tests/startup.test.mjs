@@ -13,36 +13,31 @@ function startup() {
   return { dom, window: dom.window, document: dom.window.document, timers }
 }
 
-test('startup stays readable after an image failure and exposes recovery after a module failure', () => {
-  const { dom, window, document, timers } = startup()
+test('module retry preserves the document, URL, history and local work while making only one fresh attempt at a time',()=>{
+  const {dom,window,document,timers}=startup()
   try {
+    const original=document.querySelector('script[type="module"]'),panel=document.getElementById('startup-panel'),retry=document.getElementById('startup-retry')
     assert.match(document.querySelector('#root').textContent, /CATFOOD.*화면을 여는 중/s)
-    const retry = new URL(document.querySelector('#startup-panel a').href)
-    assert.equal(retry.pathname, '/catfood_web/')
-    assert.equal(retry.search, '?view=workspace&mode=switch')
+    const reloadUrl = new URL(document.querySelector('#startup-panel a').href)
+    assert.equal(reloadUrl.pathname, '/catfood_web/')
+    assert.equal(reloadUrl.search, '?view=workspace&mode=switch')
     assert.match(document.querySelector('noscript').textContent, /JavaScript/)
     assert.equal(document.querySelector('#startup-retry').hidden,true)
 
     const image = document.createElement('img');document.body.append(image)
     image.dispatchEvent(new window.Event('error'))
     assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'status')
-    document.querySelector('script[type="module"]').dispatchEvent(new window.Event('error'))
-    assert.match(document.querySelector('#startup-message').textContent, /화면을 불러오지 못했습니다/)
-    assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'alert')
-    assert.equal(timers.size, 0)
-    assert.equal(document.querySelector('#startup-retry').hidden,false)
-  } finally { dom.window.close() }
-})
 
-test('module retry preserves the document, URL, history and local work while making only one fresh attempt at a time',()=>{
-  const {dom,window,document,timers}=startup()
-  try {
-    const original=document.querySelector('script[type="module"]'),panel=document.getElementById('startup-panel'),retry=document.getElementById('startup-retry')
     window.history.replaceState({selection:'kept'},'',window.location.href)
     window.sessionStorage.setItem('catfood.switch-session.v1','saved work')
     const url=window.location.href,historyLength=window.history.length
     const style=document.createElement('link');style.rel='stylesheet';style.href='/catfood_web/assets/style.css';document.head.append(style)
     original.dispatchEvent(new window.Event('error'))
+    assert.match(document.querySelector('#startup-message').textContent, /화면을 불러오지 못했습니다/)
+    assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'alert')
+    assert.equal(timers.size, 0)
+    assert.equal(document.querySelector('#startup-retry').hidden,false)
+
     retry.click()
     const first=document.querySelector('script[type="module"][src*="_catfood_retry"]')
     assert.equal(new URL(first.src).pathname,new URL(original.src).pathname)

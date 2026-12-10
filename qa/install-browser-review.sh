@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Run from the repository root. Each workflow supplies its own scripts and work directory.
+# Run from the repository root. Keep flat QA entry points and their helpers together.
 set -euo pipefail
 
 work_dir="$1"
-shift
 mkdir -p "$work_dir"
-cp -- "$@" "$work_dir/"
+cp -- qa/*.mjs "$work_dir/"
 cd "$work_dir"
 npm init -y >/dev/null
 npm install --no-save --package-lock=false playwright-core@1.55.1

@@ -42,10 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Install browser driver
-        run: >-
-          bash qa/install-browser-review.sh /tmp/manufacturing-scope-review
-          qa/manufacturing-package-scope-review.mjs
-          qa/ingredient-disclosure-review.mjs
+        run: bash qa/install-browser-review.sh /tmp/manufacturing-scope-review
       - name: Serve exact candidate
         run: bash qa/serve-candidate-preview.sh /tmp/manufacturing-scope-preview.log
       - name: Fixture browser QA

@@ -90,16 +90,7 @@ jobs:
       - name: Exact candidate production build
         run: npm run build
       - name: Install browser driver
-        run: >-
-          bash qa/install-browser-review.sh /tmp/switch-candidate-review
-          qa/switch-results-candidate-review.mjs
-          qa/selection-journeys-review.mjs
-          qa/rest-failure-details.mjs
-          qa/read-only-fetch.mjs
-          qa/startup-and-ingredient-reasons.mjs
-          qa/ingredient-disclosure-live-review.mjs
-          qa/reason-led-switch-review.mjs
-          qa/ingredient-verdict-priority-review.mjs
+        run: bash qa/install-browser-review.sh /tmp/switch-candidate-review
       - name: Serve exact candidate
         run: bash qa/serve-candidate-preview.sh /tmp/catfood-preview.log
       - name: Narrow real-data interaction QA

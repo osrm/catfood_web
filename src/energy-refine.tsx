@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ExploreEnergy } from './api'
 import type { SearchState, RefineState } from './search'
-import { energyReferenceNote, nutritionEvidenceSource } from './nutrition-reading'
+import { energyReferenceNote, nutritionEvidenceSource, supportsEnergyComparison } from './nutrition-reading'
 
 export function canRefineEnergy(search: SearchState) {
-  return search.feedType.length === 1 && ['건식', '습식', '동결건조'].includes(search.feedType[0]) && search.features.includes('weight_management')
+  return search.feedType.length === 1 && supportsEnergyComparison(search.feedType[0]) && search.features.includes('weight_management')
 }
 export function parseEnergyMax(value: unknown): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+(\.\d+)?$/.test(value.trim()))) return undefined

@@ -183,6 +183,21 @@ afterEach(async () => {
   await act(async () => root.unmount())
 })
 
+function fullIngredientDetailWithoutSupplemental(overrides) {
+  return async (url) => {
+    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
+    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
+      ...ingredients,
+      completeness_status: 'full',
+      ...overrides,
+      supplemental_full_raw_text: null,
+      supplemental_full_ingredient_names: [],
+      supplemental_full_ingredient_count: 0,
+    }])
+    return Response.json([])
+  }
+}
+
 async function render(props = {}) {
   await act(async () => {
     root.render(createElement(app.ProductDetail, { product: target, onClose() {}, ...props }))
@@ -366,25 +381,16 @@ test('ingredient tab applies only reviewed exact reading-help names while preser
     '말린 치커리 뿌리', '인산', '염화콜린', '염화칼륨', '비타민', '미네랄', '타우린', '말린 로즈마리',
   ]
   const rawText = sourceNames.join(', ')
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      variant_id: null,
-      observation_scope: 'formula',
-      market_code: null,
-      completeness_status: 'full',
-      raw_text: rawText,
-      ingredient_names: sourceNames,
-      ingredient_count: sourceNames.length,
-      is_korea_market_observation: false,
-      is_current_resolved_formula: true,
-      supplemental_full_raw_text: null,
-      supplemental_full_ingredient_names: [],
-      supplemental_full_ingredient_count: 0,
-    }])
-    return Response.json([])
-  }
+  handler = fullIngredientDetailWithoutSupplemental({
+    variant_id: null,
+    observation_scope: 'formula',
+    market_code: null,
+    raw_text: rawText,
+    ingredient_names: sourceNames,
+    ingredient_count: sourceNames.length,
+    is_korea_market_observation: false,
+    is_current_resolved_formula: true,
+  })
   await act(async () => {
     root.render(createElement(app.ProductDetail, { key: 'ingredients-reading-help', product: target, onClose() {}, initialTab: 'ingredients' }))
     await Promise.resolve()
@@ -409,20 +415,11 @@ test('ingredient tab applies only reviewed exact reading-help names while preser
 
 test('ingredient reading help never translates partial string matches', async () => {
   const sourceNames = ['chicken fat', 'pea flour concentrate', 'natural flavour']
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      completeness_status: 'full',
-      raw_text: sourceNames.join(', '),
-      ingredient_names: sourceNames,
-      ingredient_count: sourceNames.length,
-      supplemental_full_raw_text: null,
-      supplemental_full_ingredient_names: [],
-      supplemental_full_ingredient_count: 0,
-    }])
-    return Response.json([])
-  }
+  handler = fullIngredientDetailWithoutSupplemental({
+    raw_text: sourceNames.join(', '),
+    ingredient_names: sourceNames,
+    ingredient_count: sourceNames.length,
+  })
   await act(async () => {
     root.render(createElement(app.ProductDetail, { key: 'ingredients-exact-only', product: target, onClose() {}, initialTab: 'ingredients' }))
     await Promise.resolve()
@@ -433,19 +430,10 @@ test('ingredient reading help never translates partial string matches', async ()
 })
 
 test('ingredient tab uses normalized names as the primary body when source raw text is absent', async () => {
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      completeness_status: 'full',
-      raw_text: null,
-      ingredient_names: ['De-boned duck', 'duck meal', 'natural flavour'],
-      supplemental_full_raw_text: null,
-      supplemental_full_ingredient_names: [],
-      supplemental_full_ingredient_count: 0,
-    }])
-    return Response.json([])
-  }
+  handler = fullIngredientDetailWithoutSupplemental({
+    raw_text: null,
+    ingredient_names: ['De-boned duck', 'duck meal', 'natural flavour'],
+  })
   await act(async () => {
     root.render(createElement(app.ProductDetail, { key: 'ingredients-no-raw', product: target, onClose() {}, initialTab: 'ingredients' }))
     await Promise.resolve()
@@ -487,19 +475,10 @@ test('detail keeps unmatched supplemental ingredient names separate from domesti
 })
 
 test('ingredient tab falls back to source text when structured ingredient names are absent', async () => {
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      completeness_status: 'full',
-      raw_text: '참치 70% (원문 한정 표현), 미네랄',
-      ingredient_names: [],
-      supplemental_full_raw_text: null,
-      supplemental_full_ingredient_names: [],
-      supplemental_full_ingredient_count: 0,
-    }])
-    return Response.json([])
-  }
+  handler = fullIngredientDetailWithoutSupplemental({
+    raw_text: '참치 70% (원문 한정 표현), 미네랄',
+    ingredient_names: [],
+  })
   await act(async () => {
     root.render(createElement(app.ProductDetail, { key: 'ingredients-raw-only', product: target, onClose() {}, initialTab: 'ingredients' }))
     await Promise.resolve()
@@ -586,20 +565,11 @@ test('overview falls back to a full ingredient count when no summary facts exist
     flavor_associated_ingredient_terms: [],
   }
   const names = Array.from({ length: 36 }, (_, index) => `ingredient-${index + 1}`)
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      completeness_status: 'full',
-      raw_text: names.join(', '),
-      ingredient_names: names,
-      ingredient_count: names.length,
-      supplemental_full_raw_text: null,
-      supplemental_full_ingredient_names: [],
-      supplemental_full_ingredient_count: 0,
-    }])
-    return Response.json([])
-  }
+  handler = fullIngredientDetailWithoutSupplemental({
+    raw_text: names.join(', '),
+    ingredient_names: names,
+    ingredient_count: names.length,
+  })
   await act(async () => {
     root.render(createElement(app.ProductDetail, { product, onClose() {} }))
     await Promise.resolve()

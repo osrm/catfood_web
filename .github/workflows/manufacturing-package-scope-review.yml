@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/api.ts'
       - 'src/ProductDetail.tsx'
+      - 'src/ProductEvidenceImage.tsx'
       - 'src/CompareView.tsx'
       - 'src/nutrition-reading.ts'
       - 'src/package-evidence.ts'

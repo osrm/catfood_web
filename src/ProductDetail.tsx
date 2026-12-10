@@ -1,3 +1,4 @@
+import ProductEvidenceImage from './ProductEvidenceImage'
 import { COMPARE_SELECTION_LIMIT } from './comparison-selection'
 import { nextHorizontalTabIndex } from './tab-keyboard'
 import { COUNTRY_LABELS, RECIPE_LABELS, LIFE_STAGE_LABELS, TARGET_LABELS, FEATURE_LABELS, optionLabel, optionListLabel } from './catalog-criteria-labels'
@@ -182,10 +183,6 @@ function supplementalIngredientContext(detail: CompareIngredients | null, needsS
   const market = detail.supplemental_market_code === 'KR' ? '한국 확인' : detail.supplemental_market_code ? `${countryLabel(detail.supplemental_market_code)} 확인` : ''
   const scope = detail.supplemental_is_current_resolved_formula ? '현재 확인 배합 기준' : scopeLabel(detail.supplemental_observation_scope ?? '')
   return [market, scope, '전체 목록', needsScopeCheck ? UNCONFIRMED_DOMESTIC_INGREDIENT_SCOPE : ''].filter(Boolean).join(' · ')
-}
-function ProductImage({ product }: { product: CatalogProduct }) {
-  if (!product.display_image_url) return <div className="detail-image-placeholder">이미지 없음</div>
-  return <img className="detail-product-image" src={product.display_image_url} alt="" />
 }
 function Fact({ label, value }: { label: string; value: string }) { return <div className="detail-fact"><span>{label}</span><strong>{value}</strong></div> }
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -472,7 +469,7 @@ export default function ProductDetail({ product, onClose, backLabel = '← 돌�
           </> : <p className="detail-package-summary">{variants.length ? <>한국 판매 규격 · {variants.map((variant) => variantSaleLabel(variant) ?? '규격 표기 미확인').join(' · ')}</> : '확인된 판매 규격이 없습니다.'}</p>}
           {canShare ? <PublicLinkCopy key={product.product_id} getUrl={() => publicProductUrl(product.product_id).href} title="제품 링크 복사" linkLabel="제품 링크" copiedMessage="제품 링크를 복사했습니다." /> : null}
         </div>
-        <ProductImage product={product} />
+        <ProductEvidenceImage src={product.display_image_url} className="detail-product-image" placeholderClassName="detail-image-placeholder" />
         {!selectionContext && (onToggleCompare || onFindAlternatives) ? <div className="detail-identity-actions">{onFindAlternatives ? <button className="primary-action" type="button" onClick={onFindAlternatives}>이 사료에서 후보 찾기 →</button> : null}{onToggleCompare ? <button className={compared || onFindAlternatives ? 'secondary-action' : 'primary-action'} type="button" disabled={compareFull && !compared} onClick={onToggleCompare}>{compared ? '비교에서 제거' : compareFull ? `비교는 최대 ${COMPARE_SELECTION_LIMIT}개` : '비교에 추가'}</button> : null}</div> : null}
       </aside>
       <section className="detail-document">

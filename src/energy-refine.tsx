@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ExploreEnergy } from './api'
 import type { SearchState, RefineState } from './search'
-import { energyReferenceNote, supportsEnergyComparison } from './nutrition-reading'
+import { energyReferenceNote, nutritionEvidenceSource, supportsEnergyComparison } from './nutrition-reading'
 
 export function canRefineEnergy(search: SearchState) {
   return search.feedType.length === 1 && supportsEnergyComparison(search.feedType[0]) && search.features.includes('weight_management')
@@ -53,8 +53,7 @@ export function EnergyRefine({ max, status, known, unknown, onOpen, onRetry, onC
 }
 export function EnergyResult({ row, sameFeed = true, max }: { row?: ExploreEnergy; sameFeed?: boolean; max?: number }) {
   const amount = energyAmount(row), usable = sameFeed ? usableEnergy(row) : null
-  const supplemental = row?.supplemental_nutrition_fields?.includes('energy')
-  const scope = supplemental ? row?.supplemental_observation_scope : row?.observation_scope
+  const { scope } = nutritionEvidenceSource(row, 'energy')
   return <div className="explore-energy-result">
     <strong>{usable == null ? '열량 미확인' : energyText(usable)}</strong>
     {max != null ? <>

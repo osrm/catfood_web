@@ -1,6 +1,7 @@
 import type { CatalogProduct, CompareNutrition } from './api'
 import type { CompareIngredientReason, CompareItem } from './CompareView'
 import { usableEnergy } from './energy-refine'
+import { nutritionEvidenceSource } from './nutrition-reading'
 import './comparison-highlights.css'
 
 export type HighlightFact = { key: string; label: string; value: string; known: boolean; priority?: boolean }
@@ -26,10 +27,8 @@ export function differentFacts(baseline: HighlightFact[], candidate: HighlightFa
 // A numeric contrast follows the energy field's own market and formula source.
 export function highlightEnergy(row?: CompareNutrition | null) {
   if (!row) return null
-  const supplemental = row.supplemental_nutrition_fields?.includes('energy')
-  const market = supplemental ? row.supplemental_market_code : row.market_code
-  const matched = supplemental ? row.supplemental_is_current_resolved_formula : row.is_current_resolved_formula
-  return market !== 'KR' && !matched ? null : usableEnergy(row)
+  const { market, currentFormula } = nutritionEvidenceSource(row, 'energy')
+  return market !== 'KR' && !currentFormula ? null : usableEnergy(row)
 }
 
 function ProductThumbnail({ src, className }: { src: string; className: string }) {

@@ -87,22 +87,6 @@ test('Home offers the unfiltered full catalog and keeps three crawlable label ex
   assert.equal([...routes.querySelectorAll('a')].some(link => link.href.includes('/foods/')), false)
 })
 
-test('Home full-catalog target directly opens unfiltered EXPLORE with first forty comparison actions', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&applied=1')
-  const navigation = app.parseNavigationState(window.location.search)
-  assert.equal(navigation.screen, 'workspace')
-  assert.equal(navigation.mode, 'explore')
-  assert.equal(navigation.editingConditions, false)
-  assert.deepEqual(navigation.search.feedType, [])
-  await waitForUi(() => document.querySelectorAll('.research-result-card').length === 40, 'forty unfiltered products')
-  assert.equal(document.querySelectorAll('.research-result-compare').length, 40)
-  const first = document.querySelector('.research-result-compare')
-  await act(async () => first.click())
-  assert.equal(first.getAttribute('aria-pressed'), 'true', 'products can enter comparison immediately')
-  await click('제품 더 보기')
-  assert.equal(document.querySelectorAll('.research-result-card').length, 80)
-})
-
 test('unfiltered EXPLORE preserves long names, keeps 6.8 kg together and keeps quick view and compare as separate controls', async () => {
   const firstProduct = products[0]
   const previousName = firstProduct.canonical_name
@@ -111,7 +95,14 @@ test('unfiltered EXPLORE preserves long names, keeps 6.8 kg together and keeps q
     firstProduct.canonical_name = '오리지날 울트라 그레인프리 인도어 닭 & 연어 레시피'
     firstProduct.representative_package_size_text = '6.8 kg'
     await renderApp('https://catfood.test/catfood_web/?view=workspace&applied=1')
+    const navigation = app.parseNavigationState(window.location.search)
+    assert.equal(navigation.screen, 'workspace')
+    assert.equal(navigation.mode, 'explore')
+    assert.equal(navigation.editingConditions, false)
+    assert.deepEqual(navigation.search.feedType, [])
     await waitForUi(() => document.querySelectorAll('.research-results-list > .research-result-row').length === 40, 'unfiltered full catalog rows')
+    assert.equal(document.querySelectorAll('.research-result-card').length, 40)
+    assert.equal(document.querySelectorAll('.research-result-compare').length, 40)
     const rows = [...document.querySelectorAll('.research-results-list > .research-result-row')]
     const card = rows[0].querySelector('.research-result-card')
     const compare = rows[0].querySelector('.research-result-compare')
@@ -125,6 +116,8 @@ test('unfiltered EXPLORE preserves long names, keeps 6.8 kg together and keeps q
     await act(async () => compare.click())
     assert.equal(compare.getAttribute('aria-pressed'), 'true')
     assert.ok(rows[0].classList.contains('is-compared'))
+    await click('제품 더 보기')
+    assert.equal(document.querySelectorAll('.research-result-card').length, 80)
     await act(async () => card.click())
     assert.ok(document.querySelector('.research-quick-view'), 'clicking the product opens quick view')
     await click('닫기')

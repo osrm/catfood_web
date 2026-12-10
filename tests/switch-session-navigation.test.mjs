@@ -8,6 +8,7 @@ import { installReactTestDom, waitForSwitchUi as waitForUi, setNativeInputValue,
 import { act, createElement } from 'react'
 import { waitForTraversal } from './native-history-act.mjs'
 
+const REVIEW_STORAGE_KEY = 'catfood.switch-review.v1'
 const BASE = 'https://catfood.test/catfood_web/'
 const dom = installReactTestDom({ url: BASE, sessionStorage: true })
 globalThis.requestAnimationFrame = callback => dom.window.setTimeout(() => callback(dom.window.performance.now()), 0)
@@ -2070,6 +2071,20 @@ test('SWITCH detail header preserves navigation and restart from both candidate 
 
 function journey() { return app.readJourneyRecords() }
 
+async function withBlockedReviewWrites(action) {
+  const storage = Object.getPrototypeOf(sessionStorage)
+  const setItem = storage.setItem
+  storage.setItem = function (key, value) {
+    if (key === REVIEW_STORAGE_KEY) throw new window.DOMException('quota', 'QuotaExceededError')
+    return setItem.call(this, key, value)
+  }
+  try {
+    return await action()
+  } finally {
+    storage.setItem = setItem
+  }
+}
+
 test('saved confirmation questions remain local beside a manual note and survive failed refresh, cancellation and reload',async()=>{
  questionSources=[{product_id:candidateA.product_id,raw_text:'Fish Oil, Natural Flavor',completeness_status:'full',observation_scope:'product',market_code:'KR',is_current_resolved_formula:false}]
  await renderApp();await reachResultsWithConditions();await retainAFromDetail()
@@ -2084,20 +2099,14 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.match(document.querySelector('dialog').textContent,/Fish Oil.*어종/s)
  assert.match(document.querySelector('dialog').textContent,/닭.*포함 여부/s)
  const first=document.querySelector('.ingredient-question-options input');await click(first)
- const storageKey='catfood.switch-review.v1', proto=Object.getPrototypeOf(sessionStorage), write=proto.setItem
- const blockRecordWrites = () => { proto.setItem=function(name,value) {
-   if(name===storageKey) throw new window.DOMException('blocked','QuotaExceededError')
-   return write.call(this,name,value)
- } }
- const original=JSON.parse(sessionStorage.getItem(storageKey)).retained[0]
- try {
-   blockRecordWrites()
+ const original=JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY)).retained[0]
+ await withBlockedReviewWrites(async () => {
    await click('후보 기록에 질문 남기기')
    assert.match(document.querySelector('dialog [role="alert"]').textContent,/질문을 저장하지 못했습니다/)
    assert.equal(first.checked,false,'failed save keeps the chosen draft')
-   assert.deepEqual(JSON.parse(sessionStorage.getItem(storageKey)).retained[0],original)
+   assert.deepEqual(JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY)).retained[0],original)
    assert.equal(journey().retained[0].checkQuestions,undefined)
- } finally { proto.setItem=write }
+ })
  await click('후보 기록에 질문 남기기')
  assert.equal(document.querySelector('dialog'),null)
  const saved=structuredClone(journey().retained[0].checkQuestions)
@@ -2121,14 +2130,13 @@ test('saved confirmation questions remain local beside a manual note and survive
  assert.equal(app.switchSelectionKey(session()),key)
  const deleteQuestion=exactButton('저장한 질문 지우기')
  deleteQuestion.focus()
- try {
-   blockRecordWrites()
+ await withBlockedReviewWrites(async () => {
    await click(deleteQuestion)
    assert.match(document.querySelector('.saved-ingredient-questions [role="alert"]').textContent,/질문을 지우지 못했습니다/)
    assert.equal(document.activeElement,deleteQuestion)
    assert.deepEqual(journey().retained[0].checkQuestions,saved)
-   assert.deepEqual(JSON.parse(sessionStorage.getItem(storageKey)).retained[0].checkQuestions,saved)
- } finally { proto.setItem=write }
+   assert.deepEqual(JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY)).retained[0].checkQuestions,saved)
+ })
  await click(deleteQuestion)
  assert.equal(document.activeElement,exactButton('확인할 질문 정리하기'))
  assert.equal(journey().retained[0].checkQuestions,undefined)
@@ -2695,81 +2703,56 @@ test('blocked tab writes keep a SWITCH memo draft open and the previous memo int
     { openLabel:'후보 메모 쓰기', editLabel:'후보 메모 수정', value: () => journey().retained[0].note },
     { openLabel:'내 메모', editLabel:'내 메모', value: () => journey().memo },
   ]
-  const storage = Object.getPrototypeOf(sessionStorage)
-  const original = storage.setItem
-  let writesBlocked = false
-  storage.setItem = function (name, value) {
-    if (writesBlocked && name === 'catfood.switch-review.v1') throw new window.DOMException('quota', 'QuotaExceededError')
-    return original.call(this, name, value)
-  }
-  try {
-    for (const item of cases) {
-      await click(exactButton(item.openLabel))
-      await textareaValue(document.querySelector('dialog textarea'), '이전에 저장한 메모')
-      await click('메모 남기기')
-      assert.equal(item.value(), '이전에 저장한 메모')
-      await click(exactButton(item.editLabel))
-      await textareaValue(document.querySelector('dialog textarea'), '다시 시도할 새 메모')
-      writesBlocked = true
+  for (const item of cases) {
+    await click(exactButton(item.openLabel))
+    await textareaValue(document.querySelector('dialog textarea'), '이전에 저장한 메모')
+    await click('메모 남기기')
+    assert.equal(item.value(), '이전에 저장한 메모')
+    await click(exactButton(item.editLabel))
+    await textareaValue(document.querySelector('dialog textarea'), '다시 시도할 새 메모')
+    await withBlockedReviewWrites(async () => {
       await click('메모 남기기')
       assert.equal(document.querySelector('dialog textarea')?.value, '다시 시도할 새 메모', 'blocked write must not dismiss the draft')
       assert.match(document.querySelector('dialog [role="alert"]').textContent, /메모를 저장하지 못했습니다/)
       assert.equal(item.value(), '이전에 저장한 메모')
-      writesBlocked = false
-      await click('메모 남기기')
-      assert.equal(document.querySelector('dialog'), null)
-      assert.equal(item.value(), '다시 시도할 새 메모')
-    }
-  } finally { storage.setItem = original }
+    })
+    await click('메모 남기기')
+    assert.equal(document.querySelector('dialog'), null)
+    assert.equal(item.value(), '다시 시도할 새 메모')
+  }
   await remountApp()
   for (const item of cases) assert.equal(item.value(), '다시 시도할 새 메모')
 })
 
 test('keeping a candidate distinguishes tab storage from a temporary screen-only choice', async () => {
   await renderApp(); await reachResultsWithConditions()
-  const key = 'catfood.switch-review.v1'
-  const proto = Object.getPrototypeOf(sessionStorage)
-  const original = proto.setItem
-  const saved = () => JSON.parse(sessionStorage.getItem(key) ?? '{}').retained?.some(row => row.active) ?? false
-  try {
-    proto.setItem = function (name, value) {
-      if (name === key) throw new window.DOMException('quota', 'QuotaExceededError')
-      return original.call(this, name, value)
-    }
+  const saved = () => JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY) ?? '{}').retained?.some(row => row.active) ?? false
+  const panel = () => document.getElementById('journey-records')
+  const notice = () => panel().previousElementSibling.textContent
+  await withBlockedReviewWrites(async () => {
     await retainAFromDetail()
-    const panel = document.getElementById('journey-records')
-    const notice = () => panel.previousElementSibling.textContent
     assert.ok(notice().includes(candidateA.canonical_name))
     assert.match(notice(), /현재 화면에만.*새로고침.*사라질/)
     assert.equal(saved(), false)
-    assert.ok(panel.querySelector('li'))
+    assert.ok(panel().querySelector('li'))
     await click(exactButton('남긴 후보에서 제거'))
     assert.match(notice(), /현재 화면에만 있었던 후보를 제거했습니다/)
-    assert.equal(panel.querySelector('li'), null)
-    proto.setItem = original
-    await click(exactButton('후보로 남기기'))
-    assert.match(notice(), /이 탭에 남겼습니다/)
-    assert.equal(saved(), true)
-  } finally {
-    proto.setItem = original
-  }
+    assert.equal(panel().querySelector('li'), null)
+  })
+  await click(exactButton('후보로 남기기'))
+  assert.match(notice(), /이 탭에 남겼습니다/)
+  assert.equal(saved(), true)
 })
 
 test('a blocked removal keeps the saved candidate and the same action retryable', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   const panel = document.getElementById('journey-records')
   const notice = () => panel.previousElementSibling.textContent
-  const key = 'catfood.switch-review.v1'
+  const key = REVIEW_STORAGE_KEY
   const storedActive = () => JSON.parse(sessionStorage.getItem(key)).retained.some(row => row.active)
   await waitForUi(() => decisions.length === 1, 'retained candidate reaches fixture intake')
-  const storage = Object.getPrototypeOf(sessionStorage)
-  const original = storage.setItem
   assert.equal(storedActive(), true)
-  try {
-    storage.setItem = function (name, value) {
-      if (name === key) throw new window.DOMException('quota', 'QuotaExceededError')
-      return original.call(this, name, value)
-    }
+  await withBlockedReviewWrites(async () => {
     const removal = exactButton('남긴 후보에서 제거')
     removal.focus()
     await click(removal)
@@ -2780,9 +2763,7 @@ test('a blocked removal keeps the saved candidate and the same action retryable'
     assert.ok(notice().includes(candidateA.canonical_name))
     assert.ok(panel.querySelector('li'))
     assert.equal(storedActive(), true)
-  } finally {
-    storage.setItem = original
-  }
+  })
   await click(exactButton('남긴 후보에서 제거'))
   assert.match(notice(), /남긴 후보에서 제거했습니다/)
   assert.ok(notice().includes(candidateA.canonical_name))
@@ -2794,31 +2775,26 @@ test('a blocked removal keeps the saved candidate and the same action retryable'
 test('failed tab writes keep a confirmed feeding change after returning to results and offer a usable copy', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   await waitForUi(() => decisions.length === 1, 'shortlist reaches enabled test intake')
-  const proto = Object.getPrototypeOf(sessionStorage)
-  const original = proto.setItem
-  proto.setItem = function (key, value) {
-    if (key === 'catfood.switch-review.v1') throw new window.DOMException('quota', 'QuotaExceededError')
-    return original.call(this, key, value)
-  }
   try {
-    await click(exactButton('이 사료로 바꿨다고 기록'))
-    await click(exactButton('실제 교체 기록하기'))
-    assert.match(document.body.textContent, /현재 화면에만 남았습니다/)
-    await click('돌아가기')
-    await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return after blocked storage')
-    await remountApp()
-    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
-    await click(exactButton('기록 복사'))
-    assert.match(document.querySelector('dialog').textContent, /브라우저에 저장되지 않았습니다/)
-    assert.match(document.querySelector('dialog textarea').value, /실제 교체 기록/)
-    await click(document.querySelector('dialog button[aria-label="닫기"]'))
-    await click(exactButton('교체 기록 지우기'))
-    await click(exactButton('실제 교체 기록 지우기'))
-    assert.match(document.body.textContent, /현재 화면에만 있었던 실제 교체 기록을 지웠습니다/)
-    assert.equal(app.readJourneyRecords().confirmedSwitch, undefined)
-    assert.equal(decisions.length, 1)
+    await withBlockedReviewWrites(async () => {
+      await click(exactButton('이 사료로 바꿨다고 기록'))
+      await click(exactButton('실제 교체 기록하기'))
+      assert.match(document.body.textContent, /현재 화면에만 남았습니다/)
+      await click('돌아가기')
+      await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return after blocked storage')
+      await remountApp()
+      assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
+      await click(exactButton('기록 복사'))
+      assert.match(document.querySelector('dialog').textContent, /브라우저에 저장되지 않았습니다/)
+      assert.match(document.querySelector('dialog textarea').value, /실제 교체 기록/)
+      await click(document.querySelector('dialog button[aria-label="닫기"]'))
+      await click(exactButton('교체 기록 지우기'))
+      await click(exactButton('실제 교체 기록 지우기'))
+      assert.match(document.body.textContent, /현재 화면에만 있었던 실제 교체 기록을 지웠습니다/)
+      assert.equal(app.readJourneyRecords().confirmedSwitch, undefined)
+      assert.equal(decisions.length, 1)
+    })
   } finally {
-    proto.setItem = original
     app.clearJourneyRecords()
   }
 })
@@ -2848,17 +2824,12 @@ test('a blocked outcome write preserves the recorded choice and keeps the same a
   await renderApp(); await reachResultsWithConditions()
   await click(exactButton('지금 사료 유지'))
   await waitForUi(() => decisions.length === 1, 'first outcome reached test intake')
-  const key='catfood.switch-review.v1', proto=Object.getPrototypeOf(sessionStorage), write=proto.setItem
-  const stored=()=>JSON.parse(sessionStorage.getItem(key)).outcome
+  const stored=()=>JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY)).outcome
   const original=structuredClone(stored())
   const undecided=exactButton('아직 못 고름')
   const panel=document.getElementById('journey-records')
   const notice=()=>panel.previousElementSibling?.textContent
-  try {
-    proto.setItem=function(name,value) {
-      if(name===key) throw new window.DOMException('blocked','QuotaExceededError')
-      return write.call(this,name,value)
-    }
+  await withBlockedReviewWrites(async () => {
     undecided.focus()
     await click(undecided)
     assert.match(notice(),/이번 정리를 저장하지 못했습니다.*다시 시도/)
@@ -2868,7 +2839,7 @@ test('a blocked outcome write preserves the recorded choice and keeps the same a
     assert.deepEqual(stored(),original)
     assert.equal(journey().outcome.kind,'keep_current')
     assert.equal(decisions.length,1,'no decision event for a rejected local change')
-  } finally { proto.setItem=write }
+  })
   await click(undecided)
   await waitForUi(() => decisions.length === 2, 'successful retry reached test intake')
   assert.match(notice(),/이번 정리를 이 탭에 기록했습니다/)
@@ -3116,7 +3087,7 @@ test('package lookup failure keeps energy values and cannot attach a primary pac
 })
 
 test('clearing review records can remove just that key under quota, and a blocked clear keeps the records', () => {
-  const key = 'catfood.switch-review.v1'
+  const key = REVIEW_STORAGE_KEY
   const prototype = Object.getPrototypeOf(sessionStorage)
   const put = prototype.setItem, remove = prototype.removeItem
   const data = { ...app.emptyJourneyRecords(), memo: 'test note' }
@@ -3150,21 +3121,15 @@ test('blocked deletion of a saved feeding change leaves the old record visible a
   await click(exactButton('실제 교체 기록하기'))
   const originalState = structuredClone(journey())
   assert.equal(originalState.confirmedSwitch.candidate.productId, candidateA.product_id)
-  const storage = Object.getPrototypeOf(sessionStorage)
-  const setItem = storage.setItem
   const modal = () => document.querySelector('dialog[aria-label="교체 기록을 지울까요?"]')
   await click(exactButton('교체 기록 지우기'))
-  try {
-    storage.setItem = function(key, value) {
-      if (key === 'catfood.switch-review.v1') throw new DOMException('blocked', 'QuotaExceededError')
-      return setItem.call(this, key, value)
-    }
+  await withBlockedReviewWrites(async () => {
     await click(exactButton('실제 교체 기록 지우기'))
     assert.match(modal()?.querySelector('[role="alert"]')?.textContent ?? '', /저장된 교체 기록은 그대로입니다/)
     assert.deepEqual(journey(), originalState)
     assert.deepEqual(app.readJourneyRecords().confirmedSwitch, originalState.confirmedSwitch)
     assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
-  } finally { storage.setItem = setItem }
+  })
   await click(exactButton('실제 교체 기록 지우기'))
   assert.equal(modal(), null)
   assert.equal(journey().confirmedSwitch, undefined)
@@ -3187,26 +3152,20 @@ test('blocked feeding change replacement leaves the previous record intact and r
   await waitForUi(() => button('후보로 남기기'), 'another candidate can be retained')
   await click('후보로 남기기')
   await waitForUi(() => decisions.length === 2, 'both shortlist actions acknowledged')
-  const key = 'catfood.switch-review.v1'
+  const key = REVIEW_STORAGE_KEY
   const stored = () => JSON.parse(sessionStorage.getItem(key))
   const old = stored()
-  const storage = Object.getPrototypeOf(sessionStorage)
-  const put = storage.setItem
   const confirmation = () => document.querySelector('dialog[aria-label="실제로 사료를 바꿨나요?"]')
   await click(exactButton('이 사료로 바꿨다고 기록'))
   assert.match(confirmation().textContent, new RegExp('기존 교체 기록.*' + candidateA.canonical_name))
-  try {
-    storage.setItem = function(keyToWrite, value) {
-      if (keyToWrite === key) throw new DOMException('blocked', 'QuotaExceededError')
-      return put.call(this, keyToWrite, value)
-    }
+  await withBlockedReviewWrites(async () => {
     await click(exactButton('실제 교체 기록하기'))
     assert.match(confirmation()?.querySelector('[role="alert"]')?.textContent ?? '', /기존 교체 기록은 그대로입니다/)
     assert.deepEqual(stored(), old)
     assert.deepEqual(journey().confirmedSwitch, old.confirmedSwitch)
     assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
     assert.match(confirmation().textContent, new RegExp(candidateB.canonical_name))
-  } finally { storage.setItem = put }
+  })
   await click(exactButton('실제 교체 기록하기'))
   assert.equal(confirmation(), null)
   const after = stored()
@@ -3220,7 +3179,7 @@ test('removing a focused retained row keeps keyboard review at the neighboring e
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   await click('돌아가기')
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'return to results before reload')
-  const key = 'catfood.switch-review.v1'
+  const key = REVIEW_STORAGE_KEY
   const saved = journey()
   const selected = saved.retained[0]
   const older = { ...selected, id: 'retained-neighbor-focus', context: { ...selected.context, selectionKey: selected.context.selectionKey + ':older', variantLabel: '3 kg' }, note: '다른 기준에서 남긴 메모' }

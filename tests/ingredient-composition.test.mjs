@@ -16,7 +16,7 @@ before(async()=>{
  app = await loadAppFixture(temp, 'composition.mjs')
 })
 afterEach(async()=>{if(root){await act(async()=>root.unmount());root=null}globalThis.fetch=nativeFetch;document.body.innerHTML='<div id="root"></div>'})
-after(async()=>{dom.window.close();await rm(temp,{recursive:true})})
+after(async()=>{dom.window.close();if (temp) await rm(temp,{recursive:true})})
 
 test('source lenses separate list coverage, wording and applicability without inferring absence',()=>{
  const foreignFull=questionSource('Chicken, Fish Oil',{market_code:'US'})

@@ -22,7 +22,7 @@ before(async () => {
 after(async () => {
   globalThis.fetch = nativeFetch
   dom.window.close()
-  await rm(temp, { recursive: true })
+  if (temp) await rm(temp, { recursive: true })
 })
 
 beforeEach(() => {

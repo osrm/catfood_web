@@ -31,7 +31,7 @@ function scope(productId,variantId,country,rank=1,observationScope='variant'){re
 function primary(productId,country='KR',observationScope='variant',overrides={}){return {product_id:productId,observation_scope:observationScope,country_code:country,manufacturer:null,plant:null,is_current_resolved_formula:false,...overrides}}
 
 before(async()=>{await mkdir('node_modules/.cache',{recursive:true});temp=await mkdtemp(resolve('node_modules/.cache/catfood-manufacturing-scope-'));app=await loadAppFixture(temp, 'manufacturing-scope.mjs', { decisionIntake: false })})
-after(async()=>{globalThis.fetch=nativeFetch;dom.window.close();await rm(temp,{recursive:true})})
+after(async()=>{globalThis.fetch=nativeFetch;dom.window.close();if (temp) await rm(temp,{recursive:true})})
 beforeEach(()=>{
   document.body.innerHTML='<div id="root"></div>'
   handler=async()=>Response.json([])

@@ -159,8 +159,7 @@ test('detail distinguishes a timeout from missing facts and retries successfully
   const fallbackFetch = globalThis.fetch
   let failing = true
   let failedAttempts = 0
-  let finishAutomaticRetry
-  const automaticRetry = new Promise(resolve => { finishAutomaticRetry = resolve })
+  const { promise: automaticRetry, resolve: finishAutomaticRetry } = Promise.withResolvers()
   globalThis.fetch = window.fetch = async (input, init) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith('/compare_product_ingredients_scoped')) {
@@ -357,8 +356,7 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
   await waitForUi(() => document.body.textContent.includes('제품 목록을 불러오지 못했습니다.'), 'home catalog failure')
   assert.equal(document.querySelector('.home-catalog-status'), null, 'the retry alert carries the error without a duplicate count')
   assert.doesNotMatch(document.body.textContent, /Data API|503|internal provenance/)
-  let finishRetry
-  const held = new Promise(resolve => { finishRetry = resolve })
+  const { promise: held, resolve: finishRetry } = Promise.withResolvers()
   const fetchFailure = globalThis.fetch
   globalThis.fetch = (input, init) => new URL(input instanceof Request ? input.url : String(input)).pathname.endsWith('/effective_product_catalog_summary')
     ? held : fetchFailure(input, init)
@@ -690,8 +688,7 @@ test('lookup matches only explicit unit size and count on one package, including
 test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
   products = catalog(2)
   const first = products[0].product_id
-  let resolvePackages
-  const blockedPackages = new Promise(resolve => { resolvePackages = resolve })
+  const { promise: blockedPackages, resolve: resolvePackages } = Promise.withResolvers()
   const fetchFixture = globalThis.fetch
   let packageReads = 0
   globalThis.fetch = async (input, init) => {
@@ -826,8 +823,7 @@ test('Back waits to restore the focused package-qualified result until packaging
   products = catalog(2)
   const first = products[0].product_id, previousFocus = '.research-result-card[data-product-id="' + first + '"]'
   const fetchFixture = globalThis.fetch
-  let resolvePackages
-  const blockedPackages = new Promise(resolve => { resolvePackages = resolve })
+  const { promise: blockedPackages, resolve: resolvePackages } = Promise.withResolvers()
   globalThis.fetch = async (input, init) => new URL(input).pathname.endsWith('/catalog_package_options')
     ? blockedPackages : fetchFixture(input, init)
   await act(async () => root.render(createElement(app.App)))
@@ -1641,8 +1637,8 @@ test('deep-link energy pending and failure stay distinct from empty results; man
  assert.doesNotMatch(document.querySelector('.research-results').textContent,/조건에 맞는 제품이 없습니다|0개의 제품|Private source/)
  assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
  energyFailure=false;energyData=[energyFixture(0,340),energyFixture(1,400)]
- let respond
- energyDeferred = new Promise(resolve => { respond = resolve })
+ const { promise, resolve: respond } = Promise.withResolvers()
+ energyDeferred = promise
  const resultRetry = document.querySelector('.research-results .state-message button')
  resultRetry.focus()
  await click(resultRetry)
@@ -1686,8 +1682,8 @@ test('comparison can retry applied energy evidence without leaving its current t
 
 test('late energy response cannot revive a condition after Home new start',async()=>{
  products=catalog(2)
- let resolveEnergy
- energyDeferred=new Promise(resolve=>{resolveEnergy=resolve})
+ const { promise, resolve: resolveEnergy } = Promise.withResolvers()
+ energyDeferred = promise
  await energyExplore();await click(document.querySelector('.energy-refine button'))
  assert.match(document.body.textContent,/열량을 불러오는 중/)
  await click(document.querySelector('.site-wordmark'))
@@ -1708,8 +1704,8 @@ test('energy helper paginates beyond 1000 and rejects overlapping pages instead 
 })
 test('restored bound stays pending until energy arrives without claiming zero results',async()=>{
  products=catalog(2)
- let resolveEnergy
- energyDeferred=new Promise(resolve=>{resolveEnergy=resolve})
+ const { promise, resolve: resolveEnergy } = Promise.withResolvers()
+ energyDeferred = promise
  dom.reconfigure({url:'https://catfood.test/?view=workspace&applied=1&feed=건식&features=weight_management&energyMax=350'})
  await act(async()=>root.render(createElement(app.App)))
  assert.equal(rows('.research-result-card').length,0)

@@ -12,7 +12,6 @@ const {createRoot}=await import('react-dom/client')
 const nativeFetch=globalThis.fetch
 const hiddenIds=JSON.parse(await readFile(resolve('data/temporarily-hidden-products.json'),'utf8'))
 let app,root,temp,rows,requests,factsHandler,sourceRows,sourceHandler
-function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 before(async()=>{
  await mkdir(resolve('node_modules/.cache'),{recursive:true})
  temp=await mkdtemp(resolve('node_modules/.cache/catalog-facts-'))
@@ -103,7 +102,7 @@ test('HOME and pure name search do not start a fact read',async()=>{
  assert.match(text(),/Alpha/);assert.equal(facts().length,0)
 })
 test('ingredient exclusion deep link waits, then excludes confirmed products without calling pending evidence unknown',async()=>{
- const p=deferred();factsHandler=()=>p.promise
+ const p=Promise.withResolvers();factsHandler=()=>p.promise
  await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken')
  assert.equal(facts().length,1);assert.match(text(),/원료 확인 정보를 불러오는 중/);assert.doesNotMatch(text(),/검색 결과가 없습니다|원료 미확인|확인 자료에 표기 없음/)
  await settle(p,rows)
@@ -111,7 +110,7 @@ test('ingredient exclusion deep link waits, then excludes confirmed products wit
  assert.equal(facts().length,1)
 })
 test('an exclusion outage never relaxes a condition until the person requests it',async()=>{
- const p=deferred();factsHandler=()=>p.promise
+ const p=Promise.withResolvers();factsHandler=()=>p.promise
  const shortlist=rows[1].product_id
  await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken&compare='+shortlist)
  assert.doesNotMatch(text(),/원료 조건만 빼고 보기/)
@@ -131,7 +130,7 @@ test('an exclusion outage never relaxes a condition until the person requests it
 })
 
 test('detail summary retries only its product and does not mark catalog-wide facts loaded',async()=>{
- let p=deferred();factsHandler=()=>p.promise
+ let p=Promise.withResolvers();factsHandler=()=>p.promise
  await mount('?view=workspace&mode=lookup&q=Alpha&detail='+rows[0].product_id)
  assert.match(text(),/Alpha/);assert.match(text(),/원료 확인 정보를 불러오는 중/);assert.doesNotMatch(text(),/직접 확인 원료/)
  await act(async()=>p.resolve(new Response('failure',{status:503})));assert.match(text(),/원료 확인 정보를 불러오지 못했습니다/);assert.match(text(),/Alpha/)
@@ -140,7 +139,7 @@ test('detail summary retries only its product and does not mark catalog-wide fac
  assert.ok(facts().every(request=>request.url.searchParams.get('product_id')==='eq.'+rows[0].product_id))
 })
 test('aborted catalog generation cannot apply an old ingredient response after unmount',async()=>{
- const p=deferred();factsHandler=()=>p.promise
+ const p=Promise.withResolvers();factsHandler=()=>p.promise
  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken');const signal=facts()[0].signal
  await act(async()=>root.unmount());assert.equal(signal.aborted,true)
  root=createRoot(document.getElementById('root'));factsHandler=async()=>Response.json(rows)
@@ -151,7 +150,7 @@ test('comparison overview and nutrition skip facts; ingredients and detail reuse
  await mount('?view=workspace&mode=lookup&q=Alpha&compare='+rows.map(r=>r.product_id).join(',')+'&compareOpen=1')
  assert.equal(facts().length,0)
  await click('영양');assert.equal(facts().length,0)
- const p=deferred();factsHandler=()=>p.promise;await click('원재료');assert.equal(facts().length,1)
+ const p=Promise.withResolvers();factsHandler=()=>p.promise;await click('원재료');assert.equal(facts().length,1)
  assert.match(text(),/원료 확인 정보를 불러오는 중/);assert.match(text(),/chicken, peas/)
  await settle(p,rows);assert.match(text(),/직접 확인 원료/)
  await click('개요');await click('원재료');assert.equal(facts().length,1)
@@ -307,7 +306,7 @@ test('focused SWITCH ingredient chooser keeps one retry beside the affected cont
  assert.ok(retry(),'an additional failure still offers recovery')
  assert.equal(facts().length,2)
  assert.match(chooser().textContent,/연어/)
- const recovered=deferred()
+ const recovered=Promise.withResolvers()
  factsHandler=()=>recovered.promise
  await act(async()=>retry().click())
  assert.ok(chooser().querySelector('.catalog-inline-state[role="status"]'))
@@ -437,7 +436,7 @@ test('scoped detail response never substitutes for the complete exclusion read a
 })
 
 test('scoped facts retry deduplicates active clicks and ignores a late previous product response', async () => {
- const products=await app.fetchCatalog(),first=deferred(),retry=deferred()
+ const products=await app.fetchCatalog(),first=Promise.withResolvers(),retry=Promise.withResolvers()
  factsHandler=()=>first.promise
  await act(async()=>root.render(createElement(app.ProductDetail,{product:products[0],onClose(){}})))
  assert.equal(facts().length,1)
@@ -480,7 +479,7 @@ test('restored SWITCH candidate detail does not save before the selected ingredi
  session.detailProductId=rows[1].product_id
  session.ingredientAvoidTerms=['chicken']
  app.writeSwitchSession(session,window.sessionStorage)
- const recovery=deferred()
+ const recovery=Promise.withResolvers()
  let globalReads=0
  factsHandler=async url=>{
    if(url.searchParams.has('product_id'))return Response.json([rows[1]])
@@ -616,7 +615,7 @@ test('avoidance list explains generic wording without changing verdicts or prefe
  await mount('?view=workspace&mode=lookup&q=Test%20Brand')
  assert.equal(requests.filter(r=>r.url.pathname.endsWith('/list_product_ingredient_sources')).length,0)
  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'))
- const pendingSource=deferred()
+ const pendingSource=Promise.withResolvers()
  sourceHandler=()=>pendingSource.promise
  await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=salmon')
  const cards=[...document.querySelectorAll('.research-result-card')]
@@ -771,7 +770,7 @@ test('showing more products reads only new sources and keeps loaded wording duri
  assert.match(verdict(0),/어유 · 어종 미표기/)
  assert.match(verdict(1),/포장 확인 필요/)
 
- const pending=deferred()
+ const pending=Promise.withResolvers()
  sourceHandler=()=>pending.promise
  await click('제품 더 보기')
  assert.equal(sourceReads().length,2)

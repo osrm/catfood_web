@@ -13,12 +13,6 @@ const { createRoot } = await import('react-dom/client')
 const nativeFetch = globalThis.fetch
 let app, root, temp, requestHandler
 
-function deferred() {
-  let resolvePromise
-  const promise = new Promise((resolve) => { resolvePromise = resolve })
-  return { promise, resolve: resolvePromise }
-}
-
 function variant(productId, variantId, label) {
   return {
     product_id: productId,
@@ -156,7 +150,7 @@ test('HOME information guide opens optionally, moves focus with reduced-motion s
 })
 
 test('catalog 503 retries once, preserves LOOKUP query, and opens quick view', async () => {
-  const retry = deferred()
+  const retry = Promise.withResolvers()
   const rows = [
     product('product_000000000001', 'Needle Product'),
     product('product_000000000002', 'Other Product'),
@@ -241,7 +235,7 @@ test('SWITCH catalog error exposes the same retry action without changing query'
 test('SKU 503 is distinct from empty data and same-product retry is de-duplicated', async () => {
   const current = product('product_000000000031', 'Alpha Food')
   let variantCalls = 0
-  const retry = deferred()
+  const retry = Promise.withResolvers()
   requestHandler = async (url) => {
     if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
     variantCalls += 1
@@ -279,7 +273,7 @@ test('changing current product aborts stale SKU state and a 200 empty response s
   const alpha = product('product_000000000041', 'Alpha Food')
   const beta = product('product_000000000042', 'Beta Food')
   const gamma = product('product_000000000043', 'Gamma Food')
-  const alphaResponse = deferred()
+  const alphaResponse = Promise.withResolvers()
   const calls = []
   requestHandler = async (url) => {
     if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
@@ -421,7 +415,7 @@ test('comparison retries only missing evidence package labels without reloading 
   const ids = ['product_a_fixture', 'product_b_fixture']
   const products = [product(ids[0], 'Fixture A'), product(ids[1], 'Fixture B')]
   const reads = []
-  const retry = deferred()
+  const retry = Promise.withResolvers()
   let nutritionReads = 0
   dom.reconfigure({ url: 'https://catfood.test/?view=workspace&mode=lookup&compare=' + ids.join(',') + '&compareOpen=1&compareTab=nutrition' })
   requestHandler = async (url) => {
@@ -460,7 +454,7 @@ test('comparison retries only missing evidence package labels without reloading 
 test('SWITCH current name lookup is independent of package reads and retries an exact size without a false zero', async () => {
   window.history.replaceState(null, '', '/?view=workspace&mode=switch')
   const current = product('product_000000000131', 'Alpha Recipe')
-  const first = deferred(), retry = deferred()
+  const first = Promise.withResolvers(), retry = Promise.withResolvers()
   let catalogCalls = 0, packageCalls = 0
   requestHandler = async (url) => {
     if (url.pathname.endsWith('/effective_product_catalog_summary')) {

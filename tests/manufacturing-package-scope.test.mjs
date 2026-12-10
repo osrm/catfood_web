@@ -29,7 +29,6 @@ function product(id='product_scope_test', overrides={}) {
 function variant(productId,id,label,rank=1){return {product_id:productId,variant_id:id,package_size_text:label,package_weight_g:null,units_per_sale:1,sale_total_weight_g:null,sales_bundle_status:null,display_rank:rank,variant_count:3,formula_evidence_status:'confirmed',recipe_families:[],recipe_details:[],official_recipe_traits:[],ingredient_term_result_count:0,confirmed_present_ingredient_terms:[],direct_evidence_ingredient_terms:[],flavor_associated_ingredient_terms:[],reviewed_not_found_ingredient_terms:[],insufficient_evidence_ingredient_terms:[]}}
 function scope(productId,variantId,country,rank=1,observationScope='variant'){return {product_id:productId,variant_id:variantId,observation_scope:observationScope,country_code:country,manufacturer:null,plant:null,is_current_resolved_formula:false,display_rank:rank}}
 function primary(productId,country='KR',observationScope='variant',overrides={}){return {product_id:productId,observation_scope:observationScope,country_code:country,manufacturer:null,plant:null,is_current_resolved_formula:false,...overrides}}
-function deferred(){let resolvePromise,rejectPromise;const promise=new Promise((resolve,reject)=>{resolvePromise=resolve;rejectPromise=reject});return {promise,resolve:resolvePromise,reject:rejectPromise}}
 
 before(async()=>{await mkdir('node_modules/.cache',{recursive:true});temp=await mkdtemp(resolve('node_modules/.cache/catfood-manufacturing-scope-'));app=await loadAppFixture(temp, 'manufacturing-scope.mjs', { decisionIntake: false })})
 after(async()=>{globalThis.fetch=nativeFetch;dom.window.close();await rm(temp,{recursive:true})})
@@ -89,7 +88,7 @@ test('product-scope and no-country states remain distinct from variant scope',as
 })
 
 test('unmatched variant stays package-scoped while SKU lookup is pending or failed',async()=>{
-  const p=product('product_unmatched_fixture'),pending=deferred()
+  const p=product('product_unmatched_fixture'),pending=Promise.withResolvers()
   handler=routes({primaryRow:primary(p.product_id),scopeRows:[scope(p.product_id,'missing_variant','KR')],variantResponse:pending.promise})
   await renderDetail(p)
   assert.match(detailManufacturingText(),/한국포장 규격 확인 중/)

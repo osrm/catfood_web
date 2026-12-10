@@ -128,29 +128,6 @@ async function click(text) {
   await act(async () => button.click())
 }
 
-test('detail separates dry-matter evidence from standard nutrition and leaves true missing values unknown', async () => {
-  await act(async () => root.render(createElement(app.ProductDetail, { product: targetProduct, onClose() {} })))
-  await click('영양')
-  const text = document.body.textContent
-  assert.match(text, /3,772 kcal\/kg/)
-  assert.doesNotMatch(text, /건물 기준 자료만 확인/)
-  assert.match(text, /수분을 뺀 비율입니다/)
-  const basisRows = [...document.querySelectorAll('.detail-basis-block .detail-nutrition-row')].map((row) => [
-    row.querySelector('span')?.textContent?.trim(),
-    row.querySelector('strong')?.textContent?.trim(),
-  ])
-  assert.deepEqual(basisRows, [
-    ['단백질', '34.3%'],
-    ['지방', '20.4%'],
-    ['조섬유', '8.6%'],
-  ])
-  assert.doesNotMatch(text, /수분미확인|수분0%/)
-  assert.doesNotMatch(text, /조회분미확인|조회분0%/)
-  const nutritionRequest = requests.find((url) => url.pathname.endsWith('/compare_product_nutrition_scoped'))
-  assert.match(nutritionRequest.searchParams.get('select'), /basis_specific_nutrition_basis/)
-  assert.match(nutritionRequest.searchParams.get('select'), /basis_specific_nutrition_values/)
-})
-
 test('comparison keeps unrelated missing nutrition as unknown while explaining basis mismatch', async () => {
   await act(async () => root.render(createElement(app.CompareView, {
     items: [{ product: targetProduct }, { product: unrelatedProduct }],

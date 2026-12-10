@@ -750,24 +750,38 @@ test('detail leads with available dry-matter numbers without inventing standard 
     ...nutrition, protein_pct: null, protein_qualifier: null, fat_pct: null, fat_qualifier: null,
     fiber_pct: null, fiber_qualifier: null, moisture_pct: null, moisture_qualifier: null,
     ash_pct: null, ash_qualifier: null, additional_nutrients: [], supplemental_nutrition_fields: [],
+    kcal_per_kg: 3772, kcal_per_100g: null,
     basis_specific_nutrition_basis: 'dry_matter',
     basis_specific_nutrition_values: [
-      { nutrient_key: 'protein', amount: 39.4, unit: '%', qualifier: 'reported' },
-      { nutrient_key: 'fat', amount: 11.9, unit: '%', qualifier: 'reported' },
-      { nutrient_key: 'fiber', amount: 6, unit: '%', qualifier: 'reported' },
+      { nutrient_key: 'protein', raw_name: '단백질', amount: 34.3, unit: '%', qualifier: 'reported' },
+      { nutrient_key: 'fat', raw_name: '지방', amount: 20.4, unit: '%', qualifier: 'reported' },
+      { nutrient_key: 'fiber', raw_name: '조섬유', amount: 8.6, unit: '%', qualifier: 'reported' },
     ],
   }
   const normal = handler
-  handler = async url => url.pathname.endsWith('/compare_product_nutrition_scoped') ? Response.json([official]) : normal(url)
+  let nutritionRequest
+  handler = async url => {
+    if (!url.pathname.endsWith('/compare_product_nutrition_scoped')) return normal(url)
+    nutritionRequest = url
+    return Response.json([official])
+  }
   await render()
-  assert.deepEqual([...document.querySelectorAll('.detail-nutrition-glance dd')].map(node => node.textContent), ['97 kcal/100g', '39.4%', '11.9%'])
+  assert.deepEqual([...document.querySelectorAll('.detail-nutrition-glance dd')].map(node => node.textContent), ['3,772 kcal/kg', '34.3%', '20.4%'])
   assert.match(document.querySelector('.detail-overview-nutrition').textContent, /수분을 제외한 값/)
   await click('영양 보기 →')
   const panel = document.querySelector('#detail-panel-nutrition')
-  assert.deepEqual([...panel.querySelectorAll('.detail-nutrition-row strong')].map(node => node.textContent), ['39.4%', '11.9%', '6%'])
+  assert.deepEqual([...panel.querySelectorAll('.detail-basis-block .detail-nutrition-row')].map(row => [
+    row.querySelector('span')?.textContent?.trim(),
+    row.querySelector('strong')?.textContent?.trim(),
+  ]), [['단백질', '34.3%'], ['지방', '20.4%'], ['조섬유', '8.6%']])
+  assert.match(panel.textContent, /3,772 kcal\/kg/)
+  assert.match(panel.textContent, /수분을 뺀 비율입니다/)
+  const fields = nutritionRequest?.searchParams.get('select')?.split(',') ?? []
+  assert.ok(fields.includes('basis_specific_nutrition_basis'))
+  assert.ok(fields.includes('basis_specific_nutrition_values'))
   assert.equal(panel.querySelectorAll('.detail-nutrition-list').length, 1, 'no empty standard-value list')
   assert.match(panel.querySelector('h3').textContent, /수분을 제외한 영양성분/)
-  assert.doesNotMatch(panel.textContent, /건물 기준 자료만 확인|조회분미확인|수분미확인/)
+  assert.doesNotMatch(panel.textContent, /건물 기준 자료만 확인|조회분미확인|수분미확인|조회분0%|수분0%/)
   assert.equal(official.protein_pct, null, 'presentation never copies DM into the source row')
 })
 

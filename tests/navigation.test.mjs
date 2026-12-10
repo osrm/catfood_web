@@ -20,7 +20,7 @@ before(async () => {
   temp = await mkdtemp(resolve('node_modules/.cache/catfood-navigation-tests-'))
   app = await loadAppFixture(temp, 'navigation.mjs', { decisionIntake: false })
 })
-after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); await rm(temp, { recursive: true }) })
+after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); if (temp) await rm(temp, { recursive: true }) })
 afterEach(async () => {
   if (root) { await act(async () => root.unmount()); root = null }
   window.history.replaceState(null, '', 'https://catfood.test/catfood_web/')

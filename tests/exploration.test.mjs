@@ -22,7 +22,7 @@ before(async () => {
   app = await loadAppFixture(temp, 'production.mjs', { decisionIntake: true })
   devApp = await loadAppFixture(temp, 'dev.mjs', { decisionIntake: true, dev: true })
 })
-after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); await rm(temp, { recursive: true }) })
+after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); if (temp) await rm(temp, { recursive: true }) })
 
 beforeEach(() => {
   dom.reconfigure({ url: 'https://catfood.test/' })

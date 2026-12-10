@@ -26,7 +26,7 @@ beforeEach(() => {
     return Response.json({ status: 'recorded' })
   }
 })
-after(async () => { globalThis.fetch = originalFetch; Date.now = originalNow; dom.window.close(); await rm(temp, { recursive: true }) })
+after(async () => { globalThis.fetch = originalFetch; Date.now = originalNow; dom.window.close(); if (temp) await rm(temp, { recursive: true }) })
 
 test('V2 exact typed payload excludes free text and reconnects the original valid run', async () => {
   const run = await api.createDecisionSearchRun({ ...input(), memo: 'PRIVATE NOTE', query: 'PRIVATE QUERY' })

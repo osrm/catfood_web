@@ -3066,33 +3066,7 @@ test('clearing review records can remove just that key under quota, and a blocke
   }
 })
 
-test('blocked deletion of a saved feeding change leaves the old record visible and can be retried without touching other choices', async () => {
-  await renderApp()
-  await reachResultsWithConditions()
-  await retainAFromDetail()
-  await waitForUi(() => decisions.length === 1, 'only retain is tracked in test')
-  await click(exactButton('이 사료로 바꿨다고 기록'))
-  await click(exactButton('실제 교체 기록하기'))
-  const originalState = structuredClone(journey())
-  assert.equal(originalState.confirmedSwitch.candidate.productId, candidateA.product_id)
-  const modal = () => document.querySelector('dialog[aria-label="교체 기록을 지울까요?"]')
-  await click(exactButton('교체 기록 지우기'))
-  await withBlockedReviewWrites(async () => {
-    await click(exactButton('실제 교체 기록 지우기'))
-    assert.match(modal()?.querySelector('[role="alert"]')?.textContent ?? '', /저장된 교체 기록은 그대로입니다/)
-    assert.deepEqual(journey(), originalState)
-    assert.deepEqual(app.readJourneyRecords().confirmedSwitch, originalState.confirmedSwitch)
-    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateA.canonical_name))
-  })
-  await click(exactButton('실제 교체 기록 지우기'))
-  assert.equal(modal(), null)
-  assert.equal(journey().confirmedSwitch, undefined)
-  assert.deepEqual(journey().retained, originalState.retained)
-  assert.equal(journey().memo, originalState.memo)
-  assert.equal(decisions.length, 1)
-})
-
-test('blocked feeding change replacement leaves the previous record intact and retry saves the same reviewed pair', async () => {
+test('failed feeding change edits preserve the saved record until replacement or deletion succeeds', async () => {
   await renderApp()
   await reachResultsWithConditions({ avoidIngredient: false })
   await retainAFromDetail()
@@ -3127,6 +3101,22 @@ test('blocked feeding change replacement leaves the previous record intact and r
   assert.equal(after.confirmedSwitch.context.current.productId, old.confirmedSwitch.context.current.productId)
   assert.deepEqual({ ...after, confirmedSwitch: old.confirmedSwitch }, old)
   assert.equal(decisions.length, 2, 'replacement never becomes a reporting event')
+
+  const modal = () => document.querySelector('dialog[aria-label="교체 기록을 지울까요?"]')
+  await click(exactButton('교체 기록 지우기'))
+  await withBlockedReviewWrites(async () => {
+    await click(exactButton('실제 교체 기록 지우기'))
+    assert.match(modal()?.querySelector('[role="alert"]')?.textContent ?? '', /저장된 교체 기록은 그대로입니다/)
+    assert.deepEqual(journey(), after)
+    assert.deepEqual(app.readJourneyRecords().confirmedSwitch, after.confirmedSwitch)
+    assert.match(document.querySelector('.journey-switch-confirmation').textContent, new RegExp(candidateB.canonical_name))
+  })
+  await click(exactButton('실제 교체 기록 지우기'))
+  assert.equal(modal(), null)
+  assert.equal(journey().confirmedSwitch, undefined)
+  assert.deepEqual(journey().retained, after.retained)
+  assert.equal(journey().memo, after.memo)
+  assert.equal(decisions.length, 2)
 })
 
 test('removing a focused retained row keeps keyboard review at the neighboring entry or summary', async () => {

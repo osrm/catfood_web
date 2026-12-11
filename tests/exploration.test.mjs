@@ -338,6 +338,9 @@ test('EXPLORE keeps unknown candidates, orders confirmed conditions first, and e
 })
 
 test('catalog failure is visible on Home and EXPLORE condition entry, masks internal errors, and retries', async () => {
+  products = catalog(2)
+  products[0].feed_type = '습식'
+  products[1].feed_type = '건식'
   catalogFailure = true
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('제품 목록을 불러오지 못했습니다.'), 'home catalog failure')
@@ -367,10 +370,21 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
   assert.match(conditionAlert.textContent, /제품 목록을 불러오지 못했습니다/)
   assert.match(conditionAlert.textContent, /선택한 조건은 그대로 유지됩니다/)
   assert.doesNotMatch(conditionAlert.textContent, /Data API|503|internal provenance/)
-  catalogFailure = false
+  const catalogReads = () => requests.filter(r => r.path.endsWith('/effective_product_catalog_summary')).length
+  const beforeRetry = catalogReads()
   await click(conditionAlert.querySelector('button'))
-  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]') === null && document.body.textContent.includes('제품 85개'), 'catalog retry succeeded')
-  assert.equal(document.querySelector('.catalog-inline-state[role="alert"]'), null)
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'condition retry failed')
+  assert.equal(catalogReads(), beforeRetry + 1)
+  await click('습식')
+  await click('이 조건으로 찾기')
+  await waitForUi(() => document.querySelector('[role="alert"]'), 'applied conditions report the outage')
+  catalogFailure = false
+  await click('다시 시도')
+  await waitForUi(() => rows('.research-result-card').length === 1, 'catalog retry restores the filtered result')
+  assert.equal(catalogReads(), beforeRetry + 2)
+  assert.match(document.querySelector('.criteria-chips').textContent, /습식/)
+  assert.equal(rows('.research-result-card')[0].dataset.productId, products[0].product_id)
+  assert.equal(document.querySelector('[role="alert"]'), null)
 })
 
 test('quick view returns focus and preserves scroll and comparison selection on close or Escape', async () => {

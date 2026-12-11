@@ -802,33 +802,6 @@ for (const [tab, expected] of [
   })
 }
 
-test('detail package failure preserves only the known representative label until a successful retry', async () => {
-  const known = { ...target, representative_package_size_text: '85 g × 12', variant_count: 2 }
-  const unknown = { ...target, product_id: 'product_editorial_unknown_pack', representative_package_size_text: null }
-  let reads = 0
-  handler = async (url) => {
-    if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    reads += 1
-    if (url.searchParams.get('product_id') === 'eq.' + unknown.product_id || reads === 1) return new Response('fixture unavailable', { status: 503 })
-    return Response.json([{ ...variants[0], package_size_text: '70 g', package_weight_g: 70, units_per_sale: 1, sale_total_weight_g: 70, sales_bundle_status: 'not_a_bundle' }, { ...variants[1], package_size_text: '100 g', package_weight_g: 100 }])
-  }
-  const summary = () => document.querySelector('.detail-package-summary')
-  const alert = () => document.querySelector('.detail-identity [role="alert"]')
-  await render({ product: known, initialTab: 'overview' })
-  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
-  assert.equal(summary()?.textContent, '대표 판매 규격 · 85 g × 12')
-  assert.equal(document.querySelector('.detail-variant-list'), null)
-  await click('다시 시도')
-  assert.equal(summary().textContent, '한국 판매 규격 · 70 g · 100 g')
-  assert.equal(alert(), null)
-  assert.equal(reads, 2)
-  await render({ product: unknown, initialTab: 'overview' })
-  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
-  assert.equal(summary(), null)
-  assert.doesNotMatch(document.querySelector('.detail-identity').textContent, /85 g|70 g|100 g/)
-  assert.equal(reads, 3)
-})
-
 test('shared package summary preserves API order, wraps long lists and resets during product changes', async () => {
   const nextProduct = { ...target, product_id: 'product_editorial0002', canonical_name: '다음 제품' }
   const finalProduct = { ...target, product_id: 'product_editorial0003', canonical_name: '규격 없는 제품' }
@@ -1069,6 +1042,8 @@ for (const [resource, endpoint, tab] of [
 ]) {
   test('detail retry only reloads failed ' + resource + ' and preserves successful information', async () => {
     const normal = handler, calls = new Map()
+    const known = { ...target, representative_package_size_text: '85 g × 12', variant_count: 2 }
+    const unknown = { ...target, product_id: 'product_editorial_unknown_pack', representative_package_size_text: null }
     let resolveRetry
     const pending = new Promise((resolve) => { resolveRetry = resolve })
     handler = async (url) => {
@@ -1076,12 +1051,18 @@ for (const [resource, endpoint, tab] of [
       calls.set(key, (calls.get(key) ?? 0) + 1)
       if (key === endpoint && calls.get(key) === 1) return new Response('temporary server failure', { status: 500 })
       if (key === endpoint && calls.get(key) === 2) return pending
+      if (key === endpoint && url.searchParams.get('product_id') === 'eq.' + unknown.product_id) return new Response('', { status: 503 })
       return normal(url)
     }
-    await render()
+    await render({ product: resource === 'variants' ? known : target })
     if (tab !== '개요') await click(tab)
     const error = [...document.querySelectorAll('[role="alert"]')].find((node) => node.querySelector('button'))
     assert.ok(error, 'failed data offers a manual retry')
+    if (resource === 'variants') {
+      assert.match(error.textContent, /판매 규격을 불러오지 못했습니다/)
+      assert.equal(document.querySelector('.detail-package-summary')?.textContent, '대표 판매 규격 · 85 g × 12')
+      assert.equal(document.querySelector('.detail-variant-list'), null)
+    }
     const selectedTab = document.querySelector('.detail-tabs [aria-selected="true"]').textContent
     const firstCalls = new Map(calls)
     const trigger = error.querySelector('button')
@@ -1102,6 +1083,15 @@ for (const [resource, endpoint, tab] of [
     assert.ok(document.activeElement === movedFocus, 'a late response does not move focus back')
     assert.equal(document.querySelectorAll('[role="alert"]').length, 0)
     assert.equal(calls.get(endpoint), 2, 'no automatic or duplicate retries')
+    if (resource === 'variants') {
+      assert.equal(document.querySelector('.detail-package-summary')?.textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+      await render({ product: unknown })
+      const identity = document.querySelector('.detail-identity')
+      assert.match(identity.querySelector('[role="alert"]').textContent, /판매 규격을 불러오지 못했습니다/)
+      assert.equal(identity.querySelector('.detail-package-summary'), null)
+      assert.doesNotMatch(identity.textContent, /85 g/)
+      assert.equal(calls.get(endpoint), 3)
+    }
   })
 }
 

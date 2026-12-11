@@ -190,28 +190,6 @@ test('catalog 503 retries once, preserves LOOKUP query, and opens quick view', a
   assert.match(document.querySelector('.quick-view-topline').textContent, /제품 정보/)
 })
 
-test('catalog retry preserves applied EXPLORE conditions', async () => {
-  const rows = [
-    product('product_000000000011', 'Wet Product', { feed_type: '습식' }),
-    product('product_000000000012', 'Dry Product', { feed_type: '건식' }),
-  ]
-  const catalogCalls = catalogRoute(rows, { firstFailure: true })
-
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => !document.body.textContent.includes('불러오는 중'), 'initial catalog failure')
-  await click('조건으로 찾기')
-  await click('습식')
-  await click('이 조건으로 찾기')
-  await waitForUi(() => document.querySelector('[role="alert"]'), 'explore catalog error')
-  await click('다시 시도')
-  await waitForUi(() => all('.research-result-card').length === 1, 'explore retry success')
-
-  assert.equal(catalogCalls(), 2)
-  assert.match(document.querySelector('.criteria-chips').textContent, /습식/)
-  assert.match(all('.research-result-card')[0].textContent, /Wet Product/)
-  assert.doesNotMatch(document.body.textContent, /Dry Product/)
-})
-
 test('SWITCH catalog error exposes the same retry action without changing query', async () => {
   let retries = 0
   const rows = [product('product_000000000021', 'Switch Needle')]

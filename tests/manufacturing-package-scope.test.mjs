@@ -53,15 +53,15 @@ function routes({variants=[],primaryRow=null,scopeRows=[],manufacturingStatus=20
   }
 }
 
-test('detail links KR only to the exact 3.5 kg variant and never expands it to 1.5/8 kg',async()=>{
+test('detail links each manufacturing country to its exact variants and leaves unverified sizes unlabelled',async()=>{
   const p=product('product_dental_fixture')
-  handler=routes({variants:[variant(p.product_id,'v15','1.5 kg',1),variant(p.product_id,'v35','3.5 kg',2),variant(p.product_id,'v8','8 kg',3)],primaryRow:primary(p.product_id,'KR','variant',{manufacturer:'Maker Co.',plant:'Plant A'}),scopeRows:[scope(p.product_id,'v35','KR')]})
+  handler=routes({variants:[variant(p.product_id,'v15','1.5 kg',1),variant(p.product_id,'v35','3.5 kg',2),variant(p.product_id,'v8','8 kg',3)],primaryRow:primary(p.product_id,'KR','variant',{manufacturer:'Maker Co.',plant:'Plant A'}),scopeRows:[scope(p.product_id,'v35','KR',1),scope(p.product_id,'v35','TH',2),scope(p.product_id,'v8','CA',3)]})
   await renderDetail(p)
   const text=detailManufacturingText()
-  assert.match(text,/제조국한국3\.5 kg 포장에서 확인/)
+  assert.match(text,/한국 · 태국3\.5 kg 포장에서 확인/)
   assert.match(text,/확인되지 않은 다른 규격에는 적용하지 않습니다/)
   assert.doesNotMatch(text,/1\.5 kg 포장에서 확인/)
-  assert.doesNotMatch(text,/8 kg 포장에서 확인/)
+  assert.match(text,/캐나다8 kg 포장에서 확인/)
   const summary=[...document.querySelectorAll('summary')].find(node=>node.textContent.trim()==='추가 제조 정보 보기')
   assert.ok(summary)
   assert.equal(summary.parentElement.open,false)
@@ -70,22 +70,13 @@ test('detail links KR only to the exact 3.5 kg variant and never expands it to 1
   assert.match(summary.parentElement.textContent,/제조 공장Plant A/)
 })
 
-test('detail preserves multiple countries on one variant and separate country links across variants',async()=>{
-  const p=product('product_multi_fixture',{manufacturing_country_codes:['US','TH','CA']})
-  handler=routes({variants:[variant(p.product_id,'va','2 kg',1),variant(p.product_id,'vb','4 kg',2)],primaryRow:primary(p.product_id,'US'),scopeRows:[scope(p.product_id,'va','US',1),scope(p.product_id,'va','TH',2),scope(p.product_id,'vb','CA',3)]})
-  await renderDetail(p)
-  const text=detailManufacturingText()
-  assert.match(text,/미국 · 태국2 kg 포장에서 확인/)
-  assert.match(text,/캐나다4 kg 포장에서 확인/)
-  assert.equal([...document.querySelectorAll('summary')].some(node=>node.textContent.trim()==='추가 제조 정보 보기'),false)
-  assert.doesNotMatch(detailManufacturingText(),/제조 업체.*확인하지 못했습니다|공장.*확인하지 못했습니다/)
-})
-
 test('product-scope and no-country states remain distinct from variant scope',async()=>{
   const p=product('product_product_scope',{manufacturing_has_variant_scope:false,manufacturing_country_codes:['TH']})
   handler=routes({primaryRow:primary(p.product_id,'TH','product'),scopeRows:[scope(p.product_id,null,'TH',1,'product')]})
   await renderDetail(p)
   assert.match(detailManufacturingText(),/제조국태국/)
+  assert.equal([...document.querySelectorAll('summary')].some(node=>node.textContent.trim()==='추가 제조 정보 보기'),false)
+  assert.doesNotMatch(detailManufacturingText(),/제조 업체.*확인하지 못했습니다|공장.*확인하지 못했습니다/)
   assert.doesNotMatch(detailManufacturingText(),/포장 기준|확인한 포장/)
 
   await act(async()=>root.unmount());document.body.innerHTML='<div id="root"></div>';root=createRoot(document.getElementById('root'))

@@ -266,16 +266,6 @@ test('a failed reading stays a retryable load failure, not unknown or no ingredi
  await act(async()=>document.querySelector('button').click());assert.equal(calls,2);assert.match(document.body.textContent,/닭/)
 })
 
-test('disclosure reading names source wording without converting generic fish oil into species',()=>{
- const row={raw_text:'닭고기, 어유, 천연향료, 계란',completeness_status:'full'}
- const reading=app.ingredientDisclosureReading(row)
- assert.equal(reading.label,'세부 종류를 추가로 확인할 원료')
- assert.deepEqual(reading.examples,['어유','천연향료'])
- assert.match(reading.explanation,/세부 원료 종류를 임의로 추정하지/)
- assert.match(app.ingredientDisclosureSummary(row),/어유 — 세부 어종 미표기/)
- assert.match(app.ingredientDisclosureSummary(row),/천연향료 — 향료 세부 구성 미표기/)
-})
-
 test('source scope distinguishes country, package and current formula consistently with confirmation questions',()=>{
  const full=questionSource('Peas, Fish Oil')
  assert.equal(app.ingredientSourceScope(full).label,'한국 자료 · 제품 자료')
@@ -310,6 +300,14 @@ test('full-label wording keeps generic ingredients literal and does not mistake 
  const named=app.ingredientDisclosureReading({raw_text:namedOilsAndFlavors,completeness_status:'full'})
  assert.match(named.label,/원료표 세부 표기 안내/)
  assert.match(named.explanation,/모든 세부 원료가 확인됐거나 특정 원료가 없다는 뜻은 아닙니다/)
+ const genericLabel={raw_text:'닭고기, 어유, 천연향료, 계란',completeness_status:'full'}
+ const generic=app.ingredientDisclosureReading(genericLabel)
+ assert.deepEqual(generic.examples,['어유','천연향료'])
+ assert.equal(generic.label,'세부 종류를 추가로 확인할 원료')
+ assert.match(generic.explanation,/세부 원료 종류를 임의로 추정하지/)
+ const summary=app.ingredientDisclosureSummary(genericLabel)
+ assert.match(summary,/어유 — 세부 어종 미표기/)
+ assert.match(summary,/천연향료 — 향료 세부 구성 미표기/)
  const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
  assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })

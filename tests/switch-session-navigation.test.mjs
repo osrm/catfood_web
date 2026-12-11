@@ -241,29 +241,6 @@ test('ingredient read failure leaves independent results usable and preserves fi
   assert.equal(session().change.feedType, '습식')
 })
 
-test('ingredient read failure blocks only evidence-dependent results and lets the user edit', async () => {
-  const original = globalThis.fetch
-  await renderApp()
-  await reachResultsWithConditions()
-  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-  globalThis.fetch = window.fetch = async (input, init) => {
-    if (String(input).includes('/effective_product_catalog_summary') && String(input).includes('ingredient_term_result_count')) return new Response('Temporary failure', { status: 503 })
-    return original(input, init)
-  }
-  await remountApp()
-  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'restored results report the failed evidence request')
-  assert.equal(document.querySelector('.switch-candidate-list'), null)
-  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-  assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다/)
-  await click(exactButton('조건 수정'))
-  assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
-  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-  await click(exactButton('닭 ×'))
-  await click('후보 제품 보기')
-  await waitForUi(() => document.querySelector('.switch-candidate-list'), 'independent criteria work without recovering the ingredient read')
-  assert.deepEqual(session().ingredientAvoidTerms, [])
-  globalThis.fetch = window.fetch = original
-})
 
 test('restoring a general result does not load all ingredient evidence until the editor needs it', async () => {
   await renderApp()
@@ -312,6 +289,16 @@ test('already selected comparisons survive an ingredient outage without a new in
     assert.deepEqual(session().compareIds, [candidateA.product_id])
     await click('후보 화면으로')
     await waitForUi(() => exactButton('조건 수정') && !document.querySelector('.compare-stage'), 'return to truthful results fallback')
+
+    assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+    assert.match(document.body.textContent, /원료 정보를 확인하기 전에는 새 후보를 표시하지 않습니다/)
+    await click(exactButton('조건 수정'))
+    assert.match(document.body.textContent, /무엇을 바꾸고 싶나요/)
+    assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
+    await click(exactButton('닭 ×'))
+    await click('후보 제품 보기')
+    await waitForUi(() => document.querySelector('.switch-candidate-list'), 'independent criteria work without recovering the ingredient read')
+    assert.deepEqual(session().ingredientAvoidTerms, [])
   } finally { globalThis.fetch = window.fetch = original }
 })
 
@@ -1384,7 +1371,12 @@ test('explicit no change offers the same refinement and direct comparison help w
   assert.equal(session().noChangeIntent,true);assert.equal(session().criteriaUndecided,false)
   assert.ok(document.querySelector('.switch-candidate-refinement'))
   await click(exactButton('습식'));await click(exactButton('생선'))
-  await selectCandidate();assert.ok(exactButton('열량·영양 비교 →'));assert.ok(exactButton('원재료 비교 →'))
+  await selectCandidate()
+  assert.equal(document.querySelector('.switch-inspector-decision'), null)
+  assert.match(document.querySelector('.switch-candidate-inspector').textContent, /제품 정보 요약/)
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  assert.ok(exactButton('열량·영양 비교 →'))
+  assert.ok(exactButton('원재료 비교 →'))
   await click('열량·영양 비교');assert.equal(session().compareTab,'nutrition')
   await click('후보 화면으로');await waitForUi(()=>document.querySelector('.switch-candidate-inspector'),'no-change compare return')
   await click(document.querySelector('.switch-preview-topline>button'));await remountApp()
@@ -1581,6 +1573,16 @@ test('candidate list explains common matches once without losing inspector facts
   assert.match(inspector.textContent, /제조국.*포장별 자료 포함/s)
   await click(inspector.querySelector('.switch-preview-topline button'))
   assert.equal(document.activeElement, rows[0])
+  assert.equal(document.querySelector('.switch-candidate-inspector'), null)
+  assert.equal(rows[0].classList.contains('is-selected'), false)
+  assert.equal(session().selectedCandidateId, null)
+  await selectCandidate(candidateA.canonical_name); await click('상세 보기')
+  const action = document.querySelector('.detail-selection-context .primary-action')
+  assert.match(action.textContent, /현재 사료와 영양 비교/)
+  assert.deepEqual(session().ingredientAvoidTerms, [])
+  await click(action)
+  assert.equal(session().compareTab, 'nutrition')
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
 })
 
 test('candidate-specific matches and requested unknowns stay visible while empty unrequested facts disappear', async () => {
@@ -1634,25 +1636,10 @@ test('candidate preview opens an ingredient comparison when an ingredient is exc
   assert.equal(session().selectedCandidateId, candidateB.product_id)
 })
 
-test('browsing without chosen criteria does not invent an empty condition comparison', async () => {
-  await renderApp()
-  await chooseCurrent()
-  await waitForUi(() => variantButton('1 kg') !== undefined, 'variant option')
-  await click(variantButton('1 kg'))
-  await click(exactButton('다음 →'))
-  await click('특별히 바꾸고 싶은 점 없음')
-  await click('후보 제품 보기')
-  await selectCandidate(candidateA.canonical_name)
-  assert.equal(document.querySelector('.switch-inspector-decision'), null)
-  assert.match(document.querySelector('.switch-candidate-inspector').textContent, /제품 정보 요약/)
-  assert.deepEqual(session().ingredientAvoidTerms, [])
-})
-
-test('candidate inspector keeps full relationships and closing restores selected-row focus', async () => {
+test('selected ingredient evidence precedes detail tabs and survives comparison-detail navigation', async () => {
   await renderApp()
   await reachResultsWithConditions()
   await selectCandidate(candidateA.canonical_name)
-
   const selectedRow = all('.switch-candidate-row').find((node) => node.textContent.includes(candidateA.canonical_name))
   assert.ok(selectedRow.classList.contains('is-selected'))
   const inspector = document.querySelector('.switch-candidate-inspector')
@@ -1663,18 +1650,6 @@ test('candidate inspector keeps full relationships and closing restores selected
   assert.match(selectedRow.closest('.switch-candidate-group').textContent, /확인한 자료에 선택 원료 표기 없음/)
   assert.match(selectedRow.querySelector('.is-ingredient-reviewed').textContent, /확인 자료에 닭 표기 없음/)
   assert.match(inspector.textContent, /확인 자료에 닭 표기 없음/)
-
-  await click(inspector.querySelector('.switch-preview-topline button'))
-  assert.equal(document.querySelector('.switch-candidate-inspector'), null)
-  assert.equal(document.activeElement, selectedRow)
-  assert.ok(selectedRow.classList.contains('is-selected') === false)
-  assert.equal(session().selectedCandidateId, null)
-})
-
-test('selected ingredient evidence precedes detail tabs and survives comparison-detail navigation', async () => {
-  await renderApp()
-  await reachResultsWithConditions()
-  await selectCandidate()
   await click('상세 보기')
   const context = document.querySelector('.detail-selection-context')
   assert.ok(context)
@@ -1814,16 +1789,6 @@ test('candidate groups keep unspecified manufacturer wording separate from an un
   assert.equal(row(confirmed), null)
 })
 
-test('detail without ingredient avoidance retains a direct current-food comparison action', async () => {
-  await renderApp(); await reachResultsWithConditions({ avoidIngredient: false })
-  await selectCandidate(candidateA.canonical_name); await click('상세 보기')
-  const action = document.querySelector('.detail-selection-context .primary-action')
-  assert.match(action.textContent, /현재 사료와 영양 비교/)
-  assert.deepEqual(session().ingredientAvoidTerms, [])
-  await click(action)
-  assert.equal(session().compareTab, 'nutrition')
-  assert.deepEqual(session().compareIds, [candidateA.product_id])
-})
 
 test('detail nutrition shortcut preserves comparison order and displays the explicitly requested candidate', async () => {
   await renderApp(); await reachResultsWithConditions()
@@ -2605,18 +2570,6 @@ test('rapid retain then remove serializes server revisions on the original run e
   assert.equal(decisions[2].revision, 3)
   assert.equal(decisions[2].record_id, decisions[0].record_id)
 })
-test('keep-current and undecided are explicit and serialize on one result record', async () => {
-  await renderApp(); await reachResultsWithConditions()
-  assert.equal(journey().outcome, null)
-  await click('지금 사료 유지')
-  await click('아직 못 고름')
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-  assert.equal(journey().outcome.kind, 'undecided')
-  assert.deepEqual(decisions.map((row) => [row.kind,row.revision]), [['keep_current',1],['undecided',2]])
-  assert.equal(decisions[0].record_id, decisions[1].record_id)
-  assert.equal(decisions[0].product_id, null)
-  assert.deepEqual(session().compareIds, [])
-})
 test('self-reported feeding change needs confirmation and stays separate from shortlist and intake', async () => {
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
   await waitForUi(() => decisions.length === 1, 'only shortlist reaches enabled test intake')
@@ -2822,8 +2775,10 @@ test('five retained records expose a removal path instead of silently dropping o
 
 test('a blocked outcome write preserves the recorded choice and keeps the same action retryable', async () => {
   await renderApp(); await reachResultsWithConditions()
+  assert.equal(journey().outcome, null)
   await click(exactButton('지금 사료 유지'))
-  await waitForUi(() => decisions.length === 1, 'first outcome reached test intake')
+  await waitForUi(() => journey().outcome?.intakeRevision === 1, 'keep acknowledged')
+  await remountApp()
   const stored=()=>JSON.parse(sessionStorage.getItem(REVIEW_STORAGE_KEY)).outcome
   const original=structuredClone(stored())
   const undecided=exactButton('아직 못 고름')
@@ -2841,7 +2796,14 @@ test('a blocked outcome write preserves the recorded choice and keeps the same a
     assert.equal(decisions.length,1,'no decision event for a rejected local change')
   })
   await click(undecided)
-  await waitForUi(() => decisions.length === 2, 'successful retry reached test intake')
+  await waitForUi(() => journey().outcome?.intakeRevision === 2, 'retry acknowledged after reload')
+  assert.equal(journey().outcome.kind, 'undecided')
+  assert.deepEqual(decisions.map(row => [row.kind, row.revision]), [['keep_current', 1], ['undecided', 2]])
+  assert.equal(decisions[0].product_id, null)
+  assert.deepEqual(session().compareIds, [])
+  assert.equal(decisions.at(-1).expected_previous_revision, 1)
+  assert.equal(decisions.at(-1).search_run_id, decisions[0].search_run_id)
+  assert.equal(decisions.at(-1).record_id, decisions[0].record_id)
   assert.match(notice(),/이번 정리를 이 탭에 기록했습니다/)
   assert.equal(undecided.getAttribute('aria-pressed'),'true')
   assert.equal(stored().kind,'undecided')
@@ -2893,16 +2855,6 @@ test('the decision panel separates updated reading purpose from the recorded cho
   assert.doesNotMatch(window.location.href + JSON.stringify(window.history.state), /PRIVATE_(?:OLD|NEW)_REASON/)
 })
 
-test('outcome reload preserves acknowledged server revision before switching to undecided', async () => {
-  await renderApp(); await reachResultsWithConditions(); await click('지금 사료 유지')
-  await waitForUi(() => journey().outcome?.intakeRevision === 1, 'keep acknowledged')
-  await remountApp(); await click('아직 못 고름')
-  await waitForUi(() => journey().outcome?.intakeRevision === 2, 'undecided acknowledged after reload')
-  assert.equal(decisions.at(-1).revision, 2)
-  assert.equal(decisions.at(-1).expected_previous_revision, 1)
-  assert.equal(decisions.at(-1).search_run_id, decisions[0].search_run_id)
-  assert.equal(decisions.at(-1).record_id, decisions[0].record_id)
-})
 test('lost retain acknowledgement replays the exact pending operation before sending removal', async () => {
   failDecisionCount = 2
   await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()

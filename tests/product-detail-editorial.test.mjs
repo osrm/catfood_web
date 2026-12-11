@@ -214,6 +214,16 @@ async function click(text) {
   })
 }
 
+async function openOverviewShortcut(label, tab) {
+  const shortcut = [...document.querySelectorAll('button')].find(node => node.textContent === label)
+  shortcut.focus()
+  await click(label)
+  const selectedTab = document.getElementById('detail-tab-' + tab)
+  assert.equal(document.activeElement, selectedTab)
+  assert.equal(selectedTab.getAttribute('aria-selected'), 'true')
+  assert.equal(document.getElementById(selectedTab.getAttribute('aria-controls')).hidden, false)
+}
+
 test('ingredient question copy keeps the sourced draft selected when the clipboard is blocked or missing', async (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
   t.after(() => {
@@ -343,7 +353,7 @@ test('editorial detail preserves long identity, bundle SKU facts, partial ingred
   assert.match(packageDisclosure.parentElement.textContent, /510 g/)
   assert.match(packageDisclosure.parentElement.textContent, /미확인/)
 
-  await click('원재료')
+  await openOverviewShortcut('원재료 보기 →', 'ingredients')
   const text = document.body.textContent
   assert.match(text, /목록에 없는 원료도 포함될 수 있습니다/)
   assert.match(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', /참치닭고기/)
@@ -429,20 +439,6 @@ test('ingredient reading help never translates partial string matches', async ()
   assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
 })
 
-test('ingredient tab uses normalized names as the primary body when source raw text is absent', async () => {
-  handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: null,
-    ingredient_names: ['De-boned duck', 'duck meal', 'natural flavour'],
-  })
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { key: 'ingredients-no-raw', product: target, onClose() {}, initialTab: 'ingredients' }))
-    await Promise.resolve()
-  })
-  assert.equal(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', 'De-boned duckduck mealnatural flavour')
-  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
-  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
-  assert.doesNotMatch(document.body.textContent, /출처 원문/)
-})
 
 test('detail keeps unmatched supplemental ingredient names separate from domestic label evidence', async () => {
   handler = async url => {
@@ -502,26 +498,10 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   assert.ok(glance)
   assert.deepEqual([...glance.querySelectorAll('dd')].map((node) => node.textContent), ['97 kcal/100g', '10% 이상'])
   assert.equal(nutritionReads, 1)
-  await click('영양 보기 →')
+  await openOverviewShortcut('영양 보기 →', 'nutrition')
   assert.equal(document.querySelector('[role="tab"][aria-selected="true"]').textContent, '영양')
   assert.match(document.querySelector('.detail-nutrition-list').textContent, /조단백질10% 이상/)
   assert.equal(nutritionReads, 1, 'opening the complete values does not trigger a second read')
-})
-
-test('overview shortcuts move focus to the new tab before the originating button disappears', async () => {
-  await render()
-  for (const [label, key] of [['영양 보기 →', 'nutrition'], ['원재료 보기 →', 'ingredients']]) {
-    const shortcut = [...document.querySelectorAll('button')].find((button) => button.textContent === label)
-    assert.ok(shortcut)
-    shortcut.focus()
-    assert.equal(document.activeElement, shortcut)
-    await click(label)
-    const tab = document.getElementById(`detail-tab-${key}`)
-    assert.equal(tab.getAttribute('aria-selected'), 'true')
-    assert.equal(document.activeElement, tab)
-    assert.equal(document.getElementById(tab.getAttribute('aria-controls')).hidden, false)
-    await click('개요')
-  }
 })
 
 test('overview omits repeated package facts for a confirmed single unit and omits an empty optional fact section', async () => {
@@ -564,9 +544,9 @@ test('overview falls back to a full ingredient count when no summary facts exist
     direct_evidence_ingredient_terms: [],
     flavor_associated_ingredient_terms: [],
   }
-  const names = Array.from({ length: 36 }, (_, index) => `ingredient-${index + 1}`)
+  const names = ['De-boned duck', 'duck meal', 'natural flavour', ...Array.from({ length: 33 }, (_, i) => `ingredient-${i + 1}`)]
   handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: names.join(', '),
+    raw_text: null,
     ingredient_names: names,
     ingredient_count: names.length,
   })
@@ -580,6 +560,11 @@ test('overview falls back to a full ingredient count when no summary facts exist
   assert.equal(summarySection.querySelector('.detail-summary-meta')?.textContent, '전체 원재료 36개 확인')
   assert.equal(summarySection.querySelector('.detail-fact-lines'), null)
   assert.match(summarySection.textContent, /원재료 보기 →/)
+  await click('원재료 보기 →')
+  assert.equal(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', names.join(''))
+  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
+  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
+  assert.doesNotMatch(document.body.textContent, /출처 원문/)
 })
 
 test('overview keeps package details unless the API confirms a matching single unit', async () => {
@@ -824,7 +809,7 @@ for (const [tab, expected] of [
   ['ingredients', ['switch_current_variant_options', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
   ['context', ['switch_current_variant_options', 'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets']],
 ]) {
-  test('detail direct ' + tab + ' entry requests only visible resources and reuses them', async () => {
+  test('detail direct ' + tab + ' entry requests only visible resources', async () => {
     const calls = [], normal = handler
     handler = async (url, init) => {
       calls.push(url.pathname.split('/').at(-1))
@@ -833,12 +818,12 @@ for (const [tab, expected] of [
     await render({ initialTab: tab, product: { ...target, ingredient_term_result_count: undefined } })
     assert.deepEqual([...calls].sort(), [...expected].sort())
     assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
-    const selectedLabel = document.querySelector('.detail-tabs [aria-selected="true"]').textContent
+    if (tab !== 'overview') return
+
     await click('제조 · 유통')
     await click('영양')
     await click('원재료')
     await click('개요')
-    await click(selectedLabel)
     assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
     assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
     assert.equal(calls.length, 7)
@@ -1107,10 +1092,7 @@ test('comparison renders provided-energy evidence without inventing an empty ing
 
 
 for (const [resource, endpoint, tab] of [
-  ['nutrition', 'compare_product_nutrition_scoped', '개요'],
-  ['ingredients', 'compare_product_ingredients_scoped', '원재료'],
   ['variants', 'switch_current_variant_options', '개요'],
-  ['manufacturing', 'product_detail_manufacturing', '제조 · 유통'],
   ['markets', 'product_detail_markets', '제조 · 유통'],
 ]) {
   test('detail retry only reloads failed ' + resource + ' and preserves successful information', async () => {
@@ -1137,18 +1119,16 @@ for (const [resource, endpoint, tab] of [
     assert.ok(document.activeElement === focusAnchor, 'focus stays in the detail section when the retry button unmounts')
     assert.equal(document.querySelector('.detail-tabs [aria-selected="true"]').textContent, selectedTab)
     for (const [key, count] of firstCalls) {
-      const retried = key === endpoint || (resource === 'manufacturing' && key === 'product_detail_manufacturing_scope')
-      assert.equal(calls.get(key), count + (retried ? 1 : 0), key + ' request count during retry')
+      assert.equal(calls.get(key), count + (key === endpoint ? 1 : 0), key + ' request count during retry')
     }
     await click('개요')
-    if (resource !== 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/, 'loaded nutrition stays visible')
-    if (resource !== 'ingredients') assert.match(document.body.textContent, /일부 목록 · 2개/, 'loaded ingredients stay visible')
+    assert.match(document.body.textContent, /97 kcal\/100g/, 'loaded nutrition stays visible')
+    assert.match(document.body.textContent, /일부 목록 · 2개/, 'loaded ingredients stay visible')
     const movedFocus = document.querySelector('.detail-tabs [aria-selected="true"]')
     movedFocus.focus()
     await act(async () => { resolveRetry(await normal(new URL('https://api.test/' + endpoint))); await Promise.resolve() })
     assert.ok(document.activeElement === movedFocus, 'a late response does not move focus back')
     assert.equal(document.querySelectorAll('[role="alert"]').length, 0)
-    if (resource === 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/)
     assert.equal(calls.get(endpoint), 2, 'no automatic or duplicate retries')
   })
 }

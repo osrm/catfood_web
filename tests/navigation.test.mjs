@@ -190,16 +190,10 @@ test('URL parser rejects unknown filters and tabs, deduplicates compare IDs, cap
   assert.equal(app.parseNavigationState(homeSearch).screen, 'home')
 })
 
-test('Home navigation clears workspace query state so refresh remains Home', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=product_0000000000000000')
-  await click('CATFOOD')
-  assert.equal(window.location.search, '')
-  assert.equal(app.parseNavigationState(window.location.search).screen, 'home')
-})
 
 test('direct detail URL restores the selected tab and still provides a way back to the product list', async () => {
   const id = products[2].product_id
-  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&detail=${id}&detailTab=nutrition`)
+  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&criteria=1&feed=건식&detail=${id}&detailTab=nutrition`)
   assert.match(document.body.textContent, /Product 002/)
   const nutritionTab = document.getElementById('detail-tab-nutrition')
   assert.equal(nutritionTab?.getAttribute('aria-selected'), 'true')
@@ -209,6 +203,11 @@ test('direct detail URL restores the selected tab and still provides a way back 
   assert.notEqual(document.activeElement, document.querySelector('.detail-return-action'))
   await click('제품 목록')
   assert.equal(document.querySelector('.detail-stage'), null)
+  const state = app.parseNavigationState(window.location.search)
+  assert.equal(state.mode, 'lookup')
+  assert.equal(state.comparisonCriteriaApplied, true)
+  assert.deepEqual(state.search.feedType, ['건식'])
+  assert.equal(state.detailProductId, null)
   assert.ok(document.querySelector('.research-results'))
 })
 
@@ -269,17 +268,6 @@ test('detail-only /foods/ entry returns to the unfiltered full catalog with the 
   assert.ok(document.querySelector('.compare-stage'), 'preserved selections are still comparable')
 })
 
-test('direct detail with an explicit condition still returns to its original LOOKUP context', async () => {
-  const opened = products[3]
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&criteria=1&feed=' + encodeURIComponent('건식') + '&detail=' + opened.product_id)
-  assert.equal(document.querySelector('.detail-return-action').textContent, '← 돌아가기 · 제품 목록')
-  await click('제품 목록')
-  const state = app.parseNavigationState(window.location.search)
-  assert.equal(state.mode, 'lookup')
-  assert.equal(state.comparisonCriteriaApplied, true)
-  assert.deepEqual(state.search.feedType, ['건식'])
-  assert.equal(state.detailProductId, null)
-})
 
 test('internal unfiltered EXPLORE detail keeps list history, comparison and return focus', async () => {
   await renderApp('https://catfood.test/catfood_web/?view=workspace&applied=1')
@@ -495,10 +483,11 @@ test('unapplied condition edits keep the last applied comparison basis when movi
 })
 
 test('starting a new lookup from Home clears prior applied comparison criteria', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=explore&applied=1&feed=건식&age=adult')
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=explore&applied=1&feed=건식&age=adult&compare='+products[0].product_id)
   await click('CATFOOD')
   assert.equal(window.location.search, '')
 
+  assert.equal(app.parseNavigationState(window.location.search).screen, 'home')
   const homeInput = document.querySelector('.home-entry-search input')
   await setNativeInputValue(homeInput, products[5].canonical_name)
   await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
@@ -516,27 +505,6 @@ test('starting a new lookup from Home clears prior applied comparison criteria',
   assert.doesNotMatch(document.querySelector('.compare-stage').textContent, /선택한 조건과 비교|비교할 검색 조건 없음/)
 })
 
-test('direct list compare caps additions at five while keeping selected products removable', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
-  const controls = [...document.querySelectorAll('.research-result-compare')]
-  assert.ok(controls.length >= 6)
-
-  for (let index = 0; index < 5; index += 1) {
-    await act(async () => controls[index].click())
-    assert.equal(controls[index].getAttribute('aria-pressed'), 'true')
-  }
-  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 5\/5/)
-  assert.equal(controls[5].disabled, true, 'sixth unselected product is disabled at the cap')
-  assert.equal(controls[0].disabled, false, 'already compared product remains removable at the cap')
-
-  controls[0].focus()
-  await actWithNativeBack(() => controls[0].click())
-  assert.equal(document.activeElement, controls[0])
-  assert.equal(controls[0].getAttribute('aria-pressed'), 'false')
-  assert.equal(controls[5].disabled, false, 'removing one product re-enables another candidate')
-  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 4\/5/)
-})
-
 test('typing a lookup query replaces URL state instead of adding history entries', async () => {
   await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
   const input = document.querySelector('.lookup-input')
@@ -548,31 +516,6 @@ test('typing a lookup query replaces URL state instead of adding history entries
   assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product 00')
 })
 
-
-test('list expansion, detail navigation, and browser back restore the expanded result list and focus', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
-  assert.equal(document.querySelectorAll('.research-result-card').length, 120)
-  await click('제품 더 보기')
-  assert.equal(document.querySelectorAll('.research-result-card').length, 130)
-  const cards = [...document.querySelectorAll('.research-result-card')]
-  await act(async () => cards[125].click())
-  await click('상세 보기')
-  assert.ok(document.querySelector('.detail-stage'))
-  await act(async () => {
-    window.history.back()
-    await waitForUi(
-      () => document.querySelector('.detail-stage') === null
-        && document.querySelectorAll('.research-result-card').length === 130
-        && document.activeElement === document.querySelector('.quick-view-topline button'),
-      'expanded lookup list and quick view close focus restored after browser back',
-    )
-  })
-  assert.equal(document.querySelectorAll('.research-result-card').length, 130)
-  await click('닫기 ×')
-  await waitForUi(() => document.activeElement?.dataset.productId === products[125].product_id, 'closing quick view returns focus to expanded list product')
-  assert.equal(document.activeElement?.dataset.productId, products[125].product_id)
-  assert.equal(new URL(window.location.href).searchParams.get('visible'), '240')
-})
 
 test('comparison removals survive returning to the list history entry', async () => {
   await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
@@ -947,9 +890,13 @@ test('two-product mobile nutrition preserves values, qualifiers, unknowns, and p
     reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
   })
 
+  const nutritionRequests = []
   globalThis.fetch = window.fetch = async (input) => {
     const url = new URL(String(input))
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json(nutritionRows)
+    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
+      nutritionRequests.push(url.searchParams.get('p_product_ids'))
+      return Response.json(nutritionRows)
+    }
     if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([])
     if (url.pathname.endsWith('/switch_current_variant_options')) {
       const filter = url.searchParams.get('product_id') ?? ''
@@ -975,6 +922,9 @@ test('two-product mobile nutrition preserves values, qualifiers, unknowns, and p
 
   const mobile = document.querySelector('.compare-mobile-two-product-nutrition')
   assert.ok(mobile)
+  assert.equal(document.querySelector('.compare-switch-mobile-nutrition'), null)
+  assert.equal(document.querySelector('.compare-current-product-head'), null)
+  assert.deepEqual(nutritionRequests, [`{"${first.product_id}","${second.product_id}"}`])
   const columnHeads = [...mobile.querySelectorAll('th[scope="col"]')]
   assert.deepEqual(columnHeads.map((node) => node.textContent), [first, second].map((product) => `${product.brand}${product.canonical_name}`))
   assert.equal(mobile.querySelectorAll('.compare-mobile-two-product-head').length, 0, 'each visible identity occurs once, inside the table column header')
@@ -1138,6 +1088,13 @@ test('every comparison tab links to a unique panel without exposing inactive con
   await act(async () => nutrition.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true })))
   await waitForUi(() => document.activeElement?.id === 'compare-tab-ingredients', 'ingredients tab receives focus after End')
   checkPanels('ingredients')
+  for (const [key, id] of [['ArrowLeft', 'nutrition'], ['ArrowRight', 'ingredients']]) {
+    await act(() => {
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+      assert.equal(document.activeElement.id, 'compare-tab-' + id)
+    })
+    assert.equal(document.activeElement.getAttribute('aria-selected'), 'true')
+  }
   await act(async () => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
   await waitForUi(() => document.activeElement?.id === 'compare-tab-overview', 'Right Arrow wraps to overview')
   checkPanels('overview')
@@ -1420,18 +1377,6 @@ function energyFixture(index, kg, per100g) {
   return {product_id: products[index].product_id, observation_scope: 'product', market_code: null, variant_id: null, kcal_per_kg: kg, kcal_per_100g: per100g, protein_pct: 33, protein_qualifier: 'min', fat_pct: 15, fat_qualifier: 'min', fiber_pct: 2, fiber_qualifier: 'max', moisture_pct: 10, moisture_qualifier: 'max', ash_pct: null, ash_qualifier: null, additional_nutrients: [], supplemental_nutrition_fields: []}
 }
 
-test('energy bars compare actual normalized values on a common zero-based axis and keep guarantees as text', async () => {
-  await renderEnergyFixture([energyFixture(0, 3485, 999), energyFixture(1, null, 422), energyFixture(2, null, null)])
-  await act(async () => document.querySelector('.compare-nutrition-tools > button').click())
-  const bars = [...document.querySelectorAll('.compare-energy-bar')]
-  assert.equal(bars.length, 4, 'two known energy values in mobile pair and desktop; unknown has no bar')
-  assert.ok(bars.every(bar => bar.getAttribute('aria-label').includes('0부터 500 kcal/100g')))
-  assert.ok(bars.some(bar => bar.textContent === '' && bar.getAttribute('aria-label').includes('348.5 kcal/100g')))
-  assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 69.7) < 1e-9))
-  assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 84.4) < 1e-9))
-  assert.match(document.body.textContent, /미확인/)
-  assert.ok([...document.querySelectorAll('.compare-mobile-two-product-field')].filter(row => row.textContent.includes('조단백질') || row.textContent.includes('조지방')).every(row => !row.querySelector('.compare-energy-bar') && row.textContent.includes('이상')))
-})
 
 test('zero energy remains known and values above 500 expand the energy axis without clipping', async () => {
   await renderEnergyFixture([energyFixture(0, null, 0), energyFixture(1, null, 1200)])
@@ -1458,7 +1403,7 @@ test('missing or invalid energy disables graphs without replacing the reported v
 })
 
 test('nutrition starts with exact values and preserves values, URL and control focus when graph format changes', async () => {
-  await renderEnergyFixture([energyFixture(0, 3485, null), energyFixture(1, null, 422)])
+  await renderEnergyFixture([energyFixture(0, 3485, 999), energyFixture(1, null, 422), energyFixture(2, null, null)])
   const toggle = document.querySelector('.compare-nutrition-tools > button')
   const values = () => [...document.querySelectorAll('.compare-energy-number')].map(node => node.textContent)
   const before = values(), url = window.location.href
@@ -1470,6 +1415,14 @@ test('nutrition starts with exact values and preserves values, URL and control f
   await act(async () => toggle.click())
   assert.equal(toggle.getAttribute('aria-pressed'), 'true')
   assert.equal(toggle.querySelector('.compare-graph-state').textContent, '켬')
+  const bars = [...document.querySelectorAll('.compare-energy-bar')]
+  assert.equal(bars.length, 4, 'two known energy values in mobile pair and desktop; unknown has no bar')
+  assert.ok(bars.every(bar => bar.getAttribute('aria-label').includes('0부터 500 kcal/100g')))
+  assert.ok(bars.some(bar => bar.textContent === '' && bar.getAttribute('aria-label').includes('348.5 kcal/100g')))
+  assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 69.7) < 1e-9))
+  assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 84.4) < 1e-9))
+  assert.match(document.body.textContent, /미확인/)
+  assert.ok([...document.querySelectorAll('.compare-mobile-two-product-field')].filter(row => row.textContent.includes('조단백질') || row.textContent.includes('조지방')).every(row => !row.querySelector('.compare-energy-bar') && row.textContent.includes('이상')))
   assert.equal(document.activeElement, toggle)
   assert.deepEqual(values(), before)
   assert.equal(window.location.href, url)
@@ -1492,13 +1445,6 @@ test('reading explanation follows known min/max amounts rather than absent value
   assert.match(document.querySelector('.compare-nutrition-tools details').textContent, /최소값.*최대값.*실제 함량 차이/)
 })
 
-test('a pure comparison starts with overview and exposes no nutrition tools before nutrition is requested', async () => {
-  document.body.innerHTML = '<div id="root"></div>'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, { items: products.slice(0, 2).map(product => ({ product })), onClose() {}, onRemove() {} })))
-  assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '개요')
-  assert.equal(document.querySelectorAll('.compare-nutrition-tools').length, 0)
-})
 
 test('mobile guarantee help follows the displayed pair rather than a hidden third product', async () => {
   const first = energyFixture(0, null, 370), second = energyFixture(1, null, 348), third = energyFixture(2, null, 422)
@@ -1732,6 +1678,48 @@ test('nutrition comparison separates available dry-matter numbers from standard 
     assert.equal(rows[1].protein_pct, null)
   }
   installFetch()
+})
+
+test('desktop nutrition comparison keeps missing values separate from dry-matter values', async (t) => {
+  const [first, second] = products
+  const energyOnly = {
+    product_id: second.product_id, market_code: 'KR', observation_scope: 'variant',
+    kcal_per_kg: 3500, protein_pct: null, fat_pct: null, fiber_pct: null,
+    moisture_pct: null, ash_pct: null, additional_nutrients: [], supplemental_nutrition_fields: [],
+    basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
+  }
+  const dryMatter = {
+    ...energyOnly, product_id: first.product_id, kcal_per_kg: 3772,
+    basis_specific_nutrition_basis: 'dry_matter',
+    basis_specific_nutrition_values: [
+      { nutrient_key: 'protein', raw_name: '단백질', amount: 34.3, unit: '%', qualifier: 'reported' },
+      { nutrient_key: 'fat', raw_name: '지방', amount: 20.4, unit: '%', qualifier: 'reported' },
+      { nutrient_key: 'fiber', raw_name: '조섬유', amount: 8.6, unit: '%', qualifier: 'reported' },
+    ],
+  }
+  t.after(installFetch)
+  globalThis.fetch = window.fetch = async input => {
+    const url = new URL(String(input))
+    const rows = url.pathname.endsWith('/compare_product_nutrition_scoped')
+      ? [dryMatter, energyOnly].filter(row => url.search.includes(row.product_id))
+      : []
+    return Response.json(rows)
+  }
+  root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(createElement(app.CompareView, {
+    items: [{ product: first }, { product: second }], onClose() {}, onRemove() {},
+  })))
+  await click('영양')
+  const rows = [...document.querySelectorAll('.compare-row')]
+  const rowFor = label => rows.find(row => row.querySelector('.compare-row-label')?.textContent === label)
+  assert.match(document.body.textContent, /수분을 제외한 영양성분/)
+  assert.ok(document.body.textContent.includes(second.canonical_name))
+  assert.doesNotMatch(document.body.textContent, /건물 기준 자료만 확인/)
+  assert.equal(rowFor('조단백질'), undefined)
+  for (const [label, amount] of [['단백질', '34.3%'], ['지방', '20.4%'], ['조섬유', '8.6%']]) {
+    const cells = [...rowFor(label).querySelectorAll('.compare-cell')].map(cell => cell.textContent.trim())
+    assert.deepEqual(cells, [amount, '—'], label)
+  }
 })
 
 test('shared comparison preserves the link on missing products and lets users keep the available selections', async () => {

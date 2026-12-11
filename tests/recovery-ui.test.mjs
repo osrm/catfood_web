@@ -308,34 +308,6 @@ test('changing current product aborts stale SKU state and a 200 empty response s
   assert.deepEqual(calls, [alpha.product_id, beta.product_id, gamma.product_id])
 })
 
-test('complete recipe list exposes every catalog value, breaks frequency ties by label, and keeps raw-key search', async () => {
-  const recipeKeys = ['anchovy', 'beef', 'chicken', ...Array.from({ length: 39 }, (_, index) => `recipe_${String(index).padStart(2, '0')}`)]
-  const rows = recipeKeys.map((recipe, index) => product(`product_${String(index).padStart(12, '0')}`, `Recipe Product ${index}`, { recipe_details: [recipe] }))
-  catalogRoute(rows)
-
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 42개'), 'catalog loaded on home')
-  await click('조건으로 찾기')
-  await click('이 조건으로 찾기')
-  assert.equal(all('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 8, 'initial choices remain short')
-  await click('레시피 전체 보기')
-  await waitForUi(() => all('.recipe-detail-grid:not(.brand-refine-grid) .choice').length === recipeKeys.length, 'all recipe choices')
-
-  const labelFor = (key) => ({ anchovy: '멸치', beef: '소', chicken: '닭' }[key] ?? key.replaceAll('_', ' '))
-  const expected = recipeKeys.map(labelFor).sort((a, b) => a.localeCompare(b, 'ko-KR'))
-  const rendered = all('.recipe-detail-grid:not(.brand-refine-grid) .choice').map((node) => node.textContent.trim())
-  assert.equal(rendered.length, 42, 'recipe list must not stop at 36')
-  assert.deepEqual(rendered, expected)
-
-  const search = document.querySelector('.recipe-search:not(.brand-search)')
-  await setInput(search, 'anchovy')
-  assert.deepEqual(all('.recipe-detail-grid:not(.brand-refine-grid) .choice').map((node) => node.textContent.trim()), ['멸치'])
-  const anchovy = all('.recipe-detail-grid:not(.brand-refine-grid) .choice')[0]
-  await click(anchovy)
-  assert.equal(anchovy.getAttribute('aria-pressed'), 'true')
-  await click(anchovy)
-  assert.equal(anchovy.getAttribute('aria-pressed'), 'false')
-})
 
 test('HOME starts from current food and exposes reading topics without inventing a recall feed', async () => {
   const calls = catalogRoute([product('product_000000000001', 'Known Food')])

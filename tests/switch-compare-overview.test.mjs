@@ -112,7 +112,7 @@ test('selected avoidance rows distinguish confirmed, reviewed-not-found and unkn
     initialTab: 'ingredients', ingredientAvoidTerms: ['salmon', 'chicken'],
     currentProduct: { ...current, confirmed_present_ingredient_terms: ['salmon'] },
     items: [
-      { product: { ...candidateA, reviewed_not_found_ingredient_terms: ['salmon'], confirmed_present_ingredient_terms: ['chicken'], flavor_associated_ingredient_terms: ['chicken'] } },
+      { product: { ...candidateA, reviewed_not_found_ingredient_terms: ['salmon', 'chicken'], confirmed_present_ingredient_terms: ['chicken'], flavor_associated_ingredient_terms: ['chicken'] } },
       { product: { ...candidateB, canonical_name: '연어 이름은 판정 근거가 아님', direct_evidence_ingredient_terms: [], insufficient_evidence_ingredient_terms: ['salmon'] } },
     ],
   })
@@ -314,14 +314,11 @@ test('selected current package uses its own ingredient evidence and qualifies an
   assert.ok(!scope().some(value => value.includes('참고용 원료표 · 포장 확인 필요')))
 })
 
-test('avoidance result rows are absent without selected terms and confirmed presence takes precedence', async () => {
-  const { baseProps } = await renderCompare({ initialTab: 'ingredients' })
-  assert.equal(document.querySelector('.compare-ingredient-verdict'), null)
-  await act(async () => root.render(createElement(app.CompareView, {
-    ...baseProps, currentProduct: null, ingredientAvoidTerms: ['salmon'],
+test('general comparison shows confirmed presence when the same ingredient is also marked not found', async () => {
+  await renderCompare({
+    initialTab: 'ingredients', currentProduct: null, ingredientAvoidTerms: ['salmon'],
     items: [{ product: { ...candidateA, confirmed_present_ingredient_terms: ['salmon'], reviewed_not_found_ingredient_terms: ['salmon'] } }],
-  })))
-  await settle()
+  })
   assert.deepEqual([...document.querySelectorAll('.compare-ingredient-verdict')].map(node => node.dataset.evidenceState), ['present', 'present'])
   assert.doesNotMatch(document.querySelector('.compare-ingredient-pair-summary').textContent, /찾지 못함/)
 })
@@ -381,21 +378,16 @@ test('overview starts with differences and explicitly reveals the complete compa
   assert.equal(toggle.getAttribute('aria-expanded'), 'true')
   assert.match(record.textContent, /판매 규격/)
   assert.equal(requests.length, 0)
-})
-
-test('mobile highlights follow the selected candidate and candidate removal', async () => {
-  const { baseProps } = await renderCompare()
-  const summary = () => document.querySelector('.compare-highlights-mobile .comparison-highlights')
-  assert.match(summary().textContent, /첫 번째 후보 제품/)
-  assert.doesNotMatch(summary().textContent, /두 번째 후보 제품/)
-  await click(document.querySelector('.compare-mobile-candidate-toggle'))
-  await click(document.querySelector(`.compare-mobile-candidate-options [data-product-id="${candidateB.product_id}"]`))
-  assert.match(summary().textContent, /두 번째 후보 제품/)
-  assert.doesNotMatch(summary().textContent, /첫 번째 후보 제품/)
-  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [items[0]] })))
-  await settle()
-  assert.match(summary().textContent, /첫 번째 후보 제품/)
-  assert.doesNotMatch(summary().textContent, /두 번째 후보 제품/)
+  const mobileRows = [...document.querySelectorAll('.compare-switch-mobile-overview .compare-mobile-overview-row')]
+  const desktopRows = [...document.querySelectorAll('.compare-switch-overview-desktop .compare-switch-overview-row')]
+  assert.equal(mobileRows[0].querySelector('.compare-mobile-row-label').textContent.trim(), '사료 형태')
+  assert.equal(desktopRows[0].querySelector('.compare-row-label').textContent.trim(), '사료 형태')
+  assert.equal(mobileRows.at(-1).querySelector('.compare-mobile-row-label').textContent.trim(), '후보 조건 확인')
+  assert.equal(desktopRows.at(-1).querySelector('.compare-row-label').textContent.trim(), '후보 조건 확인')
+  assert.match(mobileRows.at(-1).textContent, /기준 제품/)
+  assert.match(mobileRows.at(-1).textContent, /미확인/)
+  assert.equal(document.body.textContent.includes('KEEP/CHANGE 조건 판정 대상이 아닙니다'), false)
+  assert.equal([...document.querySelectorAll('.compare-section-row')].filter((node) => node.textContent.includes('조건 확인 결과는 후보에만 표시합니다.')).length, 2)
 })
 
 test('unfiltered two-product highlights align named columns with age and unknown evidence even in reverse order', async () => {
@@ -668,6 +660,13 @@ test('mobile candidate disclosure opens, selects a candidate, closes, and restor
     '같은후보브랜드 · 두 번째 후보 제품 이름이 조금 더 깁니다',
   ])
 
+  await click(toggle)
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(options.hidden, true)
+  assert.match(document.querySelector('.compare-mobile-product-head.is-candidate').textContent, /첫 번째 후보 제품/)
+  assert.match(toggle.textContent, /후보 2개 · 1\/2/)
+
+  await click(toggle)
   await click(optionButtons[1])
   assert.equal(toggle.getAttribute('aria-expanded'), 'false')
   assert.equal(options.hidden, true)
@@ -676,24 +675,17 @@ test('mobile candidate disclosure opens, selects a candidate, closes, and restor
   assert.equal(document.activeElement, toggle)
 })
 
-test('mobile candidate disclosure direct close keeps the selected candidate unchanged', async () => {
-  await renderCompare()
-  const toggle = document.querySelector('.compare-mobile-candidate-toggle')
-  const before = document.querySelector('.compare-mobile-product-head.is-candidate').textContent
-  await click(toggle)
-  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-  await click(toggle)
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
-  assert.equal(document.querySelector('.compare-mobile-product-head.is-candidate').textContent, before)
-  assert.match(toggle.textContent, /후보 2개 · 1\/2/)
-})
-
-test('mobile candidate removal falls back and omits the picker with one candidate', async () => {
+test('mobile candidate selection and removal update the highlights and hide the picker below two candidates', async () => {
   const { removed, detailed, baseProps } = await renderCompare()
+  const summary = () => document.querySelector('.compare-highlights-mobile .comparison-highlights').textContent
+  assert.match(summary(), /첫 번째 후보 제품/)
+  assert.doesNotMatch(summary(), /두 번째 후보 제품/)
   const toggle = document.querySelector('.compare-mobile-candidate-toggle')
   await click(toggle)
   const candidateBButton = document.querySelector(`.compare-mobile-candidate-options button[data-product-id="${candidateB.product_id}"]`)
   await click(candidateBButton)
+  assert.match(summary(), /두 번째 후보 제품/)
+  assert.doesNotMatch(summary(), /첫 번째 후보 제품/)
 
   const detailButton = [...document.querySelectorAll('.compare-mobile-head-actions button')].find((node) => node.textContent.includes('상세 보기'))
   await click(detailButton)
@@ -705,6 +697,8 @@ test('mobile candidate removal falls back and omits the picker with one candidat
 
   await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [items[0]] })))
   await settle()
+  assert.match(summary(), /첫 번째 후보 제품/)
+  assert.doesNotMatch(summary(), /두 번째 후보 제품/)
   assert.equal(document.querySelector('.compare-mobile-candidate-picker'), null, 'single candidate should not show a redundant picker')
   assert.match(document.querySelector('.compare-mobile-product-head.is-candidate').textContent, /같은후보브랜드.*첫 번째 후보 제품/s)
 
@@ -714,44 +708,6 @@ test('mobile candidate removal falls back and omits the picker with one candidat
   assert.equal(document.querySelector('.compare-mobile-product-head.is-candidate'), null)
 })
 
-test('SWITCH overview presents product facts before candidate condition results without removing unknown meaning', async () => {
-  await renderCompare()
-  const mobileRows = [...document.querySelectorAll('.compare-switch-mobile-overview .compare-mobile-overview-row')]
-  const desktopRows = [...document.querySelectorAll('.compare-switch-overview-desktop .compare-switch-overview-row')]
-  assert.equal(mobileRows[0].querySelector('.compare-mobile-row-label').textContent.trim(), '사료 형태')
-  assert.equal(desktopRows[0].querySelector('.compare-row-label').textContent.trim(), '사료 형태')
-  assert.equal(mobileRows.at(-1).querySelector('.compare-mobile-row-label').textContent.trim(), '후보 조건 확인')
-  assert.equal(desktopRows.at(-1).querySelector('.compare-row-label').textContent.trim(), '후보 조건 확인')
-  assert.match(mobileRows.at(-1).textContent, /기준 제품/)
-  assert.match(mobileRows.at(-1).textContent, /미확인/)
-  assert.equal(document.body.textContent.includes('KEEP/CHANGE 조건 판정 대상이 아닙니다'), false)
-  assert.equal([...document.querySelectorAll('.compare-section-row')].filter((node) => node.textContent.includes('조건 확인 결과는 후보에만 표시합니다.')).length, 2)
-})
-
-test('SWITCH nutrition adds the fixed current baseline while non-SWITCH comparison stays candidate-only', async () => {
-  await renderCompare()
-  const nutritionTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '영양')
-  await click(nutritionTab)
-  assert.match(document.querySelector('.compare-header p').textContent, /현재 사료를 기준으로 담아둔 2개 후보의 영양 정보를 같은 항목에서 비교합니다/)
-  assert.equal(document.querySelector('.compare-scope-note'), null)
-  assert.ok(document.querySelector('.compare-switch-nutrition-desktop .compare-current-product-head'))
-  assert.equal(document.querySelectorAll('.compare-switch-nutrition-desktop .compare-product-head').length, 3)
-  assert.ok(document.querySelector('.compare-switch-mobile-nutrition'))
-
-  await act(async () => root.unmount())
-  root = null
-  document.body.innerHTML = '<div id="root"></div>'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items,
-    onClose() {},
-    onRemove() {},
-  })))
-  await settle()
-  assert.equal(document.querySelector('.compare-switch-mobile-overview'), null)
-  assert.equal(document.querySelector('.compare-scope-note'), null)
-  assert.equal(document.querySelectorAll('.compare-product-head').length, 2)
-})
 
 
 test('SWITCH overview omits target and feature rows when current food and every candidate are empty', async () => {
@@ -799,7 +755,11 @@ test('ingredient pair summary follows the selected candidate and retains the fix
   const first = { product: { ...candidateA, direct_evidence_ingredient_terms: ['salmon'] } }
   const second = { product: { ...candidateB, direct_evidence_ingredient_terms: ['tuna'] } }
   await renderCompare({ initialTab: 'ingredients', currentProduct: { ...current, direct_evidence_ingredient_terms: ['chicken'] }, items: [first, second], onDisplayedCandidates: ids => displayed.push(ids) })
+  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 2)
+  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 0)
+  assert.equal(requests.filter((url) => url.pathname.endsWith('/switch_current_variant_options')).length, 3)
   assert.deepEqual(displayed.at(-1), [candidateA.product_id], 'only the displayed candidate is observed')
+  assert.equal(document.querySelector('.compare-ingredient-verdict'), null)
   let summary = document.querySelector('.compare-ingredient-pair-summary')
   assert.match(summary.textContent, /현재브랜드현재 사료 이름 전체/)
   assert.deepEqual([...summary.querySelectorAll('.compare-ingredient-summary-values')].map(node => node.textContent), ['닭', '연어'])
@@ -827,6 +787,11 @@ test('comparison tabs load only active data and reuse successful candidate varia
   const overviewTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '개요')
 
   await click(nutritionTab)
+  assert.match(document.querySelector('.compare-header p').textContent, /현재 사료를 기준으로 담아둔 2개 후보의 영양 정보를 같은 항목에서 비교합니다/)
+  assert.equal(document.querySelector('.compare-scope-note'), null)
+  assert.ok(document.querySelector('.compare-switch-nutrition-desktop .compare-current-product-head'))
+  assert.equal(document.querySelectorAll('.compare-switch-nutrition-desktop .compare-product-head').length, 3)
+  assert.ok(document.querySelector('.compare-switch-mobile-nutrition'))
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 2, 'SWITCH nutrition keeps candidate and current reads separate')
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 0)
   assert.equal(requests.filter((url) => url.pathname.endsWith('/switch_current_variant_options')).length, 3, 'two candidates plus current variant lookup')
@@ -846,6 +811,11 @@ test('comparison tabs load only active data and reuse successful candidate varia
 
 test('general comparison overview is read-free and first active tab controls which comparison resource loads', async () => {
   await renderCompare({ currentProduct: null })
+  assert.equal(document.querySelector('.compare-switch-mobile-overview'), null)
+  assert.equal(document.querySelector('.compare-scope-note'), null)
+  assert.equal(document.querySelectorAll('.compare-product-head').length, 2)
+  assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '개요')
+  assert.equal(document.querySelectorAll('.compare-nutrition-tools').length, 0)
   assert.equal(requests.length, 0)
   const ingredientsTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '원재료')
   const nutritionTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '영양')
@@ -862,14 +832,6 @@ test('general comparison overview is read-free and first active tab controls whi
   assert.equal(requests.length, afterNutrition)
   assert.ok(afterNutrition > afterIngredients)
 })
-
-test('deep-linked comparison tab starts only its required reads', async () => {
-  await renderCompare({ initialTab: 'ingredients' })
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 2)
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 0)
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/switch_current_variant_options')).length, 3)
-})
-
 
 function nutritionFixture(productId, kcalPer100g = 422) {
   return {

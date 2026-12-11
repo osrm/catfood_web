@@ -111,26 +111,13 @@ function session() {
   return value
 }
 
-test('combined editor preserves KEEP selections across explicit product/package back and re-entry', async () => {
+test('returning from package selection preserves CHANGE, KEEP, ingredient avoidance and the selected package', async () => {
   await renderApp()
   await chooseCurrentAndReachChange()
   await click(exactButton('습식'))
-  await waitForUi(() => document.querySelector('.switch-inline-keep'), 'KEEP step')
   await click(exactButton('현재브랜드 유지'))
+  await click(exactButton('실내묘'))
   assert.equal(session().keepBrand, true)
-
-  await click('← 현재 사료와 포장'); await waitForUi(() => document.querySelector('.switch-sku-list'), 'product/package back'); await click(exactButton('다음 →'))
-  await waitForUi(() => document.body.textContent.includes('무엇을 바꾸고 싶나요?'), 'explicit back to CHANGE')
-  assert.equal(session().keepBrand, true, 'latest KEEP must survive explicit history back')
-
-  await waitForUi(() => document.querySelector('.switch-inline-keep'), 'KEEP re-entry')
-  assert.equal(exactButton('현재브랜드 유지')?.getAttribute('aria-pressed'), 'true')
-})
-
-test('explicit CHANGE to SKU back preserves edited CHANGE, ingredient avoidance, and actual SKU', async () => {
-  await renderApp()
-  await chooseCurrentAndReachChange()
-  await click(exactButton('습식'))
   const ingredient = document.querySelector('.switch-current-ingredients button')
   assert.ok(ingredient, 'expected current ingredient control')
   await click(ingredient)
@@ -149,24 +136,10 @@ test('explicit CHANGE to SKU back preserves edited CHANGE, ingredient avoidance,
   assert.equal(session().change.feedType, '습식')
   assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
   assert.equal(exactButton('습식')?.getAttribute('aria-pressed'), 'true')
+  assert.equal(session().keepBrand, true)
+  assert.equal(exactButton('현재브랜드 유지')?.getAttribute('aria-pressed'), 'true')
   assert.match(document.querySelector('.switch-ingredient-selected')?.textContent ?? '', /닭/)
-})
-
-test('preserved KEEP still obeys PR21 conflict clearing only on the matching CHANGE axis', async () => {
-  await renderApp()
-  await chooseCurrentAndReachChange()
-  await click('특별히 바꾸고 싶은 점 없음')
-  await waitForUi(() => document.querySelector('.switch-inline-keep'), 'KEEP step')
-  await click(exactButton('현재브랜드 유지'))
-  await click(exactButton('실내묘'))
-  assert.equal(session().keepBrand, true)
   assert.deepEqual(session().keep.officialTargets, ['indoor'])
-
-  await click('← 현재 사료와 포장'); await waitForUi(() => document.querySelector('.switch-sku-list'), 'product/package back'); await click(exactButton('다음 →'))
-  await waitForUi(() => document.body.textContent.includes('무엇을 바꾸고 싶나요?'), 'back to CHANGE with KEEP')
-  assert.equal(session().keepBrand, true)
-  assert.deepEqual(session().keep.officialTargets, ['indoor'])
-
   await click(exactButton('다른 브랜드로 보기'))
   assert.equal(session().keepBrand, false, 'same-axis brand KEEP must clear')
   assert.deepEqual(session().keep.officialTargets, ['indoor'], 'unrelated KEEP must remain')

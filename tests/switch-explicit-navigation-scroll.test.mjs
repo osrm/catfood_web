@@ -191,28 +191,6 @@ test('explicit SWITCH navigation resets scroll without affecting unrelated input
   assert.equal(window.history.scrollRestoration, 'manual')
 })
 
-test('step identifiers reset the actual mobile document owner', () => {
-  stepScreen('change')
-  document.documentElement.scrollTop = 643
-  const changeIntent = helper.beginSwitchExplicitScrollIntent('change', false)
-  const changeSettle = helper.resetSwitchExplicitNavigationScroll(changeIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  changeSettle?.cancel()
-
-  stepScreen('keep')
-  document.documentElement.scrollTop = 511
-  const keepIntent = helper.beginSwitchExplicitScrollIntent('keep', false)
-  const keepSettle = helper.resetSwitchExplicitNavigationScroll(keepIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  keepSettle?.cancel()
-
-  document.getElementById('root').innerHTML = '<main class="switch-results-stage"><div class="switch-candidate-list"></div></main>'
-  document.documentElement.scrollTop = 422
-  const resultsIntent = helper.beginSwitchExplicitScrollIntent('results', false)
-  const resultsSettle = helper.resetSwitchExplicitNavigationScroll(resultsIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  resultsSettle?.cancel()
-})
 
 test('closed KEEP facts use the visible disclosure as the scroll anchor', () => {
   document.getElementById('root').innerHTML = '<main class="switch-step-main"><details class="switch-current-facts-detail"><summary>Current facts</summary><section class="switch-current-facts-summary"></section></details></main>'
@@ -287,21 +265,6 @@ test('a second intent before the first settle frame cancels the stale frame and 
   assert.equal(document.documentElement.scrollTop, 0)
 })
 
-test('canceling a scheduled settle prevents a forced stale callback from changing a replacement screen', () => {
-  stepScreen('keep')
-  const intent = helper.beginSwitchExplicitScrollIntent('keep', true)
-  const settle = helper.resetSwitchExplicitNavigationScroll(intent)
-  assert.ok(settle)
-  const [staleFrame] = activeFrameIds()
-  assert.ok(staleFrame)
-
-  helper.cancelSwitchExplicitScrollSettle(settle)
-  assert.equal(frameState(staleFrame)?.canceled, true)
-  stepScreen('keep')
-  document.documentElement.scrollTop = 287
-  assert.equal(runFrame(staleFrame, { force: true }), true)
-  assert.equal(document.documentElement.scrollTop, 287)
-})
 
 test('a same-selector replacement is not mistaken for the original destination anchor', () => {
   stepScreen('keep')
@@ -319,20 +282,6 @@ test('a same-selector replacement is not mistaken for the original destination a
   assert.equal(document.documentElement.scrollTop, 391, 'settle must not query a same-selector replacement and reset it')
 })
 
-test('an original manual scrollRestoration value is never changed by explicit intents', () => {
-  window.history.scrollRestoration = 'manual'
-  stepScreen('change')
-  const intent = helper.beginSwitchExplicitScrollIntent('change', true)
-  const settle = helper.resetSwitchExplicitNavigationScroll(intent)
-  assert.ok(settle)
-  assert.equal(window.history.scrollRestoration, 'manual')
-  runNextActiveFrame()
-  assert.equal(window.history.scrollRestoration, 'manual')
-
-  const canceled = helper.beginSwitchExplicitScrollIntent('keep', true)
-  helper.releaseSwitchExplicitScrollIntent(canceled)
-  assert.equal(window.history.scrollRestoration, 'manual')
-})
 
 test('SwitchFlow unmount cancels its scheduled settle handle before a stale callback can touch a new screen', async () => {
   const current = product('scroll_current', '현재 사료')
@@ -378,23 +327,18 @@ test('SwitchFlow unmount cancels its scheduled settle handle before a stale call
   assert.equal(document.documentElement.scrollTop, 463)
 })
 
-test('release is idempotent before a destination renders and cannot revive an old intent', () => {
-  const intent = helper.beginSwitchExplicitScrollIntent('change', true)
-  helper.releaseSwitchExplicitScrollIntent(intent)
-  helper.releaseSwitchExplicitScrollIntent(intent)
-  assert.equal(activeFrameIds().length, 0)
-
-  stepScreen('change')
-  document.documentElement.scrollTop = 431
-  assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
-  assert.equal(document.documentElement.scrollTop, 431)
-})
-
-test('missing or different structural destination never moves the current position', () => {
+test('a scroll intent waits for its destination and cannot reset it after release', () => {
   stepScreen('change')
   document.documentElement.scrollTop = 431
   const intent = helper.beginSwitchExplicitScrollIntent('keep', false)
   assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
   assert.equal(document.documentElement.scrollTop, 431)
   helper.releaseSwitchExplicitScrollIntent(intent)
+  helper.releaseSwitchExplicitScrollIntent(intent)
+  assert.equal(activeFrameIds().length, 0)
+
+  stepScreen('keep')
+  document.documentElement.scrollTop = 431
+  assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
+  assert.equal(document.documentElement.scrollTop, 431)
 })

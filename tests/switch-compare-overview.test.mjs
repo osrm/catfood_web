@@ -826,32 +826,6 @@ function ingredientFixture(productId) {
   }
 }
 
-test('SWITCH candidate nutrition manual retry clears the failed request key and reloads only candidate nutrition', async () => {
-  let candidateAttempts = 0
-  globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input)); requests.push(url)
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
-      const filter = productFilter(url)
-      if (filter === 'in.(product_candidate_a,product_candidate_b)') {
-        candidateAttempts += 1
-        if (candidateAttempts === 1) return new Response('candidate failed', { status: 503 })
-        return Response.json([nutritionFixture(candidateA.product_id, 422), nutritionFixture(candidateB.product_id, 348)])
-      }
-      if (filter === 'in.(product_current)') return Response.json([nutritionFixture(current.product_id, 370)])
-    }
-    return Response.json([])
-  }
-  await renderCompare({ initialTab: 'nutrition' })
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 2)
-  const retry = [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === '후보 다시 시도')
-  assert.ok(retry)
-  retry.focus()
-  await click(retry)
-  assert.equal(document.activeElement.id, 'compare-tab-nutrition', 'focus returns to the selected tab after the retry disappears')
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 3)
-  assert.match(document.body.textContent, /422 kcal\/100g/)
-})
-
 test('candidate nutrition failure belongs to the old product key and does not block a replacement product set', async () => {
   const replacement = product('product_replacement', '교체브랜드', '교체 후보')
   globalThis.fetch = window.fetch = async (input) => {

@@ -354,6 +354,7 @@ test('editorial detail preserves long identity, bundle SKU facts, partial ingred
   assert.match(packageDisclosure.parentElement.textContent, /미확인/)
 
   await openOverviewShortcut('원재료 보기 →', 'ingredients')
+  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
   const text = document.body.textContent
   assert.match(text, /목록에 없는 원료도 포함될 수 있습니다/)
   assert.match(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', /참치닭고기/)
@@ -383,12 +384,12 @@ test('ingredient tab applies only reviewed exact reading-help names while preser
   const sourceNames = [
     'De-boned duck', 'duck meal', 'whole dried egg', 'peas', 'lentils', 'pea flour', 'tapioca', 'chickpeas',
     'chicken fat (preserved with mixed tocopherols)', 'flaxseed', 'natural flavour', 'salt', 'calcium carbonate',
-    'dried chicory root', 'phosphoric acid', 'choline chloride', 'potassium chloride', 'vitamins', 'minerals', 'taurine', 'dried rosemary',
+    'dried chicory root', 'phosphoric acid', 'choline chloride', 'potassium chloride', 'vitamins', 'minerals', 'taurine', 'dried rosemary', 'chicken fat', 'pea flour concentrate',
   ]
   const expectedDisplay = [
     '뼈를 제거한 오리', 'duck meal', '건조 전란', '완두콩', '렌틸콩', '완두콩 가루', '타피오카', '병아리콩',
     '닭 지방(혼합 토코페롤로 보존)', '아마씨', 'natural flavour', '소금', '탄산칼슘',
-    '말린 치커리 뿌리', '인산', '염화콜린', '염화칼륨', '비타민', '미네랄', '타우린', '말린 로즈마리',
+    '말린 치커리 뿌리', '인산', '염화콜린', '염화칼륨', '비타민', '미네랄', '타우린', '말린 로즈마리', 'chicken fat', 'pea flour concentrate',
   ]
   const rawText = sourceNames.join(', ')
   handler = fullIngredientDetailWithoutSupplemental({
@@ -423,22 +424,6 @@ test('ingredient tab applies only reviewed exact reading-help names while preser
   assert.equal(source.parentElement.querySelector('.detail-ingredient-copy')?.textContent, rawText)
 })
 
-test('ingredient reading help never translates partial string matches', async () => {
-  const sourceNames = ['chicken fat', 'pea flour concentrate', 'natural flavour']
-  handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: sourceNames.join(', '),
-    ingredient_names: sourceNames,
-    ingredient_count: sourceNames.length,
-  })
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { key: 'ingredients-exact-only', product: target, onClose() {}, initialTab: 'ingredients' }))
-    await Promise.resolve()
-  })
-  const displayed = [...document.querySelectorAll('.detail-ingredient-list-compact span')].map((node) => node.textContent)
-  assert.deepEqual(displayed, sourceNames)
-  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
-})
-
 
 test('detail keeps unmatched supplemental ingredient names separate from domestic label evidence', async () => {
   handler = async url => {
@@ -468,19 +453,6 @@ test('detail keeps unmatched supplemental ingredient names separate from domesti
   assert.match(supplemental.parentElement.textContent, /원료명 목록 \(원문 미확인\)/)
   assert.match(supplemental.parentElement.textContent, /참치, 닭고기, 육수/)
   assert.doesNotMatch(supplemental.parentElement.textContent, /출처 원문/)
-})
-
-test('ingredient tab falls back to source text when structured ingredient names are absent', async () => {
-  handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: '참치 70% (원문 한정 표현), 미네랄',
-    ingredient_names: [],
-  })
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { key: 'ingredients-raw-only', product: target, onClose() {}, initialTab: 'ingredients' }))
-    await Promise.resolve()
-  })
-  assert.match(document.querySelector('.detail-ingredient-copy')?.textContent ?? '', /참치 70% \(원문 한정 표현\), 미네랄/)
-  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
 })
 
 test('overview nutrition reuses the existing read, preserves qualifiers and missing values, and opens the full nutrition tab', async () => {

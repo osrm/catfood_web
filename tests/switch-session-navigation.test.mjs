@@ -1825,23 +1825,7 @@ test('detail without ingredient avoidance retains a direct current-food comparis
   assert.deepEqual(session().compareIds, [candidateA.product_id])
 })
 
-test('detail nutrition shortcut preserves comparison order and displays the explicitly requested candidate', async () => {
-  await renderApp(); await reachResultsWithConditions()
-  await click(all('.switch-candidate-compare')[0])
-  await selectCandidate(candidateB.canonical_name); await click('상세 보기')
-  await click('영양도 비교하기')
-  await waitForUi(() => document.querySelector('.compare-stage'), 'nutrition comparison shortcut')
-  assert.deepEqual(session().compareIds, [candidateA.product_id, candidateB.product_id])
-  assert.equal(session().compareTab, 'nutrition')
-  assert.equal(session().currentProductId, current.product_id)
-  assert.equal(session().variantSelection.variantId, 'variant_current_1')
-  assert.match(document.querySelector('.compare-mobile-candidate-picker>button').textContent, new RegExp(candidateB.canonical_name))
-  await click('후보 화면으로')
-  await waitForUi(() => document.querySelector('.switch-candidate-inspector'), 'return to candidate from shortcut')
-  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-})
-
-test('detail nutrition shortcut respects the existing five-candidate limit', async () => {
+test('detail nutrition shortcut respects the five-candidate limit and opens the requested candidate once a slot is free', async () => {
   const rows = Array.from({ length: 6 }, (_, index) => ({ ...candidateA, product_id: `product_limit_${index}`, brand: `브랜드${index}`, canonical_name: `한도 제품 ${index}` }))
   catalogProducts = [current, ...rows]
   await renderApp(); await reachResultsWithConditions()
@@ -1859,6 +1843,21 @@ test('detail nutrition shortcut respects the existing five-candidate limit', asy
   assert.equal(document.querySelector('.detail-selection-context .primary-action').disabled, false, 'ingredient inspection is available even when comparison is full')
   assert.deepEqual(session().compareIds, original)
   assert.equal(session().compareOpen, false)
+
+  const detailBasket = document.querySelector('.detail-compare-basket')
+  await act(async () => detailBasket.querySelector('summary').click())
+  await click(detailBasket.querySelector('li button'))
+  assert.deepEqual(session().compareIds, original.slice(1))
+  await click('영양도 비교하기')
+  await waitForUi(() => document.querySelector('.compare-stage'), 'nutrition comparison shortcut')
+  assert.deepEqual(session().compareIds, [...original.slice(1), rows[5].product_id])
+  assert.equal(session().compareTab, 'nutrition')
+  assert.equal(session().currentProductId, current.product_id)
+  assert.equal(session().variantSelection.variantId, 'variant_current_1')
+  assert.match(document.querySelector('.compare-mobile-candidate-picker>button').textContent, new RegExp(rows[5].canonical_name))
+  await click('후보 화면으로')
+  await waitForUi(() => document.querySelector('.switch-candidate-inspector'), 'return to candidate from shortcut')
+  assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
 })
 
 test('SWITCH candidate detail comparison changes survive browser and explicit return without changing current SKU or criteria', async () => {

@@ -119,7 +119,7 @@ test('detail preserves supplemental raw ingredients without parsed names', async
     if (url.pathname.endsWith('/compare_product_ingredients_scoped')) {
       return Response.json([{
         product_id: products[0].product_id, ingredient_names: [], ingredient_count: 0,
-        completeness_status: 'partial', raw_text: 'Primary declaration',
+        completeness_status: 'partial', raw_text: '참치 70% (원문 한정 표현), 미네랄',
         supplemental_full_raw_text: 'Full source declaration preserved',
         supplemental_full_ingredient_names: [], supplemental_full_ingredient_count: null,
       }])
@@ -130,7 +130,8 @@ test('detail preserves supplemental raw ingredients without parsed names', async
   assert.match(document.body.textContent, /출처 원문 확인/)
   await click('원재료')
   assert.match(document.body.textContent, /Full source declaration preserved/)
-  assert.match(document.body.textContent, /Primary declaration/)
+  assert.equal(document.querySelector('.detail-ingredient-copy').textContent, '참치 70% (원문 한정 표현), 미네랄')
+  assert.equal(rows('summary').some(node => node.textContent === '원문 보기'), false)
 })
 
 test('an unavailable shared detail link explains the problem without losing the saved comparison', async () => {

@@ -638,8 +638,11 @@ test('ingredient wording stays source-specific and preserves partial and foreign
   assert.equal(app.ingredientSourceScope(partial).needsCheck, true)
 })
 
-test('mobile candidate disclosure opens, selects a candidate, closes, and restores toggle focus', async () => {
-  await renderCompare()
+test('mobile candidate selection restores picker focus and updates highlights through removal', async () => {
+  const { removed, detailed, baseProps } = await renderCompare()
+  const summary = () => document.querySelector('.compare-highlights-mobile .comparison-highlights').textContent
+  assert.match(summary(), /첫 번째 후보 제품/)
+  assert.doesNotMatch(summary(), /두 번째 후보 제품/)
   const toggle = document.querySelector('.compare-mobile-candidate-toggle')
   const options = document.querySelector('.compare-mobile-candidate-options')
   assert.ok(toggle)
@@ -673,17 +676,6 @@ test('mobile candidate disclosure opens, selects a candidate, closes, and restor
   assert.match(document.querySelector('.compare-mobile-product-head.is-candidate').textContent, /같은후보브랜드.*두 번째 후보 제품 이름이 조금 더 깁니다/s)
   assert.match(toggle.textContent, /후보 2개 · 2\/2/)
   assert.equal(document.activeElement, toggle)
-})
-
-test('mobile candidate selection and removal update the highlights and hide the picker below two candidates', async () => {
-  const { removed, detailed, baseProps } = await renderCompare()
-  const summary = () => document.querySelector('.compare-highlights-mobile .comparison-highlights').textContent
-  assert.match(summary(), /첫 번째 후보 제품/)
-  assert.doesNotMatch(summary(), /두 번째 후보 제품/)
-  const toggle = document.querySelector('.compare-mobile-candidate-toggle')
-  await click(toggle)
-  const candidateBButton = document.querySelector(`.compare-mobile-candidate-options button[data-product-id="${candidateB.product_id}"]`)
-  await click(candidateBButton)
   assert.match(summary(), /두 번째 후보 제품/)
   assert.doesNotMatch(summary(), /첫 번째 후보 제품/)
 

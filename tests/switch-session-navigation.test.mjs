@@ -555,6 +555,9 @@ test('SWITCH identifies an unmatched package without losing a known current food
   assert.ok(all('.switch-sku-option').every(row => row.getAttribute('aria-pressed') === 'false' && !row.textContent.includes('검색한 규격')))
   await inputValue(input, '없는 사료 이름 99kg')
   assert.match(resultList.textContent, /검색 결과가 없습니다/)
+  assert.match(resultList.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
+  assert.doesNotMatch(resultList.textContent, /해당 제품이 검토 중입니다/)
+  assert.equal(all('.switch-find-result').length, 0)
   assert.equal(exactButton('용량 빼고 검색'), undefined)
 })
 

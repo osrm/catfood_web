@@ -1723,9 +1723,14 @@ test('desktop nutrition comparison keeps missing values separate from dry-matter
 })
 
 test('shared comparison preserves the link on missing products and lets users keep the available selections', async () => {
-  const ids = products.slice(0, 2).map(product => product.product_id)
-  const incoming = [...ids, 'product_unpublished']
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + incoming.join(','))
+  const [first, second] = products
+  const incoming = [second.product_id, 'product_unpublished', first.product_id]
+  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + incoming.join(',') + '#context')
+  const links = [...document.querySelectorAll('.shared-compare-recovery-products a')]
+  assert.deepEqual(links.map(link => link.textContent.trim()), [second, first].map(product => `${product.brand} · ${product.canonical_name} 상세 보기`))
+  assert.deepEqual(links.map(link => [...new URL(link.href).searchParams]),
+    [second, first].map(product => [['view','workspace'],['mode','lookup'],['detail',product.product_id]]))
+  assert.deepEqual(links.map(link => new URL(link.href).hash), ['', ''])
   assert.match(document.querySelector('.state-message [role="status"]').textContent, /링크의 제품 3개 중 2개/)
   assert.equal(document.querySelector('.compare-stage'), null)
   assert.equal(document.querySelector('.switch-compare-dock'), null)
@@ -1733,7 +1738,7 @@ test('shared comparison preserves the link on missing products and lets users ke
   await click('확인되는 제품 2개만 비교하기')
   await waitForUi(() => document.querySelector('.compare-header h1')?.textContent === '제품 비교', 'available products compare')
   assert.equal(document.activeElement, document.querySelector('.compare-header h1'))
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, ids)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [second.product_id, first.product_id])
 })
 
 test('unavailable shared comparison recovers to focused search with the remaining selection', async () => {
@@ -1759,19 +1764,6 @@ test('expanded results round-trip through navigation beyond the catalog page siz
       assert.equal(app.parseNavigationState(search + '&visible=' + count).visibleCount, fallback)
     }
   }
-})
-
-test('stale shared comparison links directly to each surviving product without forwarding context', async () => {
-  const [first, second] = products
-  const incoming = [second.product_id, 'product_unpublished', first.product_id]
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&compareOpen=1&compare=' + incoming.join(',') + '#context')
-  const links = [...document.querySelectorAll('.shared-compare-recovery-products a')]
-  assert.deepEqual(links.map(link => link.textContent.trim()), [second, first].map(product => `${product.brand} · ${product.canonical_name} 상세 보기`))
-  assert.deepEqual(links.map(link => [...new URL(link.href).searchParams]),
-    [second, first].map(product => [['view','workspace'],['mode','lookup'],['detail',product.product_id]]))
-  assert.deepEqual(links.map(link => new URL(link.href).hash), ['', ''])
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, incoming)
-  assert.equal(document.querySelector('.switch-compare-dock'), null)
 })
 
 test('applied Explore conditions can be removed independently without clearing the comparison', async () => {

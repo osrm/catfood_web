@@ -234,7 +234,7 @@ test('empty ingredient summaries disappear while the actual declaration remains 
  assert.match(source.textContent,/chicken, peas/)
 })
 
-test('mobile ingredient summary keeps full identities and only populated facts, without inferring an absence', async(t)=>{
+test('mobile ingredient summary shows populated facts for the pair and focuses the remaining product after removal', async(t)=>{
  window.matchMedia = query => Object.assign(new window.EventTarget(), { matches: query === '(max-width: 760px)' })
  t.after(() => { delete window.matchMedia })
  await mount('?view=workspace&mode=lookup&q=Alpha&compare='+rows.map(r=>r.product_id).join(',')+'&compareOpen=1&compareTab=ingredients')
@@ -253,6 +253,15 @@ test('mobile ingredient summary keeps full identities and only populated facts, 
  assert.equal(document.querySelectorAll('[role="tabpanel"]:not([hidden])').length, 1)
  assert.equal(summary.closest('.compare-table-wrap'),null,'summary stays outside horizontal panning')
  assert.match(text(),/chicken, peas/)
+
+ const pair = document.querySelector('.compare-mobile-aligned-ingredients table')
+ const remove = pair.querySelector('tfoot button[aria-label*="제거"]')
+ remove.focus()
+ await act(async () => remove.click())
+ const remaining = document.querySelector('.compare-ingredient-pair-summary')
+ assert.equal(remaining.getAttribute('aria-label'), 'Test Brand Beta 원재료')
+ assert.equal(document.activeElement, remaining)
+ assert.equal(remaining.querySelector('[data-compare-detail]').dataset.compareDetail, rows[1].product_id)
 })
 
 test('restored SWITCH current and SKU skip facts; ingredient-filtered results recover without losing selections',async()=>{
@@ -675,18 +684,6 @@ test('a single-product ingredient link identifies the product without moving foc
   assert.equal(document.querySelector('.compare-header h1').textContent, '담은 제품 정보')
   assert.equal(summary.getAttribute('aria-label'), 'Test Brand Alpha 원재료')
   assert.notEqual(document.activeElement, summary)
-})
-
-test('removing one of two products focuses the remaining mobile ingredient summary', async () => {
-  await mount('?view=workspace&mode=lookup&compareOpen=1&compareTab=ingredients&compare=' + rows.map(row => row.product_id).join(','))
-  const pair = document.querySelector('.compare-mobile-aligned-ingredients table')
-  const remove = pair.querySelector('tfoot button[aria-label*="제거"]')
-  remove.focus()
-  await act(async () => remove.click())
-  const summary = document.querySelector('.compare-ingredient-pair-summary')
-  assert.equal(summary.getAttribute('aria-label'), 'Test Brand Beta 원재료')
-  assert.equal(document.activeElement, summary)
-  assert.equal(summary.querySelector('[data-compare-detail]').dataset.compareDetail, rows[1].product_id)
 })
 
 test('a larger basket keeps ingredient source phrases aligned with the selected mobile pair', async () => {

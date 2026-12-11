@@ -710,39 +710,22 @@ test('mobile candidate selection and removal update the highlights and hide the 
 
 
 
-test('SWITCH overview omits target and feature rows when current food and every candidate are empty', async () => {
-  const emptyCurrent = product('product_current_empty', '현재브랜드', '빈 현재 사료')
-  const emptyItems = [
-    { product: product('product_empty_a', '후보A', '빈 후보 A') },
-    { product: product('product_empty_b', '후보B', '빈 후보 B') },
-  ]
-  await renderCompare({ currentProduct: emptyCurrent, items: emptyItems })
-
-  const desktopDisclosure = document.querySelector('.compare-switch-overview-desktop > .compare-overview-extra')
-  const mobileDisclosure = document.querySelector('.compare-switch-mobile-overview > .compare-overview-extra')
-  assert.equal(desktopDisclosure, null)
-  assert.equal(mobileDisclosure, null)
-  assert.doesNotMatch(document.body.textContent, /확인된 값 없음/)
-  const visibleDesktopLabels = [...document.querySelectorAll('.compare-switch-overview-desktop > .compare-switch-overview-row > .compare-row-label')].map((node) => node.textContent.trim())
-  assert.equal(visibleDesktopLabels.includes('제품 표기 대상'), false)
-  assert.equal(visibleDesktopLabels.includes('제품 특징'), false)
-})
-
-test('SWITCH overview keeps globally non-empty rows visible even when the selected mobile candidate is empty', async () => {
+test('SWITCH overview shows a populated target for the current food and omits globally empty features', async () => {
   const emptyCandidateItems = [
     { product: product('product_empty_a2', '후보A', '빈 후보 A') },
     { product: product('product_empty_b2', '후보B', '빈 후보 B') },
   ]
-  await renderCompare({ currentProduct: current, items: emptyCandidateItems })
+  await renderCompare({ currentProduct: { ...current, features: [] }, items: emptyCandidateItems })
 
   assert.equal(document.querySelector('.compare-switch-overview-desktop > .compare-overview-extra'), null)
   assert.equal(document.querySelector('.compare-switch-mobile-overview > .compare-overview-extra'), null)
   const desktopLabels = [...document.querySelectorAll('.compare-switch-overview-desktop > .compare-switch-overview-row > .compare-row-label')].map((node) => node.textContent.trim())
   const mobileLabels = [...document.querySelectorAll('.compare-switch-mobile-overview > .compare-mobile-overview-row > .compare-mobile-row-label')].map((node) => node.textContent.trim())
   assert.ok(desktopLabels.includes('제품 표기 대상'))
-  assert.ok(desktopLabels.includes('제품 특징'))
+  assert.equal(desktopLabels.includes('제품 특징'), false)
   assert.ok(mobileLabels.includes('제품 표기 대상'))
-  assert.ok(mobileLabels.includes('제품 특징'))
+  assert.equal(mobileLabels.includes('제품 특징'), false)
+  assert.doesNotMatch(document.body.textContent, /확인된 값 없음/)
   const targetMobileRow = [...document.querySelectorAll('.compare-switch-mobile-overview > .compare-mobile-overview-row')].find((row) => row.querySelector('.compare-mobile-row-label')?.textContent.trim() === '제품 표기 대상')
   assert.match(targetMobileRow.textContent, /실내묘/)
   assert.match(targetMobileRow.textContent, /후보—/)

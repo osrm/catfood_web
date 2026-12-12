@@ -208,6 +208,9 @@ test('ingredient composition preserves source roles and species specificity acro
   assert.deepEqual(app.ingredientComposition(source(names)), {...emptyComposition,...expected}, label)
  }
  assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
+ const row = {...source(['Chicken Meal', "Lamb’s quarters", 'May contain tuna', 'corn gluten']),supplemental_full_ingredient_names:['Salmon','Turkey']}
+ assert.deepEqual(app.ingredientComposition(row), {...emptyComposition,protein:['닭']}, 'supplemental formula and trace species are ignored')
+ assert.deepEqual(app.ingredientComposition(null), emptyComposition, 'no source available')
 })
 
 test('raw Korean summaries preserve parentheses and distinguish meat from oils',()=>{
@@ -215,16 +218,11 @@ test('raw Korean summaries preserve parentheses and distinguish meat from oils',
  assert.deepEqual(app.splitIngredientText('육분(닭, 오리), 닭지방; 천연향(닭간/생선) 등'),['육분(닭, 오리)','닭지방','천연향(닭간/생선) 등'])
  assert.deepEqual(app.ingredientComposition(source([],'뼈를 발라낸 칠면조, 닭고기, 닭지방, 청어 밀, 연어 오일 등')),{protein:['칠면조','닭','청어'],fats:['닭','연어'],eggsDairy:[],flavor:[]})
 })
-test('ingredient composition does not fill gaps with other labels, trace warnings or plants', () => {
- const row = {...source(['Chicken Meal', "Lamb’s quarters", 'May contain tuna', 'corn gluten']),supplemental_full_ingredient_names:['Salmon','Turkey']}
- assert.deepEqual(app.ingredientComposition(row), {...emptyComposition,protein:['닭']}, 'supplemental formula and trace species are ignored')
- assert.deepEqual(app.ingredientComposition(null), emptyComposition, 'no source available')
- assert.deepEqual(app.ingredientComposition(source(['Peas','Potatoes','Rosemary'])), emptyComposition, 'plant-only source')
-})
-
-test('an untranslated or plant-only declaration remains a visible source excerpt, not an empty or absent claim',async()=>{
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientCompositionValue,{row:source(['Peas','Potatoes','Rosemary','Minerals'])})))
+test('plant-only ingredients keep the source excerpt without inventing animal sources', async () => {
+ const plants = source(['Peas','Potatoes','Rosemary','Minerals'])
+ assert.deepEqual(app.ingredientComposition(plants), emptyComposition)
+ root = createRoot(document.getElementById('root'))
+ await act(async () => root.render(createElement(app.IngredientCompositionValue, {row: plants})))
  assert.match(document.body.textContent,/원문 표기Peas · Potatoes · Rosemary …/)
  assert.doesNotMatch(document.body.textContent,/미확인|원료 없음|육류·어류/)
 })

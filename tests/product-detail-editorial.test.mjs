@@ -224,7 +224,7 @@ async function openOverviewShortcut(label, tab) {
   assert.equal(document.getElementById(selectedTab.getAttribute('aria-controls')).hidden, false)
 }
 
-test('ingredient question copy keeps the sourced draft selected when the clipboard is blocked or missing', async (t) => {
+test('ingredient question copy supports manual fallback and ignores stale clipboard results', async (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
   t.after(() => {
     if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
@@ -233,65 +233,48 @@ test('ingredient question copy keeps the sourced draft selected when the clipboa
   await render({ initialTab: 'ingredients' })
   await click('확인할 질문 정리하기')
   const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
-  const copy = [...document.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+  const dialog = field.closest('dialog')
+  const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
   const draft = field.value
   assert.match(draft, /질문 작성 때 살펴본 자료: .+/)
   assert.match(draft, /답변이나 원료가 없음을 확인한 기록은 아닙니다/)
-  for (const clipboard of [{ async writeText() { throw new Error('blocked') } }, undefined]) {
+
+  function assertCopyResult(success) {
+    const status = dialog.querySelector('[role="status"]').textContent
+    assert.match(status, success ? /질문을 복사했습니다/ : /직접 복사/)
+    assert.ok(document.activeElement === (success ? copy : field))
+    if (!success) assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), draft)
+    return status
+  }
+
+  const denied = new Error('clipboard permission denied')
+  for (const clipboard of [undefined, { async writeText() { throw denied } }]) {
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: clipboard })
     copy.focus()
     field.setSelectionRange(0, 0)
     await click('질문 복사')
-    assert.ok(document.activeElement === field, 'focus moves to the draft for manual copying')
-    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), draft)
-    assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /직접 복사/)
+    assertCopyResult(false)
   }
-  let copied
-  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { async writeText(text) { copied = text } } })
-  copy.focus()
-  await click('질문 복사')
-  assert.equal(copied, draft)
-  assert.ok(document.activeElement === copy)
-  assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /질문을 복사했습니다/)
-})
 
-for (const latestSucceeds of [true, false]) {
-  test(`ingredient question copy preserves the latest ${latestSucceeds ? 'success' : 'failure'} when an earlier request settles last`, async (t) => {
-    const writes = []
-    const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
-    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
-      writeText(text) {
-        return new Promise((resolve, reject) => writes.push({ text, resolve, reject }))
-      },
-    } })
-    t.after(() => {
-      if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
-      else delete window.navigator.clipboard
-    })
-    await render({ initialTab: 'ingredients' })
-    await click('확인할 질문 정리하기')
-    const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
-    const dialog = field.closest('dialog')
-    const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+  const writes = []
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    writeText(text) {
+      return new Promise((resolve, reject) => writes.push({ text, resolve, reject }))
+    },
+  } })
+  for (const latestSucceeds of [true, false]) {
     copy.focus()
+    field.setSelectionRange(0, 0)
     await click('질문 복사')
     await click('질문 복사')
-    assert.deepEqual(writes.map(write => write.text), [field.value, field.value])
-
-    const [first, latest] = writes
-    const denied = new Error('clipboard permission denied')
+    assert.deepEqual(writes.map(write => write.text), [draft, draft])
+    const [first, latest] = writes.splice(0)
     await act(async () => { if (latestSucceeds) latest.resolve(); else latest.reject(denied) })
-    const expectedStatus = dialog.querySelector('[role="status"]').textContent
-    assert.match(expectedStatus, latestSucceeds ? /질문을 복사했습니다/ : /직접 복사/)
-    const expectedFocus = latestSucceeds ? copy : field
-    assert.ok(document.activeElement === expectedFocus)
-    if (!latestSucceeds) assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), field.value)
-
+    const status = assertCopyResult(latestSucceeds)
     await act(async () => { if (latestSucceeds) first.reject(denied); else first.resolve() })
-    assert.equal(dialog.querySelector('[role="status"]').textContent, expectedStatus)
-    assert.ok(document.activeElement === expectedFocus)
-  })
-}
+    assert.equal(assertCopyResult(latestSucceeds), status)
+  }
+})
 
 test('product link copies only public identity and offers a selected manual fallback', async () => {
   window.history.replaceState(null, '', '/catfood_web/?view=workspace&mode=explore&compare=private&avoidIngredients=fish&q=personal&detailTab=nutrition#session')

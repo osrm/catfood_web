@@ -702,13 +702,19 @@ test('SWITCH overview shows a populated target for the current food and omits gl
   assert.match(targetMobileRow.textContent, /후보—/)
 })
 
-test('ingredient pair summary follows the selected candidate and retains the fixed current food', async () => {
-  const previousMedia = window.matchMedia
-  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+test('ingredient pair summary and displayed candidates follow selection and viewport across tabs', async (t) => {
+  const original = window.matchMedia
+  const listeners = new Set()
+  const media = { matches: true, addEventListener(_type, fn) { listeners.add(fn) }, removeEventListener(_type, fn) { listeners.delete(fn) } }
+  window.matchMedia = (query) => { assert.equal(query, '(max-width: 760px)'); return media }
   const displayed = []
+  t.after(() => { window.matchMedia = original })
+  const tab = label => [...document.querySelectorAll('.compare-tabs button')].find(node => node.textContent === label)
   const first = { product: { ...candidateA, direct_evidence_ingredient_terms: ['salmon'] } }
   const second = { product: { ...candidateB, direct_evidence_ingredient_terms: ['tuna'] } }
-  await renderCompare({ initialTab: 'ingredients', currentProduct: { ...current, direct_evidence_ingredient_terms: ['chicken'] }, items: [first, second], onDisplayedCandidates: ids => displayed.push(ids) })
+  await renderCompare({ currentProduct: { ...current, direct_evidence_ingredient_terms: ['chicken'] }, items: [first, second], onDisplayedCandidates: ids => displayed.push(ids) })
+  assert.deepEqual(displayed.at(-1), [candidateA.product_id])
+  await click(tab('원재료'))
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 2)
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 0)
   assert.equal(requests.filter((url) => url.pathname.endsWith('/switch_current_variant_options')).length, 3)
@@ -728,7 +734,12 @@ test('ingredient pair summary follows the selected candidate and retains the fix
   assert.deepEqual([...summary.querySelectorAll('.compare-ingredient-summary-values')].map(node => node.textContent), ['닭', '참치'])
   assert.doesNotMatch(summary.textContent, /첫 번째 후보 제품|연어|확인된 값 없음/)
   assert.deepEqual(displayed.at(-1), [candidateB.product_id])
-  window.matchMedia = previousMedia
+  await click(tab('개요'))
+  assert.deepEqual(displayed.at(-1), [candidateB.product_id])
+  await act(async () => { media.matches = false; listeners.forEach(listener => listener()) })
+  assert.deepEqual(displayed.at(-1), [candidateA.product_id, candidateB.product_id])
+  await click(tab('원재료'))
+  assert.deepEqual(displayed.at(-1), [candidateA.product_id, candidateB.product_id])
 })
 
 
@@ -818,23 +829,42 @@ function ingredientFixture(productId) {
   }
 }
 
-test('candidate nutrition failure belongs to the old product key and does not block a replacement product set', async () => {
+test('replacing a comparison product clears failed nutrition and ingredient reads on their active tabs', async () => {
   const replacement = product('product_replacement', '교체브랜드', '교체 후보')
+  const nutrition = '/compare_product_nutrition_scoped'
+  const ingredients = '/compare_product_ingredients_scoped'
+  const filters = endpoint => requests.filter(url => url.pathname.endsWith(endpoint)).map(productFilter)
   globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input)); requests.push(url)
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
-      const filter = productFilter(url)
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    requests.push(url)
+    const filter = productFilter(url)
+    if (url.pathname.endsWith(nutrition)) {
       if (filter === 'in.(product_candidate_a)') return new Response('old failed', { status: 503 })
       if (filter === 'in.(product_replacement)') return Response.json([nutritionFixture(replacement.product_id, 522)])
+    }
+    if (url.pathname.endsWith(ingredients)) {
+      if (filter === 'in.(product_replacement)') return new Response('ingredient failed', { status: 503 })
+      if (filter === 'in.(product_candidate_a)') return Response.json([ingredientFixture(candidateA.product_id)])
     }
     return Response.json([])
   }
   const { baseProps } = await renderCompare({ currentProduct: null, items: [items[0]], initialTab: 'nutrition' })
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 1)
-  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, currentProduct: null, items: [{ product: replacement }], initialTab: 'nutrition' })))
-  await settle()
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped')).length, 2)
+  async function replaceWith(item) {
+    await act(async () => root.render(createElement(app.CompareView, { ...baseProps, items: [item] })))
+    await settle()
+  }
+  assert.deepEqual(filters(nutrition), ['in.(product_candidate_a)'])
+  assert.match(document.body.textContent, /영양 정보를 불러오지 못했습니다/)
+  await replaceWith({ product: replacement })
+  assert.deepEqual(filters(nutrition), ['in.(product_candidate_a)', 'in.(product_replacement)'])
   assert.match(document.body.textContent, /522 kcal\/100g/)
+
+  await click([...document.querySelectorAll('.compare-tabs button')].find(node => node.textContent.trim() === '원재료'))
+  assert.deepEqual(filters(ingredients), ['in.(product_replacement)'])
+  assert.match(document.body.textContent, /원재료 정보를 불러오지 못했습니다/)
+  await replaceWith(items[0])
+  assert.deepEqual(filters(ingredients), ['in.(product_replacement)', 'in.(product_candidate_a)'])
+  assert.match(document.body.textContent, /오리/)
 })
 
 test('current nutrition failure belongs to the old current product and does not block a replacement current food', async () => {
@@ -855,25 +885,6 @@ test('current nutrition failure belongs to the old current product and does not 
   await settle()
   assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped') && productFilter(url) === 'in.(product_current_replacement)').length, 1)
   assert.match(document.body.textContent, /401 kcal\/100g/)
-})
-
-test('ingredients failure belongs to the old product key and does not block a replacement product set', async () => {
-  const replacement = product('product_ingredient_replacement', '교체브랜드', '새 원재료 후보')
-  globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input)); requests.push(url)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) {
-      const ids = JSON.parse(`[${url.searchParams.get('p_product_ids').slice(1, -1)}]`)
-      if (ids[0] === 'product_candidate_a') return new Response('ingredient failed', { status: 503 })
-      if (ids[0] === 'product_ingredient_replacement') return Response.json([ingredientFixture(replacement.product_id)])
-    }
-    return Response.json([])
-  }
-  const { baseProps } = await renderCompare({ currentProduct: null, items: [items[0]], initialTab: 'ingredients' })
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 1)
-  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, currentProduct: null, items: [{ product: replacement }], initialTab: 'ingredients' })))
-  await settle()
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_ingredients_scoped')).length, 2)
-  assert.match(document.body.textContent, /오리/)
 })
 
 function productFilter(url) {
@@ -915,24 +926,4 @@ test('SWITCH unknown recipes read a five-product composition batch plus current 
   await click([...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent === '개요'))
   await click([...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent === '원재료'))
   assert.equal(requests.length, after, 'successful current/candidate source data are reused')
-})
-
-test('displayed consideration candidates follow the mobile pair and desktop columns on every comparison tab', async () => {
-  const original = window.matchMedia
-  const listeners = new Set()
-  const media = { matches: true, addEventListener(_type, fn) { listeners.add(fn) }, removeEventListener(_type, fn) { listeners.delete(fn) } }
-  window.matchMedia = (query) => { assert.equal(query, '(max-width: 760px)'); return media }
-  const displayed = []
-  try {
-    await renderCompare({ onDisplayedCandidates: (ids) => displayed.push(ids) })
-    assert.deepEqual(displayed.at(-1), [candidateA.product_id])
-    await click([...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent === '원재료'))
-    assert.deepEqual(displayed.at(-1), [candidateA.product_id])
-    await click([...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent === '개요'))
-    assert.deepEqual(displayed.at(-1), [candidateA.product_id])
-    await act(async () => { media.matches = false; listeners.forEach((listener) => listener()) })
-    assert.deepEqual(displayed.at(-1), [candidateA.product_id, candidateB.product_id])
-    await click([...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent === '원재료'))
-    assert.deepEqual(displayed.at(-1), [candidateA.product_id, candidateB.product_id])
-  } finally { window.matchMedia = original }
 })

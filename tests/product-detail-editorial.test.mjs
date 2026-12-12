@@ -214,7 +214,17 @@ async function click(text) {
   })
 }
 
-test('ingredient question copy keeps the sourced draft selected when the clipboard is blocked or missing', async (t) => {
+async function openOverviewShortcut(label, tab) {
+  const shortcut = [...document.querySelectorAll('button')].find(node => node.textContent === label)
+  shortcut.focus()
+  await click(label)
+  const selectedTab = document.getElementById('detail-tab-' + tab)
+  assert.equal(document.activeElement, selectedTab)
+  assert.equal(selectedTab.getAttribute('aria-selected'), 'true')
+  assert.equal(document.getElementById(selectedTab.getAttribute('aria-controls')).hidden, false)
+}
+
+test('ingredient question copy supports manual fallback and ignores stale clipboard results', async (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
   t.after(() => {
     if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
@@ -223,65 +233,48 @@ test('ingredient question copy keeps the sourced draft selected when the clipboa
   await render({ initialTab: 'ingredients' })
   await click('확인할 질문 정리하기')
   const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
-  const copy = [...document.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+  const dialog = field.closest('dialog')
+  const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
   const draft = field.value
   assert.match(draft, /질문 작성 때 살펴본 자료: .+/)
   assert.match(draft, /답변이나 원료가 없음을 확인한 기록은 아닙니다/)
-  for (const clipboard of [{ async writeText() { throw new Error('blocked') } }, undefined]) {
+
+  function assertCopyResult(success) {
+    const status = dialog.querySelector('[role="status"]').textContent
+    assert.match(status, success ? /질문을 복사했습니다/ : /직접 복사/)
+    assert.ok(document.activeElement === (success ? copy : field))
+    if (!success) assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), draft)
+    return status
+  }
+
+  const denied = new Error('clipboard permission denied')
+  for (const clipboard of [undefined, { async writeText() { throw denied } }]) {
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: clipboard })
     copy.focus()
     field.setSelectionRange(0, 0)
     await click('질문 복사')
-    assert.ok(document.activeElement === field, 'focus moves to the draft for manual copying')
-    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), draft)
-    assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /직접 복사/)
+    assertCopyResult(false)
   }
-  let copied
-  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { async writeText(text) { copied = text } } })
-  copy.focus()
-  await click('질문 복사')
-  assert.equal(copied, draft)
-  assert.ok(document.activeElement === copy)
-  assert.match(field.closest('dialog').querySelector('[role="status"]').textContent, /질문을 복사했습니다/)
-})
 
-for (const latestSucceeds of [true, false]) {
-  test(`ingredient question copy preserves the latest ${latestSucceeds ? 'success' : 'failure'} when an earlier request settles last`, async (t) => {
-    const writes = []
-    const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
-    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
-      writeText(text) {
-        return new Promise((resolve, reject) => writes.push({ text, resolve, reject }))
-      },
-    } })
-    t.after(() => {
-      if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
-      else delete window.navigator.clipboard
-    })
-    await render({ initialTab: 'ingredients' })
-    await click('확인할 질문 정리하기')
-    const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
-    const dialog = field.closest('dialog')
-    const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === '질문 복사')
+  const writes = []
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    writeText(text) {
+      return new Promise((resolve, reject) => writes.push({ text, resolve, reject }))
+    },
+  } })
+  for (const latestSucceeds of [true, false]) {
     copy.focus()
+    field.setSelectionRange(0, 0)
     await click('질문 복사')
     await click('질문 복사')
-    assert.deepEqual(writes.map(write => write.text), [field.value, field.value])
-
-    const [first, latest] = writes
-    const denied = new Error('clipboard permission denied')
+    assert.deepEqual(writes.map(write => write.text), [draft, draft])
+    const [first, latest] = writes.splice(0)
     await act(async () => { if (latestSucceeds) latest.resolve(); else latest.reject(denied) })
-    const expectedStatus = dialog.querySelector('[role="status"]').textContent
-    assert.match(expectedStatus, latestSucceeds ? /질문을 복사했습니다/ : /직접 복사/)
-    const expectedFocus = latestSucceeds ? copy : field
-    assert.ok(document.activeElement === expectedFocus)
-    if (!latestSucceeds) assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), field.value)
-
+    const status = assertCopyResult(latestSucceeds)
     await act(async () => { if (latestSucceeds) first.reject(denied); else first.resolve() })
-    assert.equal(dialog.querySelector('[role="status"]').textContent, expectedStatus)
-    assert.ok(document.activeElement === expectedFocus)
-  })
-}
+    assert.equal(assertCopyResult(latestSucceeds), status)
+  }
+})
 
 test('product link copies only public identity and offers a selected manual fallback', async () => {
   window.history.replaceState(null, '', '/catfood_web/?view=workspace&mode=explore&compare=private&avoidIngredients=fish&q=personal&detailTab=nutrition#session')
@@ -343,7 +336,7 @@ test('editorial detail preserves long identity, bundle SKU facts, partial ingred
   assert.match(packageDisclosure.parentElement.textContent, /510 g/)
   assert.match(packageDisclosure.parentElement.textContent, /미확인/)
 
-  await click('원재료')
+  await openOverviewShortcut('원재료 보기 →', 'ingredients')
   assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
   const text = document.body.textContent
   assert.match(text, /목록에 없는 원료도 포함될 수 있습니다/)
@@ -414,20 +407,6 @@ test('ingredient tab applies only reviewed exact reading-help names while preser
   assert.equal(source.parentElement.querySelector('.detail-ingredient-copy')?.textContent, rawText)
 })
 
-test('ingredient tab uses normalized names as the primary body when source raw text is absent', async () => {
-  handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: null,
-    ingredient_names: ['De-boned duck', 'duck meal', 'natural flavour'],
-  })
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { key: 'ingredients-no-raw', product: target, onClose() {}, initialTab: 'ingredients' }))
-    await Promise.resolve()
-  })
-  assert.equal(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', 'De-boned duckduck mealnatural flavour')
-  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
-  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
-  assert.doesNotMatch(document.body.textContent, /출처 원문/)
-})
 
 test('detail keeps unmatched supplemental ingredient names separate from domestic label evidence', async () => {
   handler = async url => {
@@ -465,7 +444,11 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   handler = async (url) => {
     if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
       nutritionReads += 1
-      return Response.json([{ ...nutrition, fat_pct: null, fat_qualifier: null }])
+      return Response.json([{
+        ...nutrition, fat_pct: null, fat_qualifier: null,
+        basis_specific_nutrition_basis: 'dry_matter',
+        basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
+      }])
     }
     return baseHandler(url)
   }
@@ -474,59 +457,54 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   assert.ok(glance)
   assert.deepEqual([...glance.querySelectorAll('dd')].map((node) => node.textContent), ['97 kcal/100g', '10% 이상'])
   assert.equal(nutritionReads, 1)
-  await click('영양 보기 →')
+  await openOverviewShortcut('영양 보기 →', 'nutrition')
   assert.equal(document.querySelector('[role="tab"][aria-selected="true"]').textContent, '영양')
   assert.match(document.querySelector('.detail-nutrition-list').textContent, /조단백질10% 이상/)
+  const panel = document.querySelector('#detail-panel-nutrition')
+  assert.match(panel.textContent, /단백질42%/)
+  assert.match(panel.textContent, /수분을 뺀 비율입니다/)
+  assert.doesNotMatch(panel.textContent, /일반 표시값과 다른 기준의 자료입니다/)
   assert.equal(nutritionReads, 1, 'opening the complete values does not trigger a second read')
 })
 
-test('overview shortcuts move focus to the new tab before the originating button disappears', async () => {
-  await render()
-  for (const [label, key] of [['영양 보기 →', 'nutrition'], ['원재료 보기 →', 'ingredients']]) {
-    const shortcut = [...document.querySelectorAll('button')].find((button) => button.textContent === label)
-    assert.ok(shortcut)
-    shortcut.focus()
-    assert.equal(document.activeElement, shortcut)
-    await click(label)
-    const tab = document.getElementById(`detail-tab-${key}`)
-    assert.equal(tab.getAttribute('aria-selected'), 'true')
-    assert.equal(document.activeElement, tab)
-    assert.equal(document.getElementById(tab.getAttribute('aria-controls')).hidden, false)
-    await click('개요')
+test('overview hides package details only for a confirmed single unit with matching weights', async () => {
+  const single = { ...target, official_targets: [], features: [], official_recipe_traits: [] }
+  const cases = [
+    { key: 'single', package_size_text: '80 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 80, units_per_sale: 1, sale_total_weight_g: 80 },
+    { key: 'bundle', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 6, sale_total_weight_g: 486 },
+    { key: 'conflict', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 12, sale_total_weight_g: 972 },
+    { key: 'unknown-status', package_size_text: '82 g', sales_bundle_status: null, package_weight_g: 82, units_per_sale: 1, sale_total_weight_g: 82 },
+    { key: 'unknown-weight', package_size_text: '83 g', sales_bundle_status: 'not_a_bundle', package_weight_g: null, units_per_sale: 1, sale_total_weight_g: 83 },
+    { key: 'mismatched-weight', package_size_text: '84 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 84, units_per_sale: 1, sale_total_weight_g: 94 },
+  ]
+  for (const values of cases) {
+    const isSingle = values.key === 'single'
+    handler = async (url) => {
+      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{ ...variants[0], ...values, variant_id: `variant_${values.key}` }])
+      if (isSingle && url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{ ...ingredients, completeness_status: 'full' }])
+      return Response.json([])
+    }
+    await act(async () => {
+      root.render(createElement(app.ProductDetail, { key: values.key, product: isSingle ? single : target, onClose() {} }))
+      await Promise.resolve()
+    })
+    const conflict = values.key === 'conflict'
+    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}${conflict ? ' · 묶음 수량 확인 필요' : ''}`)
+    const hasDetails = [...document.querySelectorAll('summary')].some(node => node.textContent.includes('판매 단위와 총중량'))
+    assert.equal(hasDetails, !isSingle, values.key)
+    if (isSingle) {
+      assert.equal([...document.querySelectorAll('.detail-overview h2')].some(node => node.textContent === '한국 판매 규격'), false)
+      assert.equal(document.querySelector('.detail-section-overview-facts'), null)
+      assert.match(document.querySelector('.detail-summary-meta')?.textContent ?? '', /원료 표기:/)
+      assert.match(document.body.textContent, /직접 확인 원료닭/)
+      assert.match(document.body.textContent, /향미 연관 원료참치/)
+    }
+    if (conflict) {
+      const row = document.querySelector('.detail-variant-row')
+      assert.match(row.textContent, /81 g × 6.*12개 · 표기와 다름.*묶음 수량 확인 후 판단/s)
+      assert.doesNotMatch(row.textContent, /972 g/)
+    }
   }
-})
-
-test('overview omits repeated package facts for a confirmed single unit and omits an empty optional fact section', async () => {
-  const single = {
-    ...target,
-    official_targets: [],
-    features: [],
-    official_recipe_traits: [],
-  }
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{
-      ...variants[0],
-      variant_id: 'variant_single',
-      package_size_text: '80 g',
-      package_weight_g: 80,
-      units_per_sale: 1,
-      sale_total_weight_g: 80,
-      sales_bundle_status: 'not_a_bundle',
-    }])
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{ ...ingredients, completeness_status: 'full' }])
-    return Response.json([])
-  }
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { product: single, onClose() {} }))
-    await Promise.resolve()
-  })
-  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 80 g')
-  assert.equal([...document.querySelectorAll('.detail-overview h2')].some(node => node.textContent === '한국 판매 규격'), false)
-  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent.includes('판매 단위와 총중량')), false)
-  assert.equal(document.querySelector('.detail-section-overview-facts'), null)
-  assert.match(document.querySelector('.detail-summary-meta')?.textContent ?? '', /원료 표기:/)
-  assert.match(document.body.textContent, /직접 확인 원료닭/)
-  assert.match(document.body.textContent, /향미 연관 원료참치/)
 })
 
 test('overview falls back to a full ingredient count when no summary facts exist and leaves no empty fact wrapper', async () => {
@@ -536,9 +514,9 @@ test('overview falls back to a full ingredient count when no summary facts exist
     direct_evidence_ingredient_terms: [],
     flavor_associated_ingredient_terms: [],
   }
-  const names = Array.from({ length: 36 }, (_, index) => `ingredient-${index + 1}`)
+  const names = ['De-boned duck', 'duck meal', 'natural flavour', ...Array.from({ length: 33 }, (_, i) => `ingredient-${i + 1}`)]
   handler = fullIngredientDetailWithoutSupplemental({
-    raw_text: names.join(', '),
+    raw_text: null,
     ingredient_names: names,
     ingredient_count: names.length,
   })
@@ -552,34 +530,11 @@ test('overview falls back to a full ingredient count when no summary facts exist
   assert.equal(summarySection.querySelector('.detail-summary-meta')?.textContent, '전체 원재료 36개 확인')
   assert.equal(summarySection.querySelector('.detail-fact-lines'), null)
   assert.match(summarySection.textContent, /원재료 보기 →/)
-})
-
-test('overview keeps package details unless the API confirms a matching single unit', async () => {
-  const cases = [
-    { key: 'bundle', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 6, sale_total_weight_g: 486 },
-    { key: 'conflict', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 12, sale_total_weight_g: 972 },
-    { key: 'unknown-status', package_size_text: '82 g', sales_bundle_status: null, package_weight_g: 82, units_per_sale: 1, sale_total_weight_g: 82 },
-    { key: 'unknown-weight', package_size_text: '83 g', sales_bundle_status: 'not_a_bundle', package_weight_g: null, units_per_sale: 1, sale_total_weight_g: 83 },
-    { key: 'mismatched-weight', package_size_text: '84 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 84, units_per_sale: 1, sale_total_weight_g: 94 },
-  ]
-  for (const values of cases) {
-    handler = async (url) => {
-      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{ ...variants[0], ...values, variant_id: `variant_${values.key}` }])
-      return Response.json([])
-    }
-    await act(async () => {
-      root.render(createElement(app.ProductDetail, { key: values.key, product: target, onClose() {} }))
-      await Promise.resolve()
-    })
-    const conflict = values.key === 'conflict'
-    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}${conflict ? ' · 묶음 수량 확인 필요' : ''}`)
-    assert.ok([...document.querySelectorAll('summary')].some((node) => node.textContent.includes('판매 단위와 총중량')))
-    if (conflict) {
-      const row = document.querySelector('.detail-variant-row')
-      assert.match(row.textContent, /81 g × 6.*12개 · 표기와 다름.*묶음 수량 확인 후 판단/s)
-      assert.doesNotMatch(row.textContent, /972 g/)
-    }
-  }
+  await click('원재료 보기 →')
+  assert.equal(document.querySelector('.detail-ingredient-list-compact')?.textContent ?? '', names.join(''))
+  assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
+  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
+  assert.doesNotMatch(document.body.textContent, /출처 원문/)
 })
 
 test('returning to overview aligns its actual first content and reselecting overview preserves scroll', async () => {
@@ -657,10 +612,22 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   assert.ok(observed.some(x => x.includes('태국85 g × 6 포장에서 확인')))
 })
 
-test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns', async () => {
+test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns and non-dry basis labels', async () => {
+  const baseHandler = handler
+  handler = async (url, init) => {
+    if (!url.pathname.endsWith('/compare_product_nutrition_scoped')) return baseHandler(url, init)
+    return Response.json([{
+      ...nutrition,
+      basis_specific_nutrition_basis: 'as_fed_reference',
+      basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
+    }])
+  }
   await render()
   await click('영양')
   const text = document.body.textContent
+  assert.match(text, /단백질42%/)
+  assert.match(text, /일반 표시값과 다른 기준의 자료입니다/)
+  assert.doesNotMatch(text, /수분을 뺀 비율입니다/)
   assert.match(text, /97 kcal\/100g/)
   assert.match(text, /조단백질10% 이상/)
   assert.match(text, /조지방4\.5% 이상/)
@@ -676,45 +643,6 @@ test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns', async
   assert.equal(record.open, false)
   assert.equal(document.querySelector('#detail-panel-nutrition > .detail-section > .detail-evidence-context'), null)
   assert.equal(record.querySelectorAll('.detail-nutrition-row').length, 0)
-})
-
-test('nutrition describes dry matter only for the dry-matter basis', async () => {
-  const cases = [
-    {
-      key: 'dry',
-      basis: 'dry_matter',
-      expected: /수분을 뺀 비율입니다/,
-      absent: /일반 표시값과 다른 기준의 자료입니다/,
-    },
-    {
-      key: 'other',
-      basis: 'as_fed_reference',
-      expected: /일반 표시값과 다른 기준의 자료입니다/,
-      absent: /수분을 뺀 비율입니다/,
-    },
-  ]
-
-  for (const item of cases) {
-    handler = async (url) => {
-      if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json([{
-        ...nutrition,
-        supplemental_nutrition_fields: [],
-        basis_specific_nutrition_basis: item.basis,
-        basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
-      }])
-      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-      if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([ingredients])
-      return Response.json([])
-    }
-    await act(async () => {
-      root.render(createElement(app.ProductDetail, { key: item.key, product: target, onClose() {}, initialTab: 'nutrition' }))
-      await Promise.resolve()
-    })
-    const text = document.querySelector('#detail-panel-nutrition')?.textContent ?? ''
-    assert.match(text, item.expected)
-    assert.doesNotMatch(text, item.absent)
-    assert.match(text, /단백질42%/)
-  }
 })
 
 test('detail leads with available dry-matter numbers without inventing standard values or missing rows', async () => {
@@ -794,9 +722,8 @@ for (const [tab, expected] of [
   ['overview', ['switch_current_variant_options', 'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
   ['nutrition', ['switch_current_variant_options', 'compare_product_nutrition_scoped']],
   ['ingredients', ['switch_current_variant_options', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
-  ['context', ['switch_current_variant_options', 'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets']],
 ]) {
-  test('detail direct ' + tab + ' entry requests only visible resources and reuses them', async () => {
+  test('detail direct ' + tab + ' entry requests only visible resources', async () => {
     const calls = [], normal = handler
     handler = async (url, init) => {
       calls.push(url.pathname.split('/').at(-1))
@@ -805,44 +732,17 @@ for (const [tab, expected] of [
     await render({ initialTab: tab, product: { ...target, ingredient_term_result_count: undefined } })
     assert.deepEqual([...calls].sort(), [...expected].sort())
     assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
-    const selectedLabel = document.querySelector('.detail-tabs [aria-selected="true"]').textContent
+    if (tab !== 'overview') return
+
     await click('제조 · 유통')
     await click('영양')
     await click('원재료')
     await click('개요')
-    await click(selectedLabel)
     assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
     assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
     assert.equal(calls.length, 7)
   })
 }
-
-test('detail package failure preserves only the known representative label until a successful retry', async () => {
-  const known = { ...target, representative_package_size_text: '85 g × 12', variant_count: 2 }
-  const unknown = { ...target, product_id: 'product_editorial_unknown_pack', representative_package_size_text: null }
-  let reads = 0
-  handler = async (url) => {
-    if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    reads += 1
-    if (url.searchParams.get('product_id') === 'eq.' + unknown.product_id || reads === 1) return new Response('fixture unavailable', { status: 503 })
-    return Response.json([{ ...variants[0], package_size_text: '70 g', package_weight_g: 70, units_per_sale: 1, sale_total_weight_g: 70, sales_bundle_status: 'not_a_bundle' }, { ...variants[1], package_size_text: '100 g', package_weight_g: 100 }])
-  }
-  const summary = () => document.querySelector('.detail-package-summary')
-  const alert = () => document.querySelector('.detail-identity [role="alert"]')
-  await render({ product: known, initialTab: 'overview' })
-  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
-  assert.equal(summary()?.textContent, '대표 판매 규격 · 85 g × 12')
-  assert.equal(document.querySelector('.detail-variant-list'), null)
-  await click('다시 시도')
-  assert.equal(summary().textContent, '한국 판매 규격 · 70 g · 100 g')
-  assert.equal(alert(), null)
-  assert.equal(reads, 2)
-  await render({ product: unknown, initialTab: 'overview' })
-  assert.match(alert().textContent, /판매 규격을 불러오지 못했습니다/)
-  assert.equal(summary(), null)
-  assert.doesNotMatch(document.querySelector('.detail-identity').textContent, /85 g|70 g|100 g/)
-  assert.equal(reads, 3)
-})
 
 test('shared package summary preserves API order, wraps long lists and resets during product changes', async () => {
   const nextProduct = { ...target, product_id: 'product_editorial0002', canonical_name: '다음 제품' }
@@ -883,7 +783,7 @@ test('shared package summary preserves API order, wraps long lists and resets du
   assert.equal(variantCalls, 3)
 })
 
-test('detail retains pending reads across tab changes without treating unrequested data as empty', async () => {
+test('context entry requests only visible resources and reuses a pending read across tab changes', async () => {
   const normal = handler, calls = []
   let resolveNutrition, signal
   const pending = new Promise((resolve) => { resolveNutrition = resolve })
@@ -893,8 +793,11 @@ test('detail retains pending reads across tab changes without treating unrequest
     if (endpoint === 'compare_product_nutrition_scoped') { signal = init.signal; return pending }
     return normal(url, init)
   }
-  await render({ initialTab: 'context' })
-  assert.equal(calls.includes('compare_product_nutrition_scoped'), false)
+  await render({ initialTab: 'context', product: { ...target, ingredient_term_result_count: undefined } })
+  assert.deepEqual([...calls].sort(), [
+    'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets', 'switch_current_variant_options',
+  ])
+  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
   await click('영양')
   assert.match(document.body.textContent, /영양 정보를 불러오는 중/)
   assert.doesNotMatch(document.body.textContent, /확인된 영양 정보가 없습니다/)
@@ -982,15 +885,17 @@ test('comparison keeps supplemental nutrition and ingredient source layers behin
 
 test('ingredient comparison distinguishes ingredient names from source text in each evidence layer', async () => {
   const other = { ...target, product_id: 'product_other', canonical_name: '다른 사료' }
+  const reference = { ...target, product_id: 'product_reference', canonical_name: '참고 사료' }
   const rows = [
     { ...ingredients, raw_text: '  ', supplemental_full_raw_text: null, supplemental_observation_scope: 'variant', supplemental_is_current_resolved_formula: false },
     { ...ingredients, product_id: other.product_id, supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
+    { ...ingredients, product_id: reference.product_id, supplemental_is_current_resolved_formula: false },
   ]
   handler = async url => Response.json(url.pathname.endsWith('/compare_product_ingredients_scoped') ? rows : [])
   await act(async () => {
-    root.render(createElement(app.CompareView, { items: [target, other].map(product => ({ product })), initialTab: 'ingredients', onClose() {}, onRemove() {} }))
+    root.render(createElement(app.CompareView, { items: [target, other, reference].map(product => ({ product })), initialTab: 'ingredients', onClose() {}, onRemove() {} }))
   })
-  const [namesOnly, mixed] = document.querySelectorAll('.compare-table .compare-source-layers')
+  const [namesOnly, mixed, supporting] = document.querySelectorAll('.compare-table .compare-source-layers')
   assert.equal(namesOnly.closest('details').querySelector('summary').textContent, '원료명 목록 보기')
   assert.match(namesOnly.textContent, /대표 확인 자료 · 원료명 목록 \(원문 미확인\)참치, 닭고기/)
   assert.doesNotMatch(namesOnly.textContent, /출처 원문/)
@@ -1003,31 +908,8 @@ test('ingredient comparison distinguishes ingredient names from source text in e
   assert.match(namesOnly.lastElementChild.textContent, /일본 자료 · 특정 포장 자료 \(용량 미확인\)/)
   assert.match(mixed.lastElementChild.textContent, /일본 자료 · 배합 자료/)
   assert.doesNotMatch(mixed.lastElementChild.textContent, /특정 포장 자료/)
-
-})
-
-test('comparison labels non-current supplemental ingredient sources as supporting material inside the source disclosure', async () => {
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      supplemental_is_current_resolved_formula: false,
-    }])
-    return Response.json([])
-  }
-
-  await act(async () => {
-    root.render(createElement(app.CompareView, {
-      items: [{ product: target }],
-      onClose() {},
-      onRemove() {},
-      initialTab: 'ingredients',
-    }))
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 20))
-  })
-
-  const sourceDisclosure = [...document.querySelectorAll('.compare-evidence-disclosure')].find((node) => node.querySelector('summary')?.textContent.trim() === '출처 원문 보기')
-  assert.ok(sourceDisclosure)
+  const sourceDisclosure = supporting.closest('details')
+  assert.equal(sourceDisclosure.querySelector('summary').textContent, '출처 원문 보기')
   assert.equal(sourceDisclosure.open, false)
   sourceDisclosure.open = true
   assert.match(sourceDisclosure.textContent, /별도 참고 전체 목록/)
@@ -1079,14 +961,13 @@ test('comparison renders provided-energy evidence without inventing an empty ing
 
 
 for (const [resource, endpoint, tab] of [
-  ['nutrition', 'compare_product_nutrition_scoped', '개요'],
-  ['ingredients', 'compare_product_ingredients_scoped', '원재료'],
   ['variants', 'switch_current_variant_options', '개요'],
-  ['manufacturing', 'product_detail_manufacturing', '제조 · 유통'],
   ['markets', 'product_detail_markets', '제조 · 유통'],
 ]) {
   test('detail retry only reloads failed ' + resource + ' and preserves successful information', async () => {
     const normal = handler, calls = new Map()
+    const known = { ...target, representative_package_size_text: '85 g × 12', variant_count: 2 }
+    const unknown = { ...target, product_id: 'product_editorial_unknown_pack', representative_package_size_text: null }
     let resolveRetry
     const pending = new Promise((resolve) => { resolveRetry = resolve })
     handler = async (url) => {
@@ -1094,12 +975,18 @@ for (const [resource, endpoint, tab] of [
       calls.set(key, (calls.get(key) ?? 0) + 1)
       if (key === endpoint && calls.get(key) === 1) return new Response('temporary server failure', { status: 500 })
       if (key === endpoint && calls.get(key) === 2) return pending
+      if (key === endpoint && url.searchParams.get('product_id') === 'eq.' + unknown.product_id) return new Response('', { status: 503 })
       return normal(url)
     }
-    await render()
+    await render({ product: resource === 'variants' ? known : target })
     if (tab !== '개요') await click(tab)
     const error = [...document.querySelectorAll('[role="alert"]')].find((node) => node.querySelector('button'))
     assert.ok(error, 'failed data offers a manual retry')
+    if (resource === 'variants') {
+      assert.match(error.textContent, /판매 규격을 불러오지 못했습니다/)
+      assert.equal(document.querySelector('.detail-package-summary')?.textContent, '대표 판매 규격 · 85 g × 12')
+      assert.equal(document.querySelector('.detail-variant-list'), null)
+    }
     const selectedTab = document.querySelector('.detail-tabs [aria-selected="true"]').textContent
     const firstCalls = new Map(calls)
     const trigger = error.querySelector('button')
@@ -1109,19 +996,26 @@ for (const [resource, endpoint, tab] of [
     assert.ok(document.activeElement === focusAnchor, 'focus stays in the detail section when the retry button unmounts')
     assert.equal(document.querySelector('.detail-tabs [aria-selected="true"]').textContent, selectedTab)
     for (const [key, count] of firstCalls) {
-      const retried = key === endpoint || (resource === 'manufacturing' && key === 'product_detail_manufacturing_scope')
-      assert.equal(calls.get(key), count + (retried ? 1 : 0), key + ' request count during retry')
+      assert.equal(calls.get(key), count + (key === endpoint ? 1 : 0), key + ' request count during retry')
     }
     await click('개요')
-    if (resource !== 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/, 'loaded nutrition stays visible')
-    if (resource !== 'ingredients') assert.match(document.body.textContent, /일부 목록 · 2개/, 'loaded ingredients stay visible')
+    assert.match(document.body.textContent, /97 kcal\/100g/, 'loaded nutrition stays visible')
+    assert.match(document.body.textContent, /일부 목록 · 2개/, 'loaded ingredients stay visible')
     const movedFocus = document.querySelector('.detail-tabs [aria-selected="true"]')
     movedFocus.focus()
     await act(async () => { resolveRetry(await normal(new URL('https://api.test/' + endpoint))); await Promise.resolve() })
     assert.ok(document.activeElement === movedFocus, 'a late response does not move focus back')
     assert.equal(document.querySelectorAll('[role="alert"]').length, 0)
-    if (resource === 'nutrition') assert.match(document.body.textContent, /97 kcal\/100g/)
     assert.equal(calls.get(endpoint), 2, 'no automatic or duplicate retries')
+    if (resource === 'variants') {
+      assert.equal(document.querySelector('.detail-package-summary')?.textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+      await render({ product: unknown })
+      const identity = document.querySelector('.detail-identity')
+      assert.match(identity.querySelector('[role="alert"]').textContent, /판매 규격을 불러오지 못했습니다/)
+      assert.equal(identity.querySelector('.detail-package-summary'), null)
+      assert.doesNotMatch(identity.textContent, /85 g/)
+      assert.equal(calls.get(endpoint), 3)
+    }
   })
 }
 

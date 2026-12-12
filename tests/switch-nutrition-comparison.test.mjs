@@ -82,10 +82,7 @@ const currentNutrition = nutritionRow(current.product_id, {
   supplemental_observation_scope: 'product',
   supplemental_market_code: 'KR',
 })
-const candidateRows = candidates.map((value, index) => nutritionRow(value.product_id, {
-  variant_id: index === 0 ? 'variant_candidate_7_26kg' : `variant_candidate_${index + 1}`,
-  ash_pct: index === 0 ? null : 7.5,
-}))
+let candidateRows
 
 const currentVariants = [
   {
@@ -155,6 +152,10 @@ after(async () => {
 })
 
 beforeEach(() => {
+  candidateRows = candidates.map((value, index) => nutritionRow(value.product_id, {
+    variant_id: index === 0 ? 'variant_candidate_7_26kg' : `variant_candidate_${index + 1}`,
+    ash_pct: index === 0 ? null : 7.5,
+  }))
   requests = []
   failCurrentNutrition = false
   failCurrentVariants = false
@@ -179,7 +180,6 @@ beforeEach(() => {
         return Response.json([row])
       }
       if (filter === `in.(${candidates.map((value) => value.product_id).join(',')})`) return Response.json(candidateRows)
-      if (filter === `in.(${candidates.slice(0, 2).map((value) => value.product_id).join(',')})`) return Response.json(candidateRows.slice(0, 2))
       return Response.json([])
     }
     if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([])
@@ -221,6 +221,12 @@ async function renderSwitch(overrides = {}) {
   await settle()
 }
 
+async function chooseCandidate(index) {
+  await act(async () => document.querySelector('.compare-mobile-candidate-picker>button').click())
+  await act(async () => document.querySelector(`.compare-mobile-candidate-options [data-product-id="${candidates[index].product_id}"]`).click())
+  assert.equal(document.querySelector('.compare-mobile-candidate-current strong').textContent, candidates[index].canonical_name)
+}
+
 function mobileCurrentMetric(label) {
   const row = [...document.querySelectorAll('.compare-switch-mobile-nutrition .compare-mobile-two-product-field.is-metric')]
     .find((node) => node.querySelector('.compare-mobile-two-product-row-label')?.textContent.trim() === label)
@@ -248,12 +254,26 @@ function desktopCurrentMetric(label) {
 
 test('SWITCH nutrition keeps current evidence separate as the compared candidate changes', async (t) => {
   const candidate = candidateRows[1]
-  const original = { kcal_per_100g: candidate.kcal_per_100g, additional_nutrients: candidate.additional_nutrients, additional_nutrient_count: candidate.additional_nutrient_count }
   candidate.kcal_per_100g = 300
   candidate.additional_nutrients = [{ nutrient_key: 'taurine', raw_name: 'Taurine', amount: 0.1, unit: '%', qualifier: 'min' }]
   candidate.additional_nutrient_count = 1
-  t.after(() => Object.assign(candidate, original))
-  await renderSwitch()
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = window.fetch = originalFetch })
+  globalThis.fetch = window.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/switch_current_variant_options') && productFilter(url) === `eq.${current.product_id}`) {
+      return Response.json(currentVariants.map((pack, index) => ({
+        ...pack,
+        package_size_text: '85 g',
+        package_weight_g: 85,
+        units_per_sale: index ? 6 : 1,
+        sale_total_weight_g: index ? 510 : 85,
+        sales_bundle_status: index ? 'bundle' : 'not_a_bundle',
+      })))
+    }
+    return originalFetch(input, init)
+  }
+  await renderSwitch({ currentVariantText: '85 g' })
 
   assert.equal(document.querySelector('.comparison-highlights'), null, 'nutrition uses its primary comparison rather than repeating a summary')
   assert.match(document.querySelector('.compare-switch-mobile-nutrition .compare-energy-difference').textContent, /100g당 52 kcal.*높음/s)
@@ -286,24 +306,25 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   assert.equal(mobileCandidateMetric('조회분').textContent, '—')
   assert.equal(mobileCandidateMetric('칼슘').textContent, '—')
   assert.doesNotMatch(mobile.textContent, /타우린/, 'a different candidate must not create an empty row')
-  assert.match(mobile.querySelector('.compare-mobile-switch-use-package').textContent, /사용 규격 · 1 kg/)
+  assert.match(mobile.querySelector('.compare-mobile-switch-use-package').textContent, /사용 규격 · 85 g(?! ×)/)
   assert.equal(mobile.querySelector('.compare-current-nutrition-evidence'), null)
   assert.match(mobile.textContent, /원래 표기 보기/)
   assert.match(mobile.textContent, /자료 범위/)
-  assert.match(mobile.textContent, /한국 판매 제품 자료 · 3 kg 제품에서 확인 · 보완 자료 포함/)
+  assert.match(mobile.textContent, /한국 판매 제품 자료 · 85 g × 6 제품에서 확인 · 보완 자료 포함/)
   assert.match(mobile.textContent, /한국 판매 제품 자료 · 7.26 kg 제품에서 확인/)
   assert.match(mobile.textContent, /원래 열량 표기/)
   assert.match(mobile.textContent, /칼슘/)
   assert.match(mobile.textContent, /1.6% 이상/)
 
+  assert.match(mobileRecordValue('current').textContent, /85 g × 6 제품에서 확인/)
   const energy = mobileCurrentMetric('열량')
   assert.match(energy.textContent, /370 kcal\/100g/)
-  assert.match(energy.textContent, /이 값은 3 kg 포장에서 확인/)
+  assert.match(energy.textContent, /이 값은 85 g × 6 포장에서 확인/)
 
   for (const label of ['조단백질', '조지방', '조섬유', '수분', '조회분', '칼슘']) {
     const metric = mobileCurrentMetric(label)
     assert.equal(metric.querySelector('small'), null, `${label} must not repeat routine supplemental evidence`)
-    assert.equal(metric.textContent.includes('3 kg'), false, `${label} must not inherit representative variant evidence`)
+    assert.equal(metric.textContent.includes('85 g × 6'), false, `${label} must not inherit representative variant evidence`)
     assert.equal(metric.textContent.includes('다른 포장'), false, `${label} must not inherit representative package mismatch`)
   }
 
@@ -313,7 +334,7 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   assert.match(desktop.querySelector('.compare-current-product-head').textContent, /AATU/)
   assert.match(desktop.querySelector('.compare-current-product-head').textContent, /연어/)
   assert.equal(desktop.querySelector('.compare-current-nutrition-evidence'), null)
-  assert.match(desktopCurrentMetric('열량').textContent, /이 값은 3 kg 포장에서 확인/)
+  assert.match(desktopCurrentMetric('열량').textContent, /이 값은 85 g × 6 포장에서 확인/)
   assert.equal(desktopCurrentMetric('조단백질').querySelector('small'), null)
   assert.equal(desktop.querySelectorAll('.compare-remove').length, 5)
   assert.match(desktop.textContent, /타우린.*0.1% 이상/s, 'the desktop still describes every displayed candidate')
@@ -322,39 +343,13 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
   assert.equal(mobileCandidateMetric('조단백질').querySelector('.compare-energy-difference'), null)
   const desktopEnergy = desktopCurrentMetric('열량').closest('.compare-row')
   assert.match(desktopEnergy.querySelector('.compare-energy-difference').textContent, /52 kcal 높음/)
-  await act(async () => document.querySelector('.compare-mobile-candidate-picker>button').click())
-  await act(async () => document.querySelector(`.compare-mobile-candidate-options [data-product-id="${candidates[1].product_id}"]`).click())
+  await chooseCandidate(1)
   assert.match(mobileCandidateMetric('열량').querySelector('.compare-energy-difference').textContent, /100g당 70 kcal 낮음/)
   assert.equal(mobileCurrentMetric('타우린').textContent, '—')
   assert.equal(mobileCandidateMetric('타우린').textContent, '0.1% 이상')
-  assert.match(mobileCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 3 kg 포장에서 확인/s)
+  assert.match(mobileCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 85 g × 6 포장에서 확인/s)
 })
 
-test('SWITCH candidate kg energy is normalized while the provided kg value remains in folded record', async () => {
-  const row = candidateRows[0]
-  const previousKg = row.kcal_per_kg
-  const previous100g = row.kcal_per_100g
-  row.kcal_per_kg = 3485
-  row.kcal_per_100g = null
-  try {
-    await renderSwitch()
-    const candidateEnergy = mobileCandidateMetric('열량')
-    assert.equal(candidateEnergy.querySelector('.compare-energy-number').textContent.trim(), '348.5 kcal/100g')
-
-    const candidateRecord = mobileRecordValue('candidate')
-    assert.match(candidateRecord.textContent, /원래 표기 보기/)
-    assert.match(candidateRecord.textContent, /원래 열량 표기/)
-    assert.match(candidateRecord.textContent, /3,485 kcal\/kg/)
-
-    const desktopEnergy = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row.is-metric')]
-      .find((node) => node.querySelector('.compare-row-label')?.textContent.trim() === '열량')
-    assert.ok(desktopEnergy)
-    assert.match([...desktopEnergy.querySelectorAll('.compare-cell')][1].textContent, /348.5 kcal\/100g/)
-  } finally {
-    row.kcal_per_kg = previousKg
-    row.kcal_per_100g = previous100g
-  }
-})
 
 test('current nutrition failure keeps candidate values and retry, without implying an energy difference', async () => {
   failCurrentNutrition = true
@@ -499,31 +494,6 @@ test('formula-scope uncertainty stays visible without leaking to product supplem
   assert.match(mobileRecordValue('current').textContent, /한국 판매 제품과 배합이 같은지 확인되지 않은 자료/)
 })
 
-test('general two-product nutrition comparison keeps non-SWITCH values and full identity', async () => {
-  await act(async () => root?.unmount())
-  root = null
-  document.body.innerHTML = '<div id="root"></div>'
-  const generalItems = items.slice(0, 2)
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items: generalItems,
-    initialTab: 'nutrition',
-    onClose() {},
-    onRemove() {},
-  })))
-  await settle()
-  const mobile = document.querySelector('.compare-mobile-two-product-nutrition')
-  assert.ok(mobile)
-  assert.match(mobile.querySelector('.compare-mobile-two-product-key').textContent, /GO! SOLUTIONS/)
-  assert.match(mobile.querySelector('.compare-mobile-two-product-key').textContent, /LID 오리/)
-  assert.match(mobile.textContent, /원래 표기 보기/)
-  assert.equal(document.querySelector('.compare-switch-mobile-nutrition'), null)
-  assert.equal(document.querySelector('.compare-current-product-head'), null)
-  const currentRead = requests.find((url) => url.pathname.endsWith('/compare_product_nutrition_scoped') && productFilter(url) === `in.(${current.product_id})`)
-  assert.equal(currentRead, undefined)
-})
-
-
 test('unresolved supplemental formula keeps its warning on supplemental values only', async () => {
   const previous = currentNutrition.supplemental_observation_scope
   currentNutrition.supplemental_observation_scope = 'formula'
@@ -547,57 +517,80 @@ test('unresolved supplemental formula keeps its warning on supplemental values o
 })
 
 test('candidate formula uncertainty is visible beside applicable numeric fields', async () => {
-  const previous = { ...candidateRows[0] }
   Object.assign(candidateRows[0], { observation_scope: 'formula', variant_id: null,
-    is_current_resolved_formula: false, supplemental_nutrition_fields: ['protein'],
+    is_current_resolved_formula: false, kcal_per_kg: 3485, kcal_per_100g: null, supplemental_nutrition_fields: ['protein'],
     supplemental_observation_scope: 'product' })
-  try {
-    await renderSwitch()
-    assert.match(mobileCandidateMetric('열량').textContent, /422 kcal\/100g.*현재 판매 제품과 같은 배합인지 미확인/)
-    assert.equal(mobileCandidateMetric('열량').querySelector('.compare-energy-difference'), null)
-    assert.match(mobileCandidateMetric('조단백질').textContent, /31% 이상/)
-    assert.doesNotMatch(mobileCandidateMetric('조단백질').textContent, /같은 배합인지/)
-    assert.match(mobileCandidateMetric('칼슘').textContent, /미확인/)
-  } finally { Object.assign(candidateRows[0], previous) }
+  await renderSwitch()
+  const candidateEnergy = mobileCandidateMetric('열량')
+  assert.equal(candidateEnergy.querySelector('.compare-energy-number').textContent.trim(), '348.5 kcal/100g')
+
+  const candidateRecord = mobileRecordValue('candidate')
+  assert.match(candidateRecord.textContent, /원래 표기 보기/)
+  assert.match(candidateRecord.textContent, /원래 열량 표기/)
+  assert.match(candidateRecord.textContent, /3,485 kcal\/kg/)
+
+  const desktopEnergy = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row.is-metric')]
+    .find((node) => node.querySelector('.compare-row-label')?.textContent.trim() === '열량')
+  assert.ok(desktopEnergy)
+  assert.match([...desktopEnergy.querySelectorAll('.compare-cell')][1].textContent, /348.5 kcal\/100g/)
+  assert.match(mobileCandidateMetric('열량').textContent, /348\.5 kcal\/100g.*현재 판매 제품과 같은 배합인지 미확인/)
+  assert.equal(mobileCandidateMetric('열량').querySelector('.compare-energy-difference'), null)
+  assert.match(mobileCandidateMetric('조단백질').textContent, /31% 이상/)
+  assert.doesNotMatch(mobileCandidateMetric('조단백질').textContent, /같은 배합인지/)
+  assert.match(mobileCandidateMetric('칼슘').textContent, /미확인/)
 })
 
-for (const [name, values, expected] of [
-  ['kg precedence and decimal subtraction', { kcal_per_kg: 3485, kcal_per_100g: 422 }, '100g당 21.5 kcal 낮음'],
-  ['equal provided energy', { kcal_per_kg: null, kcal_per_100g: 370 }, '100g당 표기 열량이 같아요'],
-  ['missing candidate energy', { kcal_per_kg: null, kcal_per_100g: null }, null],
-  ['invalid negative energy', { kcal_per_kg: null, kcal_per_100g: -1 }, null],
-]) test(`current-food energy difference handles ${name}`, async () => {
-  const previous = { ...candidateRows[0] }
-  Object.assign(candidateRows[0], values)
-  try {
-    await renderSwitch()
-    const difference = mobileCandidateMetric('열량').querySelector('.compare-energy-difference')
-    if (expected == null) assert.equal(difference, null)
-    else assert.ok(difference.textContent.includes(expected), difference.textContent)
-  } finally { Object.assign(candidateRows[0], previous) }
+test('energy differences update when switching between decimal, equal, missing and negative values', async () => {
+  const cases = [
+    { kg: 3485, per100g: 422, expected: '100g당 21.5 kcal 낮음' },
+    { kg: null, per100g: 370, expected: '100g당 표기 열량이 같아요' },
+    { kg: null, per100g: null, expected: null },
+    { kg: null, per100g: -1, expected: null },
+  ]
+  for (const [index, { kg, per100g }] of cases.entries()) {
+    candidateRows[index].kcal_per_kg = kg
+    candidateRows[index].kcal_per_100g = per100g
+  }
+  await renderSwitch()
+  for (const [index, { expected }] of cases.entries()) {
+    if (index) await chooseCandidate(index)
+    const metric = mobileCandidateMetric('열량')
+    const difference = metric.querySelector('.compare-energy-difference')?.textContent ?? null
+    if (expected === null) assert.equal(difference, null, candidates[index].canonical_name)
+    else assert.ok(difference?.includes(expected), expected)
+  }
 })
 
-for (const [name, isCurrent, patch, amount] of [
-  ['unknown candidate source', false, { observation_scope: 'unknown', variant_id: null }, '422 kcal/100g'],
-  ['unknown supplemental candidate source', false, { supplemental_nutrition_fields: ['energy'], supplemental_observation_scope: null }, '422 kcal/100g'],
-  ['unknown current source', true, { observation_scope: 'unknown', variant_id: null }, '370 kcal/100g'],
-]) test(`SWITCH displays ${name} only as reference, not a difference`, async () => {
-  const row = isCurrent ? currentNutrition : candidateRows[0]
-  const previous = { ...row }
-  Object.assign(row, patch)
-  try {
-    await renderSwitch()
-    const metric = isCurrent ? mobileCurrentMetric('열량') : mobileCandidateMetric('열량')
-    assert.ok(metric.textContent.includes(amount))
-    assert.match(metric.textContent, /자료 범위 미확인 · 참고 표기/)
-    await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
-    assert.equal(metric.querySelector('.compare-energy-bar'), null)
-    assert.equal(mobileCandidateMetric('열량').querySelector('.compare-energy-difference'), null)
-    const desktop = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row')]
-      .find(row => row.querySelector('.compare-row-label')?.textContent.trim() === '열량')
-    if (!isCurrent) assert.equal(desktop.querySelectorAll('.compare-energy-difference').length, candidates.length - 1)
-    else assert.equal(desktop.querySelector('.compare-energy-difference'), null)
-  } finally { Object.assign(row, previous) }
+function assertReferenceEnergy(metric, amount) {
+  assert.ok(metric.textContent.includes(amount))
+  assert.match(metric.textContent, /자료 범위 미확인 · 참고 표기/)
+  assert.equal(metric.querySelectorAll('.compare-energy-bar').length, 0)
+  assert.equal(mobileCandidateMetric('열량').querySelectorAll('.compare-energy-difference').length, 0)
+}
+
+function desktopEnergyDifferences() {
+  const energy = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row')]
+    .find(row => row.querySelector('.compare-row-label')?.textContent.trim() === '열량')
+  return energy.querySelectorAll('.compare-energy-difference').length
+}
+
+test('unknown primary and supplemental candidate sources suppress only their own energy differences', async () => {
+  Object.assign(candidateRows[0], { observation_scope: 'unknown', variant_id: null })
+  Object.assign(candidateRows[1], { supplemental_nutrition_fields: ['energy'], supplemental_observation_scope: null })
+  await renderSwitch()
+  await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+  assertReferenceEnergy(mobileCandidateMetric('열량'), '422 kcal/100g')
+  await chooseCandidate(1)
+  assertReferenceEnergy(mobileCandidateMetric('열량'), '422 kcal/100g')
+  assert.equal(desktopEnergyDifferences(), candidates.length - 2)
+})
+
+test('unknown current source suppresses energy differences for every candidate', async () => {
+  currentNutritionScope = 'unknown'
+  await renderSwitch()
+  await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+  assertReferenceEnergy(mobileCurrentMetric('열량'), '370 kcal/100g')
+  assert.equal(desktopEnergyDifferences(), 0)
 })
 
 function productFilter(url) {
@@ -629,32 +622,4 @@ test('SWITCH keeps current-food standard values separate from candidate dry-matt
   const basisRow = [...document.querySelectorAll('.compare-switch-nutrition-desktop .compare-row')].find(row => row.querySelector('.compare-row-label')?.textContent === '단백질')
   assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /수분을 제외한 영양성분/)
   assert.equal(basisRow.querySelectorAll('.compare-cell')[1].textContent, '39.4%')
-})
-
-test('comparison distinguishes an equal-weight bundle from the selected single pack in linked evidence', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = window.fetch = async (input, init) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith('/switch_current_variant_options') && productFilter(url) === `eq.${current.product_id}`) {
-      return Response.json(currentVariants.map((pack, index) => ({
-        ...pack,
-        package_size_text: '85 g',
-        package_weight_g: 85,
-        units_per_sale: index ? 6 : 1,
-        sale_total_weight_g: index ? 510 : 85,
-        sales_bundle_status: index ? 'bundle' : 'not_a_bundle',
-      })))
-    }
-    return originalFetch(input, init)
-  }
-  try {
-    await renderSwitch({ currentVariantText: '85 g' })
-    assert.match(document.querySelector('.compare-switch-mobile-nutrition').textContent, /사용 규격 · 85 g(?! ×)/)
-    assert.match(mobileCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 85 g × 6 포장에서 확인/s)
-    assert.match(desktopCurrentMetric('열량').textContent, /370 kcal\/100g.*이 값은 85 g × 6 포장에서 확인/s)
-    assert.match(mobileRecordValue('current').textContent, /85 g × 6 제품에서 확인/)
-    assert.equal(mobileCurrentMetric('조단백질').querySelector('small'), null)
-  } finally {
-    globalThis.fetch = window.fetch = originalFetch
-  }
 })

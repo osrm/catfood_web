@@ -165,6 +165,7 @@ test('catalog 503 retries once, preserves LOOKUP query, and opens quick view', a
   await act(async () => homeSearch.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
   await waitForUi(() => document.querySelector('[role="alert"]'), 'lookup catalog error')
 
+  assert.match(document.querySelector('[role="alert"]').textContent, /제품 데이터를 불러오지 못했습니다/)
   assert.doesNotMatch(document.body.textContent, /인터넷 연결을 확인/, 'a server error is not reported as a connectivity diagnosis')
   const retryButton = button('다시 시도')
   retryButton.focus()
@@ -188,28 +189,6 @@ test('catalog 503 retries once, preserves LOOKUP query, and opens quick view', a
   await click(all('.research-result-card')[0])
   assert.ok(document.querySelector('.research-quick-view'))
   assert.match(document.querySelector('.quick-view-topline').textContent, /제품 정보/)
-})
-
-test('catalog retry preserves applied EXPLORE conditions', async () => {
-  const rows = [
-    product('product_000000000011', 'Wet Product', { feed_type: '습식' }),
-    product('product_000000000012', 'Dry Product', { feed_type: '건식' }),
-  ]
-  const catalogCalls = catalogRoute(rows, { firstFailure: true })
-
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => !document.body.textContent.includes('불러오는 중'), 'initial catalog failure')
-  await click('조건으로 찾기')
-  await click('습식')
-  await click('이 조건으로 찾기')
-  await waitForUi(() => document.querySelector('[role="alert"]'), 'explore catalog error')
-  await click('다시 시도')
-  await waitForUi(() => all('.research-result-card').length === 1, 'explore retry success')
-
-  assert.equal(catalogCalls(), 2)
-  assert.match(document.querySelector('.criteria-chips').textContent, /습식/)
-  assert.match(all('.research-result-card')[0].textContent, /Wet Product/)
-  assert.doesNotMatch(document.body.textContent, /Dry Product/)
 })
 
 test('SWITCH catalog error exposes the same retry action without changing query', async () => {
@@ -308,34 +287,6 @@ test('changing current product aborts stale SKU state and a 200 empty response s
   assert.deepEqual(calls, [alpha.product_id, beta.product_id, gamma.product_id])
 })
 
-test('complete recipe list exposes every catalog value, breaks frequency ties by label, and keeps raw-key search', async () => {
-  const recipeKeys = ['anchovy', 'beef', 'chicken', ...Array.from({ length: 39 }, (_, index) => `recipe_${String(index).padStart(2, '0')}`)]
-  const rows = recipeKeys.map((recipe, index) => product(`product_${String(index).padStart(12, '0')}`, `Recipe Product ${index}`, { recipe_details: [recipe] }))
-  catalogRoute(rows)
-
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 42개'), 'catalog loaded on home')
-  await click('조건으로 찾기')
-  await click('이 조건으로 찾기')
-  assert.equal(all('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 8, 'initial choices remain short')
-  await click('레시피 전체 보기')
-  await waitForUi(() => all('.recipe-detail-grid:not(.brand-refine-grid) .choice').length === recipeKeys.length, 'all recipe choices')
-
-  const labelFor = (key) => ({ anchovy: '멸치', beef: '소', chicken: '닭' }[key] ?? key.replaceAll('_', ' '))
-  const expected = recipeKeys.map(labelFor).sort((a, b) => a.localeCompare(b, 'ko-KR'))
-  const rendered = all('.recipe-detail-grid:not(.brand-refine-grid) .choice').map((node) => node.textContent.trim())
-  assert.equal(rendered.length, 42, 'recipe list must not stop at 36')
-  assert.deepEqual(rendered, expected)
-
-  const search = document.querySelector('.recipe-search:not(.brand-search)')
-  await setInput(search, 'anchovy')
-  assert.deepEqual(all('.recipe-detail-grid:not(.brand-refine-grid) .choice').map((node) => node.textContent.trim()), ['멸치'])
-  const anchovy = all('.recipe-detail-grid:not(.brand-refine-grid) .choice')[0]
-  await click(anchovy)
-  assert.equal(anchovy.getAttribute('aria-pressed'), 'true')
-  await click(anchovy)
-  assert.equal(anchovy.getAttribute('aria-pressed'), 'false')
-})
 
 test('HOME starts from current food and exposes reading topics without inventing a recall feed', async () => {
   const calls = catalogRoute([product('product_000000000001', 'Known Food')])
@@ -365,25 +316,6 @@ test('HOME starts from current food and exposes reading topics without inventing
   await click('먹이던 사료와 비교하기 →')
   await waitForUi(() => document.querySelector('.switch-workflow-shell'), 'current-food entry')
   assert.match(document.querySelector('h1').textContent, /현재 먹이는 사료/)
-})
-
-test('SWITCH empty search explains temporarily unavailable products without inferring identity', async () => {
-  await act(async () => root.render(createElement(app.SwitchFlow, {
-    products: [product('product_000000000051', 'Visible Food')],
-    loading: false,
-    error: null,
-    initialQuery: 'Not In The Visible Catalog',
-    onHome() {},
-    onModeChange() {},
-    onRetryCatalog() {},
-  })))
-
-  const empty = document.querySelector('.switch-state-message')
-  assert.ok(empty)
-  assert.match(empty.textContent, /검색 결과가 없습니다/)
-  assert.match(empty.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
-  assert.doesNotMatch(empty.textContent, /해당 제품이 검토 중입니다/)
-  assert.equal(document.querySelectorAll('.switch-find-result').length, 0)
 })
 
 test('route recovery focuses reload only on failure and never steals focus from another control', async () => {

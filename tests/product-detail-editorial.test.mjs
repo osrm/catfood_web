@@ -484,37 +484,44 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   assert.equal(nutritionReads, 1, 'opening the complete values does not trigger a second read')
 })
 
-test('overview omits repeated package facts for a confirmed single unit and omits an empty optional fact section', async () => {
-  const single = {
-    ...target,
-    official_targets: [],
-    features: [],
-    official_recipe_traits: [],
+test('overview hides package details only for a confirmed single unit with matching weights', async () => {
+  const single = { ...target, official_targets: [], features: [], official_recipe_traits: [] }
+  const cases = [
+    { key: 'single', package_size_text: '80 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 80, units_per_sale: 1, sale_total_weight_g: 80 },
+    { key: 'bundle', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 6, sale_total_weight_g: 486 },
+    { key: 'conflict', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 12, sale_total_weight_g: 972 },
+    { key: 'unknown-status', package_size_text: '82 g', sales_bundle_status: null, package_weight_g: 82, units_per_sale: 1, sale_total_weight_g: 82 },
+    { key: 'unknown-weight', package_size_text: '83 g', sales_bundle_status: 'not_a_bundle', package_weight_g: null, units_per_sale: 1, sale_total_weight_g: 83 },
+    { key: 'mismatched-weight', package_size_text: '84 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 84, units_per_sale: 1, sale_total_weight_g: 94 },
+  ]
+  for (const values of cases) {
+    const isSingle = values.key === 'single'
+    handler = async (url) => {
+      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{ ...variants[0], ...values, variant_id: `variant_${values.key}` }])
+      if (isSingle && url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{ ...ingredients, completeness_status: 'full' }])
+      return Response.json([])
+    }
+    await act(async () => {
+      root.render(createElement(app.ProductDetail, { key: values.key, product: isSingle ? single : target, onClose() {} }))
+      await Promise.resolve()
+    })
+    const conflict = values.key === 'conflict'
+    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}${conflict ? ' · 묶음 수량 확인 필요' : ''}`)
+    const hasDetails = [...document.querySelectorAll('summary')].some(node => node.textContent.includes('판매 단위와 총중량'))
+    assert.equal(hasDetails, !isSingle, values.key)
+    if (isSingle) {
+      assert.equal([...document.querySelectorAll('.detail-overview h2')].some(node => node.textContent === '한국 판매 규격'), false)
+      assert.equal(document.querySelector('.detail-section-overview-facts'), null)
+      assert.match(document.querySelector('.detail-summary-meta')?.textContent ?? '', /원료 표기:/)
+      assert.match(document.body.textContent, /직접 확인 원료닭/)
+      assert.match(document.body.textContent, /향미 연관 원료참치/)
+    }
+    if (conflict) {
+      const row = document.querySelector('.detail-variant-row')
+      assert.match(row.textContent, /81 g × 6.*12개 · 표기와 다름.*묶음 수량 확인 후 판단/s)
+      assert.doesNotMatch(row.textContent, /972 g/)
+    }
   }
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{
-      ...variants[0],
-      variant_id: 'variant_single',
-      package_size_text: '80 g',
-      package_weight_g: 80,
-      units_per_sale: 1,
-      sale_total_weight_g: 80,
-      sales_bundle_status: 'not_a_bundle',
-    }])
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{ ...ingredients, completeness_status: 'full' }])
-    return Response.json([])
-  }
-  await act(async () => {
-    root.render(createElement(app.ProductDetail, { product: single, onClose() {} }))
-    await Promise.resolve()
-  })
-  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 80 g')
-  assert.equal([...document.querySelectorAll('.detail-overview h2')].some(node => node.textContent === '한국 판매 규격'), false)
-  assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent.includes('판매 단위와 총중량')), false)
-  assert.equal(document.querySelector('.detail-section-overview-facts'), null)
-  assert.match(document.querySelector('.detail-summary-meta')?.textContent ?? '', /원료 표기:/)
-  assert.match(document.body.textContent, /직접 확인 원료닭/)
-  assert.match(document.body.textContent, /향미 연관 원료참치/)
 })
 
 test('overview falls back to a full ingredient count when no summary facts exist and leaves no empty fact wrapper', async () => {
@@ -545,34 +552,6 @@ test('overview falls back to a full ingredient count when no summary facts exist
   assert.equal(document.querySelector('.detail-ingredient-reading-help'), null)
   assert.equal([...document.querySelectorAll('summary')].some((node) => node.textContent === '원문 보기'), false)
   assert.doesNotMatch(document.body.textContent, /출처 원문/)
-})
-
-test('overview keeps package details unless the API confirms a matching single unit', async () => {
-  const cases = [
-    { key: 'bundle', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 6, sale_total_weight_g: 486 },
-    { key: 'conflict', package_size_text: '81 g × 6', sales_bundle_status: 'official_sales_bundle', package_weight_g: 81, units_per_sale: 12, sale_total_weight_g: 972 },
-    { key: 'unknown-status', package_size_text: '82 g', sales_bundle_status: null, package_weight_g: 82, units_per_sale: 1, sale_total_weight_g: 82 },
-    { key: 'unknown-weight', package_size_text: '83 g', sales_bundle_status: 'not_a_bundle', package_weight_g: null, units_per_sale: 1, sale_total_weight_g: 83 },
-    { key: 'mismatched-weight', package_size_text: '84 g', sales_bundle_status: 'not_a_bundle', package_weight_g: 84, units_per_sale: 1, sale_total_weight_g: 94 },
-  ]
-  for (const values of cases) {
-    handler = async (url) => {
-      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([{ ...variants[0], ...values, variant_id: `variant_${values.key}` }])
-      return Response.json([])
-    }
-    await act(async () => {
-      root.render(createElement(app.ProductDetail, { key: values.key, product: target, onClose() {} }))
-      await Promise.resolve()
-    })
-    const conflict = values.key === 'conflict'
-    assert.equal(document.querySelector('.detail-package-summary')?.textContent, `한국 판매 규격 · ${values.package_size_text}${conflict ? ' · 묶음 수량 확인 필요' : ''}`)
-    assert.ok([...document.querySelectorAll('summary')].some((node) => node.textContent.includes('판매 단위와 총중량')))
-    if (conflict) {
-      const row = document.querySelector('.detail-variant-row')
-      assert.match(row.textContent, /81 g × 6.*12개 · 표기와 다름.*묶음 수량 확인 후 판단/s)
-      assert.doesNotMatch(row.textContent, /972 g/)
-    }
-  }
 })
 
 test('returning to overview aligns its actual first content and reselecting overview preserves scroll', async () => {

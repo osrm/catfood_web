@@ -1290,8 +1290,23 @@ test('browse refinements use OR within axes, AND between axes and keep unknowns 
   assert.equal(session().keep.feedType,''); assert.equal(session().change.feedType,'')
 })
 
-test('hidden comparison candidates and name search survive refinement and refinement-only clearing', async () => {
+test('clearing empty refinements preserves the current food, hidden comparison and any name search', async () => {
   await reachUndecidedResults()
+  const search = () => document.querySelector('.switch-candidate-search input')
+  async function clearEmptyList(message) {
+    assert.equal(all('.switch-candidate-row').length, 0)
+    assert.match(document.querySelector('.switch-candidate-list').textContent, message)
+    const recovery = exactButton('형태·레시피 좁히기만 해제')
+    assert.ok(recovery.closest('.switch-candidate-list'))
+    await click(recovery)
+    assert.ok(document.activeElement === search(), 'focus returns to candidate search')
+    assert.equal(session().currentProductId, current.product_id)
+    assert.equal(session().variantSelection.variantId, 'variant_current_1')
+  }
+
+  await click(exactButton('동결건조'))
+  await clearEmptyList(/선택한 표기의 후보가 없습니다/)
+  assert.equal(all('.switch-candidate-row').length, 3)
   await click(document.querySelector(`[data-switch-compare-product-id="${candidateA.product_id}"]`))
   await click(exactButton('건식'))
   assert.equal(all('.switch-candidate-row').some(node=>node.textContent.includes(candidateA.canonical_name)),false)
@@ -1302,17 +1317,15 @@ test('hidden comparison candidates and name search survive refinement and refine
   await click('후보 화면으로')
   await waitForUi(()=>document.querySelector('.switch-candidate-refinement'),'back to refined list')
   assert.deepEqual(session().candidateFeedTypes,['건식'])
-  await inputValue(document.querySelector('.switch-candidate-search input'), candidateA.canonical_name)
-  assert.equal(all('.switch-candidate-row').length,0)
-  assert.match(document.querySelector('.switch-candidate-list').textContent,/좁힌 범위에서 이름 검색 결과가 없습니다/)
-  const recovery = exactButton('형태·레시피 좁히기만 해제')
-  assert.ok(recovery.closest('.switch-candidate-list'))
-  await click(recovery)
-  assert.equal(document.activeElement, document.querySelector('.switch-candidate-search input'))
-  assert.equal(session().candidateQuery,candidateA.canonical_name)
-  assert.equal(all('.switch-candidate-row').length,1)
-  assert.deepEqual(session().compareIds,[candidateA.product_id])
-  assert.equal(session().variantSelection.variantId,'variant_current_1')
+  await inputValue(search(), candidateA.canonical_name)
+  await clearEmptyList(/좁힌 범위에서 이름 검색 결과가 없습니다/)
+  assert.equal(session().candidateQuery, candidateA.canonical_name)
+  assert.equal(all('.switch-candidate-row').length, 1)
+  assert.deepEqual(session().compareIds, [candidateA.product_id])
+  await click(exactButton('습식'))
+  await click('처음부터 시작')
+  assert.deepEqual(session().candidateFeedTypes, [])
+  assert.equal(session().currentProductId, null)
 })
 
 test('browse history and reload keep refinements, same criteria preserve them and actual criteria changes clear them', async () => {
@@ -1347,22 +1360,6 @@ test('a retained local candidate preserves its inspection context when the list 
   assert.equal(journey().retained[0].active,true)
   assert.ok(journey().retained[0].context.labels.includes('목록 좁히기 · 습식 · 생선 레시피'))
   assert.equal(searchRuns.length,0);assert.equal(considerations.length,0);assert.equal(decisions.length,0)
-})
-
-test('an empty refined list is recoverable without losing current food or creating a preference', async () => {
-  await reachUndecidedResults()
-  await click(exactButton('동결건조'))
-  assert.equal(all('.switch-candidate-row').length,0)
-  assert.match(document.querySelector('.switch-candidate-list').textContent,/선택한 표기의 후보가 없습니다/)
-  const recovery = exactButton('형태·레시피 좁히기만 해제')
-  assert.ok(recovery.closest('.switch-candidate-list'))
-  await click(recovery)
-  assert.equal(document.activeElement, document.querySelector('.switch-candidate-search input'))
-  assert.equal(all('.switch-candidate-row').length,3)
-  await click(exactButton('습식'))
-  await click('처음부터 시작')
-  assert.deepEqual(session().candidateFeedTypes,[])
-  assert.equal(session().currentProductId,null)
 })
 
 async function reachNoChangeResults() {

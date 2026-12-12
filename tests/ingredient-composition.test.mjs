@@ -233,15 +233,32 @@ test('an untranslated or plant-only declaration remains a visible source excerpt
  assert.match(document.body.textContent,/원문 표기Peas · Potatoes · Rosemary …/)
  assert.doesNotMatch(document.body.textContent,/미확인|원료 없음|육류·어류/)
 })
-test('opened quick view shows original generic ingredient wording without extra fetch',async()=>{
- let calls=0
- globalThis.fetch=async()=>{calls++;return Response.json([{...source(['Chicken','Fish oil'],'닭고기, 어유'),completeness_status:'full'}])}
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_fixture'})))
- assert.equal(calls,1)
- assert.match(document.body.textContent,/확인한 원료표전체 원료표 확인/)
- assert.match(document.querySelector('.ingredient-disclosure').firstElementChild.textContent,/^어유세부 어종 미표기$/)
- assert.match(document.body.textContent,/한국 판매 제품과 같은 배합인지 미확인/)
+test('quick view keeps generic wording when switching from a full foreign label to a partial Korean label', async () => {
+ const full = { ...source(['Chicken','Fish oil'], '닭고기, 어유'), completeness_status: 'full' }
+ const partial = { ...full, product_id: 'product_partial', completeness_status: 'partial', market_code: 'KR' }
+ const requests = []
+ globalThis.fetch = async input => {
+  const ids = new URL(String(input)).searchParams.get('p_product_ids')
+  requests.push(ids)
+  return Response.json([ids.includes(partial.product_id) ? partial : full])
+ }
+ root = createRoot(document.getElementById('root'))
+ const show = async row => {
+  await act(async () => root.render(createElement(app.IngredientComposition, { productId: row.product_id })))
+  assert.match(document.querySelector('.ingredient-disclosure').firstElementChild.textContent, /^어유세부 어종 미표기$/)
+  return document.body.textContent
+ }
+ const first = await show(full)
+ assert.equal(requests.length, 1)
+ assert.match(first, /확인한 원료표전체 원료표 확인/)
+ assert.match(first, /한국 판매 제품과 같은 배합인지 미확인/)
+ const next = await show(partial)
+ assert.equal(requests.length, 2)
+ assert.match(next, /일부 원료표 확인/)
+ assert.match(next, /목록에 없는 원료도 포함될 수 있습니다/)
+ assert.match(next, /한국 자료/)
+ assert.doesNotMatch(next, /전체 원료표 확인/)
+ assert.match(app.ingredientDisclosureSummary(partial), /^일부 원료표 확인/)
 })
 
 test('an inspector ignores an old product response after switching to another product',async()=>{
@@ -308,21 +325,6 @@ test('full-label wording keeps generic ingredients literal and does not mistake 
  const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
  assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })
-test('partial list coverage stays visible when a generic ingredient is also present',async()=>{
- let calls=0
- globalThis.fetch=async()=>{calls++;return Response.json([{...source(['Chicken','Fish oil'],'닭고기, 어유'),completeness_status:'partial',market_code:'KR'}])}
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_fixture'})))
- const text=document.body.textContent
- assert.match(text,/일부 원료표 확인/)
- assert.match(text,/목록에 없는 원료도 포함될 수 있습니다/)
- assert.match(text,/어유.*세부 어종 미표기/)
- assert.match(text,/한국 자료/)
- assert.doesNotMatch(text,/전체 원료표 확인/)
- assert.match(app.ingredientDisclosureSummary({raw_text:'닭고기, 어유',completeness_status:'partial'}),/^일부 원료표 확인/)
- assert.equal(calls,1)
-})
-
 test('primary label coverage stays partial, unknown or missing despite supplementary text',()=>{
  const supplemental={raw_text:null,supplemental_full_raw_text:'닭고기, 연어'}
  const cases=[

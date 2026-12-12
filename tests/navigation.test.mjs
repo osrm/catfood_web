@@ -23,6 +23,7 @@ before(async () => {
 after(async () => { globalThis.fetch = nativeFetch; dom.window.close(); if (temp) await rm(temp, { recursive: true }) })
 afterEach(async () => {
   if (root) { await act(async () => root.unmount()); root = null }
+  installFetch()
   window.history.replaceState(null, '', 'https://catfood.test/catfood_web/')
 })
 
@@ -749,46 +750,53 @@ test('general comparison preserves repaired pair focus while nutrition refetch i
     assert.equal(document.activeElement, nutritionTab, 'late nutrition response does not steal focus after the user moves it')
   } finally {
     if (releaseNutrition) releaseNutrition(Response.json([]))
-    installFetch()
   }
 })
 
+function nutritionRow(index, kg, per100g, overrides = {}) {
+  return {
+    product_id: products[index].product_id, observation_scope: 'product', market_code: 'KR', variant_id: null,
+    kcal_per_kg: kg, kcal_per_100g: per100g,
+    protein_pct: null, fat_pct: null, fiber_pct: null, moisture_pct: null, ash_pct: null,
+    additional_nutrients: [], supplemental_nutrition_fields: [], basis_specific_nutrition_values: [],
+    ...overrides,
+  }
+}
+
+async function renderNutritionComparison(rows, initialTab = 'nutrition') {
+  globalThis.fetch = window.fetch = async input => {
+    const url = new URL(String(input))
+    return Response.json(url.pathname.endsWith('/compare_product_nutrition_scoped') ? rows : [])
+  }
+  const items = rows.map(row => ({ product: products.find(p => p.product_id === row.product_id) }))
+  root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(createElement(app.CompareView, {
+    items, initialTab, onClose() {}, onRemove() {},
+  })))
+  if (initialTab === 'overview') await click('영양')
+  await waitForUi(() => !document.querySelector('.compare-state') && document.querySelector('.compare-mobile-two-product-nutrition-table'), 'nutrition comparison loaded')
+}
+
 test('mobile nutrition derives rows and basis evidence only from the displayed pair', async () => {
   const first = products[0], second = products[1], third = products[2]
-  const row = (productId, energy, additional = [], basis = []) => ({
-    product_id: productId, variant_id: null, observation_scope: 'product', market_code: 'KR', panel_type: 'reported',
+  const row = (index, energy, additional = [], basis = []) => nutritionRow(index, energy, null, {
+    panel_type: 'reported',
     protein_pct: 30, protein_qualifier: 'min', fat_pct: 12, fat_qualifier: 'min', fiber_pct: 3, fiber_qualifier: 'max',
     moisture_pct: 10, moisture_qualifier: 'max', ash_pct: 7, ash_qualifier: 'reported',
-    kcal_per_kg: energy, kcal_per_100g: null, energy_basis: 'direct_label', is_korea_market_observation: true, is_current_resolved_formula: false,
+    energy_basis: 'direct_label', is_korea_market_observation: true, is_current_resolved_formula: false,
     additional_nutrients: additional, additional_nutrient_count: additional.length, supplemental_nutrition_fields: [],
     supplemental_observation_scope: null, supplemental_market_code: null, supplemental_is_current_resolved_formula: false,
     basis_specific_nutrition_basis: basis.length ? 'dry_matter' : null, basis_specific_nutrition_values: basis,
   })
   const nutritionRows = [
-    row(first.product_id, 4100, [{ nutrient_key: 'calcium', raw_name: 'Calcium', amount: 1.2, unit: '%', qualifier: 'min' }]),
-    row(second.product_id, 3800),
-    row(third.product_id, 3600, [{ nutrient_key: 'taurine', raw_name: 'Taurine', amount: 0.12, unit: '%', qualifier: 'min' }], [
+    row(0, 4100, [{ nutrient_key: 'calcium', raw_name: 'Calcium', amount: 1.2, unit: '%', qualifier: 'min' }]),
+    row(1, 3800),
+    row(2, 3600, [{ nutrient_key: 'taurine', raw_name: 'Taurine', amount: 0.12, unit: '%', qualifier: 'min' }], [
       { nutrient_key: 'protein', raw_name: 'Protein', amount: 34, unit: '%', qualifier: 'reported' },
     ]),
   ]
 
-  globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json(nutritionRows)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([])
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    return Response.json([])
-  }
-
-  document.body.innerHTML = '<div id="root"></div>'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items: [{ product: first }, { product: second }, { product: third }],
-    onClose() {},
-    onRemove() {},
-    initialTab: 'nutrition',
-  })))
-  await waitForUi(() => document.querySelector('.compare-mobile-two-product-nutrition')?.textContent.includes('410 kcal/100g'), 'three-product paired nutrition rendered')
+  await renderNutritionComparison(nutritionRows)
 
   let mobile = document.querySelector('.compare-mobile-two-product-nutrition')
   let picker = document.querySelector('.compare-mobile-general-pair-picker')
@@ -816,8 +824,6 @@ test('mobile nutrition derives rows and basis evidence only from the displayed p
   const taurineValues = [...mobile.querySelector('#compare-mobile-two-row-nutrition-additional-taurine').closest('tbody').querySelectorAll('.compare-mobile-two-product-value')].map((cell) => (cell.querySelector(".compare-energy-number") ?? cell).textContent.trim())
   assert.deepEqual(taurineValues, ['—', '0.12% 이상'])
   assert.match(mobile.querySelector('#compare-mobile-two-row-nutrition-basis-dry_matter-protein').closest('tbody').textContent, /단백질.*34%/)
-
-  installFetch()
 })
 
 
@@ -917,84 +923,6 @@ test('two-product mobile nutrition preserves values, qualifiers, unknowns, and p
   assert.ok(proteinCells[0].getAttribute('headers').includes(proteinHeader.id))
   assert.ok(proteinCells[0].getAttribute('headers').includes('compare-mobile-two-product-column-1-'))
   assert.ok(proteinCells[1].getAttribute('headers').includes('compare-mobile-two-product-column-2-'))
-
-  installFetch()
-})
-
-
-test('comparison energy normalizes kg-only, preserves 100g-only, keeps kg priority when both exist, and preserves decimals', async () => {
-  const first = products[0], second = products[1], third = products[2], fourth = products[3]
-  const rows = [
-    {
-      product_id: first.product_id, variant_id: null, observation_scope: 'product', market_code: 'KR', panel_type: 'reported',
-      protein_pct: null, protein_qualifier: null, fat_pct: null, fat_qualifier: null, fiber_pct: null, fiber_qualifier: null,
-      moisture_pct: null, moisture_qualifier: null, ash_pct: null, ash_qualifier: null,
-      kcal_per_kg: 3485, kcal_per_100g: null, energy_basis: 'direct_label', is_korea_market_observation: true, is_current_resolved_formula: false,
-      additional_nutrients: [], additional_nutrient_count: 0, supplemental_nutrition_fields: [], supplemental_observation_scope: null,
-      supplemental_market_code: null, supplemental_is_current_resolved_formula: false, basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
-    },
-    {
-      product_id: second.product_id, variant_id: null, observation_scope: 'product', market_code: 'KR', panel_type: 'reported',
-      protein_pct: null, protein_qualifier: null, fat_pct: null, fat_qualifier: null, fiber_pct: null, fiber_qualifier: null,
-      moisture_pct: null, moisture_qualifier: null, ash_pct: null, ash_qualifier: null,
-      kcal_per_kg: null, kcal_per_100g: 370, energy_basis: 'direct_label', is_korea_market_observation: true, is_current_resolved_formula: false,
-      additional_nutrients: [], additional_nutrient_count: 0, supplemental_nutrition_fields: [], supplemental_observation_scope: null,
-      supplemental_market_code: null, supplemental_is_current_resolved_formula: false, basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
-    },
-    {
-      product_id: third.product_id, variant_id: null, observation_scope: 'product', market_code: 'KR', panel_type: 'reported',
-      protein_pct: null, protein_qualifier: null, fat_pct: null, fat_qualifier: null, fiber_pct: null, fiber_qualifier: null,
-      moisture_pct: null, moisture_qualifier: null, ash_pct: null, ash_qualifier: null,
-      kcal_per_kg: 4100, kcal_per_100g: 999, energy_basis: 'calculated', is_korea_market_observation: true, is_current_resolved_formula: false,
-      additional_nutrients: [], additional_nutrient_count: 0, supplemental_nutrition_fields: [], supplemental_observation_scope: null,
-      supplemental_market_code: null, supplemental_is_current_resolved_formula: false, basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
-    },
-    {
-      product_id: fourth.product_id, variant_id: null, observation_scope: 'product', market_code: 'KR', panel_type: 'reported',
-      protein_pct: null, protein_qualifier: null, fat_pct: null, fat_qualifier: null, fiber_pct: null, fiber_qualifier: null,
-      moisture_pct: null, moisture_qualifier: null, ash_pct: null, ash_qualifier: null,
-      kcal_per_kg: null, kcal_per_100g: null, energy_basis: null, is_korea_market_observation: true, is_current_resolved_formula: false,
-      additional_nutrients: [], additional_nutrient_count: 0, supplemental_nutrition_fields: [], supplemental_observation_scope: null,
-      supplemental_market_code: null, supplemental_is_current_resolved_formula: false, basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
-    },
-  ]
-  globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json(rows)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([])
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    return Response.json([])
-  }
-
-  document.body.innerHTML = '<div id="root"></div>'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items: [first, second, third, fourth].map((product) => ({ product })),
-    onClose() {},
-    onRemove() {},
-    initialTab: 'nutrition',
-  })))
-  await waitForUi(() => document.querySelector('.compare-table')?.textContent.includes('348.5 kcal/100g'), 'normalized comparison energy rendered')
-
-  const energyRow = [...document.querySelectorAll('.compare-table > .compare-row')].find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '열량')
-  assert.ok(energyRow)
-  assert.deepEqual([...energyRow.querySelectorAll('.compare-cell')].map((cell) => (cell.querySelector(".compare-energy-number") ?? cell).textContent.trim()), [
-    '348.5 kcal/100g',
-    '370 kcal/100g',
-    '410 kcal/100g',
-    '미확인',
-  ])
-
-  const scopeRow = [...document.querySelectorAll('.compare-table > .compare-row')].find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '원래 표기·자료')
-  assert.ok(scopeRow)
-  const scopes = [...scopeRow.querySelectorAll('.compare-cell')].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())
-  assert.match(scopes[0], /원래 열량 표기.*3,485 kcal\/kg/)
-  assert.match(scopes[1], /원래 열량 표기.*370 kcal\/100g/)
-  assert.match(scopes[2], /원래 열량 표기.*4,100 kcal\/kg/)
-  assert.doesNotMatch(scopes[2], /999 kcal\/100g/, 'kg remains the selected provided value when both fields exist')
-  assert.doesNotMatch(scopes[3], /원래 열량 표기/, 'missing energy has no invented provided energy')
-
-  installFetch()
 })
 
 test('Escape returns from mobile refinements to the list without clearing the active search or navigating', async () => {
@@ -1323,23 +1251,8 @@ test('the same product detail resumes an existing current-food search without re
   sessionStorage.clear()
 })
 
-async function renderEnergyFixture(rows) {
-  document.body.innerHTML = '<div id="root"></div>'
-  globalThis.fetch = window.fetch = async input => {
-    const url = new URL(String(input))
-    return Response.json(url.pathname.endsWith('/compare_product_nutrition_scoped') ? rows : [])
-  }
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {items: rows.map(row => ({product: products.find(p => p.product_id === row.product_id)})), initialTab: 'nutrition', onClose() {}, onRemove() {}})))
-  await waitForUi(() => document.querySelectorAll('.compare-state').length === 0 && document.querySelector('.compare-mobile-two-product-nutrition-table'), 'energy comparison loaded')
-}
-function energyFixture(index, kg, per100g) {
-  return {product_id: products[index].product_id, observation_scope: 'product', market_code: null, variant_id: null, kcal_per_kg: kg, kcal_per_100g: per100g, protein_pct: 33, protein_qualifier: 'min', fat_pct: 15, fat_qualifier: 'min', fiber_pct: 2, fiber_qualifier: 'max', moisture_pct: 10, moisture_qualifier: 'max', ash_pct: null, ash_qualifier: null, additional_nutrients: [], supplemental_nutrition_fields: []}
-}
-
-
 test('zero energy remains known and values above 500 expand the energy axis without clipping', async () => {
-  await renderEnergyFixture([energyFixture(0, null, 0), energyFixture(1, null, 1200)])
+  await renderNutritionComparison([nutritionRow(0, null, 0), nutritionRow(1, null, 1200)])
   await act(async () => document.querySelector('.compare-nutrition-tools > button').click())
   const bars = [...document.querySelectorAll('.compare-energy-bar')]
   assert.equal(bars.length, 4)
@@ -1349,7 +1262,8 @@ test('zero energy remains known and values above 500 expand the energy axis with
 })
 
 test('missing or invalid energy disables graphs without replacing the reported value', async () => {
-  await renderEnergyFixture([energyFixture(0, -10, 422), energyFixture(1, null, null)])
+  await renderNutritionComparison([nutritionRow(0, -10, 422), nutritionRow(1, null, null)])
+  assert.equal(document.querySelectorAll('.compare-nutrition-tools details').length, 0, 'no guarantee help without guaranteed amounts')
   const toggles = [...document.querySelectorAll('.compare-nutrition-tools > button')]
   assert.equal(toggles.length, 2, 'both mobile and desktop graph controls render')
   for (const toggle of toggles) {
@@ -1362,8 +1276,33 @@ test('missing or invalid energy disables graphs without replacing the reported v
   assert.doesNotMatch(document.body.textContent, /422 kcal\/100g/)
 })
 
-test('nutrition starts with exact values and preserves values, URL and control focus when graph format changes', async () => {
-  await renderEnergyFixture([energyFixture(0, 3485, 999), energyFixture(1, null, 422), energyFixture(2, null, null)])
+test('energy graphs preserve normalized numbers, original labels, URL and focus across toggles', async () => {
+  const guarantees = { protein_pct: 33, protein_qualifier: 'min', fat_pct: 15, fat_qualifier: 'min' }
+  await renderNutritionComparison([
+    nutritionRow(0, 3485, null, { ...guarantees, energy_basis: 'direct_label' }),
+    nutritionRow(1, null, 422, { ...guarantees, energy_basis: 'direct_label' }),
+    nutritionRow(2, 4100, 999, { energy_basis: 'calculated' }),
+    nutritionRow(3, null, null),
+  ])
+  const energyRow = [...document.querySelectorAll('.compare-table > .compare-row')].find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '열량')
+  assert.ok(energyRow)
+  assert.deepEqual([...energyRow.querySelectorAll('.compare-cell')].map((cell) => (cell.querySelector(".compare-energy-number") ?? cell).textContent.trim()), [
+    '348.5 kcal/100g',
+    '422 kcal/100g',
+    '410 kcal/100g',
+    '미확인',
+  ])
+
+  const scopeRow = [...document.querySelectorAll('.compare-table > .compare-row')].find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '원래 표기·자료')
+  assert.ok(scopeRow)
+  const scopes = [...scopeRow.querySelectorAll('.compare-cell')].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())
+  assert.match(scopes[0], /원래 열량 표기.*3,485 kcal\/kg/)
+  assert.match(scopes[1], /원래 열량 표기.*422 kcal\/100g/)
+  assert.match(scopes[2], /원래 열량 표기.*4,100 kcal\/kg/)
+  assert.doesNotMatch(scopes[2], /999 kcal\/100g/, 'kg remains the selected provided value when both fields exist')
+  assert.doesNotMatch(scopes[3], /원래 열량 표기/, 'missing energy has no invented provided energy')
+
+  assert.equal(document.querySelectorAll('.compare-nutrition-tools details').length, 2, 'standard minimums show guarantee help on both layouts')
   const toggle = document.querySelector('.compare-nutrition-tools > button')
   const values = () => [...document.querySelectorAll('.compare-energy-number')].map(node => node.textContent)
   const before = values(), url = window.location.href
@@ -1376,13 +1315,16 @@ test('nutrition starts with exact values and preserves values, URL and control f
   assert.equal(toggle.getAttribute('aria-pressed'), 'true')
   assert.equal(toggle.querySelector('.compare-graph-state').textContent, '켬')
   const bars = [...document.querySelectorAll('.compare-energy-bar')]
-  assert.equal(bars.length, 4, 'two known energy values in mobile pair and desktop; unknown has no bar')
+  assert.equal(bars.length, 5, 'two mobile bars and three desktop bars; unknown has no bar')
   assert.ok(bars.every(bar => bar.getAttribute('aria-label').includes('0부터 500 kcal/100g')))
   assert.ok(bars.some(bar => bar.textContent === '' && bar.getAttribute('aria-label').includes('348.5 kcal/100g')))
   assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 69.7) < 1e-9))
   assert.ok(bars.some(bar => Math.abs(parseFloat(bar.firstElementChild.style.width) - 84.4) < 1e-9))
   assert.match(document.body.textContent, /미확인/)
-  assert.ok([...document.querySelectorAll('.compare-mobile-two-product-field')].filter(row => row.textContent.includes('조단백질') || row.textContent.includes('조지방')).every(row => !row.querySelector('.compare-energy-bar') && row.textContent.includes('이상')))
+  const nutrients = [...document.querySelectorAll('.compare-mobile-two-product-field')]
+    .filter(row => /조단백질|조지방/.test(row.textContent))
+  assert.ok(nutrients.length > 0)
+  assert.ok(nutrients.every(row => !row.querySelector('.compare-energy-bar') && row.textContent.includes('이상')))
   assert.equal(document.activeElement, toggle)
   assert.deepEqual(values(), before)
   assert.equal(window.location.href, url)
@@ -1392,35 +1334,20 @@ test('nutrition starts with exact values and preserves values, URL and control f
   assert.deepEqual(values(), before)
 })
 
-test('reading explanation follows known min/max amounts rather than absent values or reported qualifiers', async () => {
-  const row = energyFixture(0, null, 370)
-  row.protein_pct = null; row.fat_pct = null; row.fiber_pct = null; row.moisture_pct = null
-  row.ash_pct = 8; row.ash_qualifier = 'reported'
-  await renderEnergyFixture([row, { ...row, product_id: products[1].product_id }])
-  assert.equal(document.querySelectorAll('.compare-nutrition-tools details').length, 0)
-  await act(async () => root.unmount()); root = null
-  row.additional_nutrients = [{ nutrient_key: 'calcium', amount: 0, unit: '%', qualifier: 'min' }]
-  await renderEnergyFixture([row, { ...row, product_id: products[1].product_id }])
-  assert.equal(document.querySelectorAll('.compare-nutrition-tools details').length, 2)
-  assert.match(document.querySelector('.compare-nutrition-tools details').textContent, /최소값.*최대값.*실제 함량 차이/)
-})
-
-
-test('mobile guarantee help follows the displayed pair rather than a hidden third product', async () => {
-  const first = energyFixture(0, null, 370), second = energyFixture(1, null, 348), third = energyFixture(2, null, 422)
-  for (const row of [first, second]) {
-    row.protein_qualifier = 'reported'; row.fat_qualifier = 'reported'
-    row.fiber_qualifier = 'reported'; row.moisture_qualifier = 'reported'
-  }
-  await renderEnergyFixture([first, second, third])
-  assert.ok(document.querySelector('.compare-nutrition-tools-desktop details'))
-  assert.equal(document.querySelector('.compare-nutrition-tools-mobile details'), null)
-  const select = document.querySelector('.compare-mobile-general-pair-picker select')
-  await act(async () => {
-    select.value = third.product_id
-    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+test('guarantee help follows the visible pair and counts a zero minimum but not missing or reported amounts', async () => {
+  const first = nutritionRow(0, null, 370, { protein_qualifier: 'min', fiber_qualifier: 'max' })
+  const second = nutritionRow(1, null, 348, { ash_pct: 8, ash_qualifier: 'reported' })
+  const third = nutritionRow(2, null, 422, {
+    additional_nutrients: [{ nutrient_key: 'calcium', amount: 0, unit: '%', qualifier: 'min' }],
   })
-  assert.ok(document.querySelector('.compare-nutrition-tools-mobile details'))
+  await renderNutritionComparison([first, second, third])
+  assert.ok(document.querySelector('.compare-nutrition-tools-desktop details'))
+  assert.equal(document.querySelectorAll('.compare-nutrition-tools-mobile details').length, 0)
+  const select = document.querySelector('.compare-mobile-general-pair-picker select')
+  await selectValue(select, third.product_id)
+  assert.match(document.querySelector('.compare-nutrition-tools-mobile details').textContent, /최소값.*최대값.*실제 함량 차이/)
+  await selectValue(select, first.product_id)
+  assert.equal(document.querySelectorAll('.compare-nutrition-tools-mobile details').length, 0)
 })
 
 test('ingredient URL state validates vocabulary and preserves general context while excluding SWITCH', () => {
@@ -1593,45 +1520,8 @@ test('multiple form and age URLs sanitize and round-trip into LOOKUP while retai
 })
 
 
-test('nutrition comparison separates available dry-matter numbers from standard rows', async () => {
-  const [first, second] = products
-  const basis = [{ nutrient_key: 'protein', amount: 39.4, unit: '%', qualifier: 'reported' }]
-  const make = (product, standard = false) => ({
-    product_id: product.product_id, market_code: 'KR', observation_scope: 'product',
-    protein_pct: standard ? 30 : null, protein_qualifier: standard ? 'min' : null,
-    fat_pct: null, fiber_pct: null, moisture_pct: null, ash_pct: null,
-    kcal_per_kg: 3400, additional_nutrients: [], supplemental_nutrition_fields: [],
-    basis_specific_nutrition_basis: standard ? null : 'dry_matter',
-    basis_specific_nutrition_values: standard ? [] : basis,
-  })
-  root = createRoot(document.getElementById('root'))
-  for (const mixed of [false, true]) {
-    const rows = [make(first, mixed), make(second)]
-    globalThis.fetch = window.fetch = async input => new URL(String(input)).pathname.endsWith('/compare_product_nutrition_scoped') ? Response.json(rows) : Response.json([])
-    await act(async () => root.render(createElement(app.CompareView, { key: String(mixed), items: [{ product: first }, { product: second }], initialTab: 'nutrition', onClose() {}, onRemove() {} })))
-    await waitForUi(() => document.querySelector('#compare-mobile-two-row-nutrition-basis-dry_matter-protein'), 'basis values rendered')
-    const mobile = document.querySelector('.compare-mobile-two-product-nutrition')
-    const cells = id => [...mobile.querySelector('#compare-mobile-two-row-' + id).closest('tbody').querySelectorAll('.compare-mobile-two-product-value')].map(node => node.textContent)
-    assert.deepEqual(cells('nutrition-basis-dry_matter-protein'), mixed ? ['—', '39.4%'] : ['39.4%', '39.4%'])
-    if (mixed) assert.deepEqual(cells('nutrition-protein'), ['30% 이상', '—'])
-    else assert.equal(mobile.querySelector('#compare-mobile-two-row-nutrition-protein'), null)
-    for (const key of ['fat', 'fiber', 'moisture', 'ash']) assert.equal(mobile.querySelector('#compare-mobile-two-row-nutrition-' + key), null)
-    assert.match(mobile.textContent, /수분을 제외한 영양성분/)
-    assert.equal(rows[1].protein_pct, null)
-  }
-  installFetch()
-})
-
-test('desktop nutrition comparison keeps missing values separate from dry-matter values', async (t) => {
-  const [first, second] = products
-  const energyOnly = {
-    product_id: second.product_id, market_code: 'KR', observation_scope: 'variant',
-    kcal_per_kg: 3500, protein_pct: null, fat_pct: null, fiber_pct: null,
-    moisture_pct: null, ash_pct: null, additional_nutrients: [], supplemental_nutrition_fields: [],
-    basis_specific_nutrition_basis: null, basis_specific_nutrition_values: [],
-  }
+test('desktop and mobile keep dry-matter values separate from standard and missing nutrients', async () => {
   const dryMatter = {
-    ...energyOnly, product_id: first.product_id, kcal_per_kg: 3772,
     basis_specific_nutrition_basis: 'dry_matter',
     basis_specific_nutrition_values: [
       { nutrient_key: 'protein', raw_name: '단백질', amount: 34.3, unit: '%', qualifier: 'reported' },
@@ -1639,29 +1529,39 @@ test('desktop nutrition comparison keeps missing values separate from dry-matter
       { nutrient_key: 'fiber', raw_name: '조섬유', amount: 8.6, unit: '%', qualifier: 'reported' },
     ],
   }
-  t.after(installFetch)
-  globalThis.fetch = window.fetch = async input => {
-    const url = new URL(String(input))
-    const rows = url.pathname.endsWith('/compare_product_nutrition_scoped')
-      ? [dryMatter, energyOnly].filter(row => url.search.includes(row.product_id))
-      : []
-    return Response.json(rows)
-  }
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items: [{ product: first }, { product: second }], onClose() {}, onRemove() {},
-  })))
-  await click('영양')
-  const rows = [...document.querySelectorAll('.compare-row')]
+  const second = nutritionRow(1, 3400, null, {
+    basis_specific_nutrition_basis: 'dry_matter',
+    basis_specific_nutrition_values: [{ nutrient_key: 'protein', amount: 39.4, unit: '%', qualifier: 'reported' }],
+  })
+  await renderNutritionComparison([
+    nutritionRow(0, 3772, null, dryMatter),
+    second,
+    nutritionRow(2, 3500, null, { observation_scope: 'variant' }),
+  ], 'overview')
+  const rows = [...document.querySelectorAll('.compare-table > .compare-row')]
   const rowFor = label => rows.find(row => row.querySelector('.compare-row-label')?.textContent === label)
-  assert.match(document.body.textContent, /수분을 제외한 영양성분/)
-  assert.ok(document.body.textContent.includes(second.canonical_name))
-  assert.doesNotMatch(document.body.textContent, /건물 기준 자료만 확인/)
   assert.equal(rowFor('조단백질'), undefined)
-  for (const [label, amount] of [['단백질', '34.3%'], ['지방', '20.4%'], ['조섬유', '8.6%']]) {
-    const cells = [...rowFor(label).querySelectorAll('.compare-cell')].map(cell => cell.textContent.trim())
-    assert.deepEqual(cells, [amount, '—'], label)
+  assert.doesNotMatch(document.body.textContent, /건물 기준 자료만 확인/)
+  assert.ok(document.body.textContent.includes(products[2].canonical_name))
+  for (const [label, amounts] of [
+    ['단백질', ['34.3%', '39.4%', '—']],
+    ['지방', ['20.4%', '—', '—']],
+    ['조섬유', ['8.6%', '—', '—']],
+  ]) {
+    assert.deepEqual([...rowFor(label).querySelectorAll('.compare-cell')].map(cell => cell.textContent.trim()), amounts, label)
   }
+  const mobile = () => document.querySelector('.compare-mobile-two-product-nutrition')
+  const cells = id => [...mobile().querySelector('#compare-mobile-two-row-' + id).closest('tbody').querySelectorAll('.compare-mobile-two-product-value')].map(node => node.textContent)
+  assert.match(mobile().textContent, /수분을 제외한 영양성분/)
+  assert.deepEqual(cells('nutrition-basis-dry_matter-protein'), ['34.3%', '39.4%'])
+  assert.equal(mobile().querySelector('#compare-mobile-two-row-nutrition-protein'), null)
+
+  await act(async () => root.unmount())
+  await renderNutritionComparison([nutritionRow(0, 3400, null, { protein_pct: 30, protein_qualifier: 'min' }), second])
+  assert.deepEqual(cells('nutrition-basis-dry_matter-protein'), ['—', '39.4%'])
+  assert.deepEqual(cells('nutrition-protein'), ['30% 이상', '—'])
+  for (const key of ['fat', 'fiber', 'moisture', 'ash']) assert.equal(mobile().querySelector('#compare-mobile-two-row-nutrition-' + key), null)
+  assert.equal(second.protein_pct, null)
 })
 
 test('shared comparison preserves the link on missing products and lets users keep the available selections', async () => {

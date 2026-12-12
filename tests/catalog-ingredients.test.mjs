@@ -309,73 +309,54 @@ test('focused SWITCH ingredient chooser keeps one retry beside the affected cont
  assert.deepEqual(app.readSwitchSession(window.sessionStorage).ingredientAvoidTerms,['salmon'])
 })
 
-test('restored SWITCH basket shows a candidate excluded by newly loaded condition evidence',async()=>{
+test('restored SWITCH basket removes hidden candidates and disables comparison when only excluded food remains',async()=>{
  rows[1]={...rows[1],confirmed_present_ingredient_terms:['salmon'],direct_evidence_ingredient_terms:['salmon'],reviewed_not_found_ingredient_terms:[]}
  const eligible=product('product_0000000000000003','Gamma',{ingredient_term_result_count:1,reviewed_not_found_ingredient_terms:['salmon']})
- rows.push(eligible)
+ const another=product('product_0000000000000004','Delta',{ingredient_term_result_count:1,reviewed_not_found_ingredient_terms:['salmon']})
+ rows.push(eligible,another)
  const session=app.createInitialSwitchSession('Alpha')
  session.currentProductId=rows[0].product_id
  session.variantSelection={kind:'unknown',variantId:null}
  session.step='results'
  session.ingredientAvoidTerms=['salmon']
- session.compareIds=[rows[1].product_id]
- session.compareCandidateId=rows[1].product_id
+ session.compareIds=[eligible.product_id,another.product_id,rows[1].product_id]
+ session.compareCandidateId=eligible.product_id
+ session.candidateQuery='검색과 일치하지 않는 이름'
  app.writeSwitchSession(session,window.sessionStorage)
  await mount('?view=workspace&mode=switch')
  const dock=()=>document.querySelector('.switch-compare-dock')
  const compare=()=>dock().querySelector(':scope > button')
+ const search=document.querySelector('input[aria-label="후보 제품 검색"]')
+ assert.equal(document.querySelectorAll('.switch-candidate-row').length,0)
+ assert.equal(compare().disabled,false)
+ const details=dock().querySelector('details')
+ details.open=true
+ const removeHidden=async name=>{
+   const button=details.querySelector(`button[aria-label*="${name}"]`)
+   assert.ok(button,name)
+   button.focus()
+   await act(async()=>button.click())
+ }
+ await removeHidden('Gamma')
+ assert.ok(document.activeElement===details.querySelector('summary'),'focus stays at the basket')
+ assert.equal(details.open,true)
+ assert.equal(document.querySelector('.compare-stage'),null)
+ const afterFirst=app.readSwitchSession(window.sessionStorage)
+ assert.deepEqual(afterFirst.compareIds,[another.product_id,rows[1].product_id])
+ assert.equal(afterFirst.compareCandidateId,another.product_id)
+ await removeHidden('Delta')
+ assert.equal(search.value,session.candidateQuery)
  assert.match(dock().textContent,/Beta.*현재 조건에서 제외/)
  assert.equal(compare().disabled,true,'never open a comparison with zero eligible candidates')
  assert.deepEqual(app.readSwitchSession(window.sessionStorage).compareIds,[rows[1].product_id])
- const search=document.querySelector('input[aria-label="후보 제품 검색"]')
  await setNativeInputValue(search, 'Gamma')
- const details=dock().querySelector('details');details.open=true
- const remove=details.querySelector('button[aria-label*="Beta"]')
- assert.ok(remove);remove.focus()
- await act(async()=>remove.click())
+ await removeHidden('Beta')
  const saved=app.readSwitchSession(window.sessionStorage)
  assert.equal(dock(),null)
  assert.deepEqual(saved.compareIds,[])
  assert.deepEqual(saved.ingredientAvoidTerms,['salmon'])
+ assert.ok(document.activeElement===search,'focus returns to candidate search')
  assert.equal(search.value,'Gamma')
- assert.equal(document.activeElement.getAttribute('aria-label'),'후보 제품 검색')
-})
-
-test('SWITCH basket removes comparison candidates hidden by search without changing the search or current food', async () => {
- const first=rows[1]
- const second=product('product_0000000000000003','Gamma')
- rows.push(second)
- const session=app.createInitialSwitchSession('Alpha')
- session.currentProductId=rows[0].product_id
- session.variantSelection={kind:'unknown',variantId:null}
- session.step='results'
- session.compareIds=[first.product_id,second.product_id]
- session.compareCandidateId=first.product_id
- session.candidateQuery='검색과 일치하지 않는 이름'
- app.writeSwitchSession(session,window.sessionStorage)
- await mount('?view=workspace&mode=switch')
- const search=document.querySelector('input[aria-label="후보 제품 검색"]')
- assert.equal(document.querySelectorAll('.switch-candidate-row').length,0)
- const details=document.querySelector('.switch-compare-selection')
- details.open=true
- const remove=details.querySelector('button[aria-label*="Beta"]')
- assert.ok(remove,'a still-comparable candidate must be removable even when its result row is hidden')
- remove.focus()
- await act(async()=>remove.click())
- assert.equal(document.activeElement,details.querySelector('summary'))
- assert.equal(details.open,true,'the remaining basket stays open for editing')
- assert.equal(document.querySelector('.compare-stage'),null,'editing does not open comparison')
- const afterFirst=app.readSwitchSession(window.sessionStorage)
- assert.deepEqual(afterFirst.compareIds,[second.product_id])
- assert.equal(afterFirst.compareCandidateId,second.product_id)
- const last=details.querySelector('button[aria-label*="Gamma"]')
- last.focus()
- await act(async()=>last.click())
- const saved=app.readSwitchSession(window.sessionStorage)
- assert.deepEqual(saved.compareIds,[])
- assert.equal(document.querySelector('.switch-compare-dock'),null)
- assert.equal(document.activeElement,search)
- assert.equal(search.value,session.candidateQuery)
  assert.equal(saved.currentProductId,session.currentProductId)
  assert.deepEqual(saved.variantSelection,session.variantSelection)
 })

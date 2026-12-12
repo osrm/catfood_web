@@ -171,15 +171,22 @@ test('EXPLORE keeps common choices visible while feature disclosure preserves dr
 
 
 
-test('canceling an EXPLORE draft restores applied refinements, comparison and visible count without another run', async () => {
+test('canceling an EXPLORE draft restores applied refinements, comparison, position and visible count without another run', async (t) => {
+  const initialY = window.scrollY
+  t.after(() => { window.scrollY = initialY })
+  t.mock.method(window, 'scrollTo', ({ top }) => { window.scrollY = top })
   dom.reconfigure({ url: 'https://catfood.test/?view=workspace&applied=1&feed=%EA%B1%B4%EC%8B%9D&compare=product_0000000000000000&visible=80&brands=Test+Brand' })
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.querySelectorAll('.research-result-card').length === 45 && searchRuns().length === 1, 'applied results and run')
+  window.scrollY = 420
   await click(document.querySelector('.criteria-bar > button'))
+  window.scrollY = 0
   await click('초기화')
   assert.equal(document.querySelector('.condition-draft-count'), null)
   await click('이전 결과로 돌아가기')
   await waitForUi(() => document.querySelectorAll('.research-result-card').length === 45, 'prior visible results')
+  await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 0)) })
+  assert.equal(window.scrollY, 420, 'cancel restores the pre-edit scroll position')
   assert.equal(document.activeElement, document.querySelector('.criteria-bar > button'))
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
   assert.match(document.querySelector('.criteria-bar').textContent,/Test Brand/)

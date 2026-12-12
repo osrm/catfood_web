@@ -921,15 +921,17 @@ test('comparison keeps supplemental nutrition and ingredient source layers behin
 
 test('ingredient comparison distinguishes ingredient names from source text in each evidence layer', async () => {
   const other = { ...target, product_id: 'product_other', canonical_name: '다른 사료' }
+  const reference = { ...target, product_id: 'product_reference', canonical_name: '참고 사료' }
   const rows = [
     { ...ingredients, raw_text: '  ', supplemental_full_raw_text: null, supplemental_observation_scope: 'variant', supplemental_is_current_resolved_formula: false },
     { ...ingredients, product_id: other.product_id, supplemental_full_raw_text: null, supplemental_is_current_resolved_formula: false },
+    { ...ingredients, product_id: reference.product_id, supplemental_is_current_resolved_formula: false },
   ]
   handler = async url => Response.json(url.pathname.endsWith('/compare_product_ingredients_scoped') ? rows : [])
   await act(async () => {
-    root.render(createElement(app.CompareView, { items: [target, other].map(product => ({ product })), initialTab: 'ingredients', onClose() {}, onRemove() {} }))
+    root.render(createElement(app.CompareView, { items: [target, other, reference].map(product => ({ product })), initialTab: 'ingredients', onClose() {}, onRemove() {} }))
   })
-  const [namesOnly, mixed] = document.querySelectorAll('.compare-table .compare-source-layers')
+  const [namesOnly, mixed, supporting] = document.querySelectorAll('.compare-table .compare-source-layers')
   assert.equal(namesOnly.closest('details').querySelector('summary').textContent, '원료명 목록 보기')
   assert.match(namesOnly.textContent, /대표 확인 자료 · 원료명 목록 \(원문 미확인\)참치, 닭고기/)
   assert.doesNotMatch(namesOnly.textContent, /출처 원문/)
@@ -942,31 +944,8 @@ test('ingredient comparison distinguishes ingredient names from source text in e
   assert.match(namesOnly.lastElementChild.textContent, /일본 자료 · 특정 포장 자료 \(용량 미확인\)/)
   assert.match(mixed.lastElementChild.textContent, /일본 자료 · 배합 자료/)
   assert.doesNotMatch(mixed.lastElementChild.textContent, /특정 포장 자료/)
-
-})
-
-test('comparison labels non-current supplemental ingredient sources as supporting material inside the source disclosure', async () => {
-  handler = async (url) => {
-    if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-    if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([{
-      ...ingredients,
-      supplemental_is_current_resolved_formula: false,
-    }])
-    return Response.json([])
-  }
-
-  await act(async () => {
-    root.render(createElement(app.CompareView, {
-      items: [{ product: target }],
-      onClose() {},
-      onRemove() {},
-      initialTab: 'ingredients',
-    }))
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 20))
-  })
-
-  const sourceDisclosure = [...document.querySelectorAll('.compare-evidence-disclosure')].find((node) => node.querySelector('summary')?.textContent.trim() === '출처 원문 보기')
-  assert.ok(sourceDisclosure)
+  const sourceDisclosure = supporting.closest('details')
+  assert.equal(sourceDisclosure.querySelector('summary').textContent, '출처 원문 보기')
   assert.equal(sourceDisclosure.open, false)
   sourceDisclosure.open = true
   assert.match(sourceDisclosure.textContent, /별도 참고 전체 목록/)

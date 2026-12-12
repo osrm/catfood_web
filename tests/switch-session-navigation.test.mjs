@@ -385,6 +385,8 @@ test('SWITCH CHANGE adult can include all-life-stage products but resets the alt
   await click('조건 수정')
   await click(exactButton('성묘'))
   assert.equal(session().includeAllLifeStages, false)
+  await click(exactButton('성묘'))
+  assert.equal(session().includeAllLifeStages, false, 'reselecting adult does not restore the discarded age expansion')
   await click(exactButton('키튼'))
   assert.equal(session().change.lifeStage, 'kitten')
   await click('후보 제품 보기')

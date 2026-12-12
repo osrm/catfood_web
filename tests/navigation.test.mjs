@@ -1533,7 +1533,7 @@ test('brand comparison context survives LOOKUP manual additions, reload and deta
   } finally {a.brand=oldA;b.brand=oldB}
 })
 
-test('quick view and detail return restore the document and inner list position captured before inspection', async () => {
+test('detail and comparison returns restore their own list positions after quick view', async () => {
   let y = 680
   const descriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
   const nativeScrollTo = window.scrollTo
@@ -1559,26 +1559,8 @@ test('quick view and detail return restore the document and inner list position 
     assert.equal(document.querySelector('.research-results-scroll').scrollTop, 91)
     assert.equal(document.activeElement?.dataset.productId, id)
     assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product')
-    assert.equal(new URL(window.location.href).searchParams.get('compare'), products[0].product_id)
-  } finally {
-    Object.defineProperty(window, 'scrollY', descriptor)
-    window.scrollTo = nativeScrollTo
-  }
-})
 
-test('comparison return uses the current list position after an older quick view was closed', async () => {
-  let y = 500
-  const descriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
-  const nativeScrollTo = window.scrollTo
-  Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y })
-  window.scrollTo = (options) => { y = options.top }
-  try {
-    await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=' + products[0].product_id)
-    await act(async () => document.querySelectorAll('.research-result-card')[5].click())
-    y = 0
-    await click('닫기 ×')
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-    assert.equal(y, 500)
+    assert.equal(new URL(window.location.href).searchParams.get('compare'), products[0].product_id)
     y = 900
     await click('비교 보기 →')
     y = 0

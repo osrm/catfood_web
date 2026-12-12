@@ -189,8 +189,11 @@ test('confirmation questions ask about unspecified species without asserting abs
  assert.equal(app.validIngredientQuestions({source:'source',items:[' '.repeat(5)]}),false)
 })
 const emptyComposition = {protein:[],fats:[],eggsDairy:[],flavor:[]}
-test('ingredient composition preserves source roles and does not infer finer species', () => {
+test('ingredient composition preserves source roles and species specificity across languages', () => {
  const cases = [
+  ['Japanese and Chinese generic species', ['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸'], {protein:['참치','가다랑어','생선','닭','가금류'],fats:['닭'],eggsDairy:['계란']}],
+  ['Japanese salmon', ['85% サーモン（サーモン生肉 73%、脱水サーモン 12%）'], {protein:['연어']}],
+  ['named fish', ['고등어 (Mackerel Meat) 71%'], {protein:['고등어']}],
   ['mixed source', ['육분(닭, 오리)','동물성유지(돼지, 닭, 오리)','유도단백질(닭, 칠면조)','천연향(닭간/생선)'], {protein:['닭','오리','칠면조'],fats:['닭','오리','돼지'],flavor:['닭','생선']}],
   ['oil and flavor are not meat', ['Salmon Oil','Natural Chicken Flavor','Dried Whole Egg'], {fats:['연어'],eggsDairy:['계란'],flavor:['닭']}],
   ['generic sources stay generic', ['Poultry meal','Fish meal','Animal Fat'], {protein:['가금류','생선'],fats:['동물성 지방']}],
@@ -199,7 +202,6 @@ test('ingredient composition preserves source roles and does not infer finer spe
  for (const [label, names, expected] of cases) {
   assert.deepEqual(app.ingredientComposition(source(names)), {...emptyComposition,...expected}, label)
  }
- assert.deepEqual(app.ingredientComposition(source(['고등어 (Mackerel Meat) 71%'])).protein, ['고등어'], 'named fish remains specific')
 })
 
 test('Korean tuna oil is an oil source in both structured names and original label text', () => {
@@ -225,11 +227,6 @@ test('ingredient composition does not fill gaps with other labels, trace warning
  assert.deepEqual(app.ingredientComposition(source(['Peas','Potatoes','Rosemary'])), emptyComposition, 'plant-only source')
 })
 
-test('literal Japanese and Chinese source words never narrow generic birds or fish',()=>{
- const result=app.ingredientComposition(source(['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸']))
- assert.deepEqual(result.protein,['참치','가다랑어','생선','닭','가금류']);assert.deepEqual(result.fats,['닭']);assert.deepEqual(result.eggsDairy,['계란'])
- assert.deepEqual(app.ingredientComposition(source(['85% サーモン（サーモン生肉 73%、脱水サーモン 12%）'])).protein,['연어'])
-})
 test('an untranslated or plant-only declaration remains a visible source excerpt, not an empty or absent claim',async()=>{
  root=createRoot(document.getElementById('root'))
  await act(async()=>root.render(createElement(app.IngredientCompositionValue,{row:source(['Peas','Potatoes','Rosemary','Minerals'])})))

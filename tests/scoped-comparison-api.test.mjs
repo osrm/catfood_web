@@ -176,6 +176,7 @@ test('public evidence reads stop after one statement-timeout retry and surface u
   const canceledByUser = () => Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
   const unavailable = () => new Response('Temporarily unavailable', { status: 503 })
   const cases = [
+    ['comparison ingredients: user cancellation', () => api.fetchCompareIngredients([id]), canceledByUser, /Data API 500/, 1],
     ['comparison ingredients: repeated timeout', () => api.fetchCompareIngredients([id]), statementTimeout, /Data API 500/, 2],
     ['selected product packages: repeated timeout', () => api.fetchProductVariants(id), statementTimeout, /Data API 500/, 2],
     ['selected product packages: user cancellation', () => api.fetchProductVariants(id), canceledByUser, /Data API 500/, 1],
@@ -190,6 +191,11 @@ test('public evidence reads stop after one statement-timeout retry and surface u
     globalThis.fetch = async () => { calls++; return reply() }
     await assert.rejects(read(), error, label)
     assert.equal(calls, expectedCalls, label)
+    if (reply === canceledByUser) {
+      globalThis.fetch = async () => { calls++; return Response.json([]) }
+      assert.deepEqual(await read(), [], label + ' allows explicit retry')
+      assert.equal(calls, 2, label)
+    }
   }
 })
 
@@ -214,9 +220,17 @@ test('leaving a timed-out ingredient, package or nutrition read cancels its retr
 })
 
 for (const [resource, method, fields] of [['ingredients', 'fetchCompareIngredients', 18], ['nutrition', 'fetchCompareNutrition', 28]]) {
-  test(resource + ': no empty request; scoped GET preserves IDs and source fields', async () => {
+  test(resource + ': no empty request; scoped GET preserves IDs, source fields and cancellation', async () => {
     globalThis.fetch = () => { throw new Error('unexpected request for empty selection') }
     assert.deepEqual(await api[method]([]), [])
+
+    const controller = new AbortController()
+    controller.abort()
+    globalThis.fetch = async (_, init) => {
+      assert.equal(init.signal, controller.signal)
+      throw new DOMException('Aborted', 'AbortError')
+    }
+    await assert.rejects(api[method](['product_a'], controller.signal), { name: 'AbortError' })
 
     const cases = [
       ['product_0'],
@@ -253,29 +267,6 @@ for (const [resource, method, fields] of [['ingredients', 'fetchCompareIngredien
     }
   })
 }
-
-test('scoped comparison propagates a non-timeout error until an explicit retry', async () => {
-  let calls = 0
-  globalThis.fetch = async () => {
-    calls++
-    const error = Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
-    return calls === 1 ? error : Response.json([])
-  }
-  await assert.rejects(api.fetchCompareIngredients(['product_a']), /Data API 500/)
-  assert.equal(calls, 1, 'no automatic retry or old-view fallback')
-  assert.deepEqual(await api.fetchCompareIngredients(['product_a']), [])
-  assert.equal(calls, 2)
-})
-
-test('scoped comparison propagates request cancellation', async () => {
-  const controller = new AbortController()
-  controller.abort()
-  globalThis.fetch = async (_, init) => {
-    assert.equal(init.signal, controller.signal)
-    throw new DOMException('Aborted', 'AbortError')
-  }
-  await assert.rejects(api.fetchCompareIngredients(['product_a'], controller.signal), { name: 'AbortError' })
-})
 
 test('full-view energy retries only a timed-out page and keeps its request scope', async () => {
   const controller = new AbortController()

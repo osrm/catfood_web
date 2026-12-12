@@ -2561,6 +2561,7 @@ test('rapid retain then remove serializes server revisions on the original run e
   await waitForUi(() => decisions.length === 1, 'first retain reaches intake')
   await click('남긴 후보에서 제거')
   assert.equal(journey().retained[0].active, false)
+  assert.equal(journey().retained[0].revision, 2, 'local removal advances before the retain acknowledgement')
   assert.equal(decisions.length, 1, 'removal waits for retain ack')
   await act(async () => { release(Response.json({ status: 'recorded' })); await new Promise((resolve) => setTimeout(resolve, 30)) })
   assert.equal(decisions.length, 2)

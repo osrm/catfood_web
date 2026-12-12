@@ -461,7 +461,11 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   handler = async (url) => {
     if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
       nutritionReads += 1
-      return Response.json([{ ...nutrition, fat_pct: null, fat_qualifier: null }])
+      return Response.json([{
+        ...nutrition, fat_pct: null, fat_qualifier: null,
+        basis_specific_nutrition_basis: 'dry_matter',
+        basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
+      }])
     }
     return baseHandler(url)
   }
@@ -473,6 +477,10 @@ test('overview nutrition reuses the existing read, preserves qualifiers and miss
   await openOverviewShortcut('영양 보기 →', 'nutrition')
   assert.equal(document.querySelector('[role="tab"][aria-selected="true"]').textContent, '영양')
   assert.match(document.querySelector('.detail-nutrition-list').textContent, /조단백질10% 이상/)
+  const panel = document.querySelector('#detail-panel-nutrition')
+  assert.match(panel.textContent, /단백질42%/)
+  assert.match(panel.textContent, /수분을 뺀 비율입니다/)
+  assert.doesNotMatch(panel.textContent, /일반 표시값과 다른 기준의 자료입니다/)
   assert.equal(nutritionReads, 1, 'opening the complete values does not trigger a second read')
 })
 
@@ -642,10 +650,22 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   assert.ok(observed.some(x => x.includes('태국85 g × 6 포장에서 확인')))
 })
 
-test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns', async () => {
+test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns and non-dry basis labels', async () => {
+  const baseHandler = handler
+  handler = async (url, init) => {
+    if (!url.pathname.endsWith('/compare_product_nutrition_scoped')) return baseHandler(url, init)
+    return Response.json([{
+      ...nutrition,
+      basis_specific_nutrition_basis: 'as_fed_reference',
+      basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
+    }])
+  }
   await render()
   await click('영양')
   const text = document.body.textContent
+  assert.match(text, /단백질42%/)
+  assert.match(text, /일반 표시값과 다른 기준의 자료입니다/)
+  assert.doesNotMatch(text, /수분을 뺀 비율입니다/)
   assert.match(text, /97 kcal\/100g/)
   assert.match(text, /조단백질10% 이상/)
   assert.match(text, /조지방4\.5% 이상/)
@@ -661,45 +681,6 @@ test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns', async
   assert.equal(record.open, false)
   assert.equal(document.querySelector('#detail-panel-nutrition > .detail-section > .detail-evidence-context'), null)
   assert.equal(record.querySelectorAll('.detail-nutrition-row').length, 0)
-})
-
-test('nutrition describes dry matter only for the dry-matter basis', async () => {
-  const cases = [
-    {
-      key: 'dry',
-      basis: 'dry_matter',
-      expected: /수분을 뺀 비율입니다/,
-      absent: /일반 표시값과 다른 기준의 자료입니다/,
-    },
-    {
-      key: 'other',
-      basis: 'as_fed_reference',
-      expected: /일반 표시값과 다른 기준의 자료입니다/,
-      absent: /수분을 뺀 비율입니다/,
-    },
-  ]
-
-  for (const item of cases) {
-    handler = async (url) => {
-      if (url.pathname.endsWith('/compare_product_nutrition_scoped')) return Response.json([{
-        ...nutrition,
-        supplemental_nutrition_fields: [],
-        basis_specific_nutrition_basis: item.basis,
-        basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
-      }])
-      if (url.pathname.endsWith('/switch_current_variant_options')) return Response.json(variants)
-      if (url.pathname.endsWith('/compare_product_ingredients_scoped')) return Response.json([ingredients])
-      return Response.json([])
-    }
-    await act(async () => {
-      root.render(createElement(app.ProductDetail, { key: item.key, product: target, onClose() {}, initialTab: 'nutrition' }))
-      await Promise.resolve()
-    })
-    const text = document.querySelector('#detail-panel-nutrition')?.textContent ?? ''
-    assert.match(text, item.expected)
-    assert.doesNotMatch(text, item.absent)
-    assert.match(text, /단백질42%/)
-  }
 })
 
 test('detail leads with available dry-matter numbers without inventing standard values or missing rows', async () => {

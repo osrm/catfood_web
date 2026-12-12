@@ -323,24 +323,6 @@ test('general comparison shows confirmed presence when the same ingredient is al
   assert.doesNotMatch(document.querySelector('.compare-ingredient-pair-summary').textContent, /찾지 못함/)
 })
 
-test('SWITCH overview keeps current food as a non-removable baseline and excludes it from compare API requests', async () => {
-  await renderCompare()
-  const currentHead = document.querySelector('.compare-current-product-head')
-  assert.ok(currentHead)
-  assert.match(currentHead.textContent, /현재 사료 · 기준/)
-  assert.match(currentHead.textContent, /현재브랜드/)
-  assert.match(currentHead.textContent, /현재 사료 이름 전체/)
-  assert.match(currentHead.textContent, /사용 규격 · 1 kg/)
-  assert.match(currentHead.textContent, /판매 규격 · 1 kg · 2 kg/)
-  assert.equal(currentHead.querySelector('.compare-remove'), null)
-  assert.equal(document.querySelectorAll('.compare-switch-overview-desktop .compare-remove').length, 2)
-  assert.equal(document.querySelectorAll('.compare-switch-overview-desktop .compare-column-role').length, 3)
-  assert.equal(document.querySelector('.compare-scope-note'), null)
-  assert.match(document.querySelector('.compare-header p').textContent, /현재 사료와 2개 후보의 제품 정보를 같은 항목으로 비교합니다/)
-
-  assert.equal(requests.length, 0, 'overview must not start compare nutrition, ingredients, or variant reads')
-})
-
 test('highlights put selected differences first and never turn a missing value into a product difference', async () => {
   await renderCompare({ criteriaLabels: ['바꿀 점 · 습식'] })
   const summary = document.querySelector('.compare-highlights-desktop .comparison-highlights')
@@ -753,8 +735,21 @@ test('ingredient pair summary follows the selected candidate and retains the fix
 })
 
 
-test('comparison tabs load only active data and reuse successful candidate variants within the mount', async () => {
+test('SWITCH tabs keep a fixed baseline, load only active data and reuse successful candidate variants within the mount', async () => {
   await renderCompare()
+  const currentHead = document.querySelector('.compare-current-product-head')
+  assert.ok(currentHead)
+  assert.match(currentHead.textContent, /현재 사료 · 기준/)
+  assert.match(currentHead.textContent, /현재브랜드/)
+  assert.match(currentHead.textContent, /현재 사료 이름 전체/)
+  assert.match(currentHead.textContent, /사용 규격 · 1 kg/)
+  assert.match(currentHead.textContent, /판매 규격 · 1 kg · 2 kg/)
+  assert.equal(currentHead.querySelector('.compare-remove'), null)
+  assert.equal(document.querySelectorAll('.compare-switch-overview-desktop .compare-remove').length, 2)
+  assert.equal(document.querySelectorAll('.compare-switch-overview-desktop .compare-column-role').length, 3)
+  assert.equal(document.querySelector('.compare-scope-note'), null)
+  assert.match(document.querySelector('.compare-header p').textContent, /현재 사료와 2개 후보의 제품 정보를 같은 항목으로 비교합니다/)
+
   assert.equal(requests.length, 0)
 
   const nutritionTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '영양')

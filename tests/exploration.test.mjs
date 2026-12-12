@@ -1004,7 +1004,7 @@ test('brand and separated product words match one identity without borrowing mis
   assert.equal(fixture[0].brand,'로얄캐닌')
 })
 
-test('EXPLORE direct list compare records compare_add without opening quick view or creating a new search run', async () => {
+test('EXPLORE records only explicit additions across direct removal and the five-product limit on the next page', async () => {
   await explore()
   const direct = rows('.research-result-compare')[0]
   assert.ok(direct)
@@ -1024,10 +1024,7 @@ test('EXPLORE direct list compare records compare_add without opening quick view
   await click(direct)
   assert.equal(considerations().length, 1, 'removing a compared product does not emit another compare_add')
   assert.equal(document.querySelector('.switch-compare-dock'), null)
-})
 
-test('later candidates still respect the five-product comparison limit', async () => {
-  await explore()
   await click('제품 더 보기')
   for (let index = 40; index < 45; index += 1) {
     await click(rows('.research-result-card')[index])
@@ -1036,8 +1033,9 @@ test('later candidates still respect the five-product comparison limit', async (
   await click(rows('.research-result-card')[45])
   assert.equal(button('비교는 최대 5개까지 가능합니다').disabled, true)
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 5\/5/)
-  assert.equal(considerations().filter((entry) => entry.body.signal_type === 'compare_add').length, 5, 'only the five explicit additions are collected')
-  assert.ok(considerations().every((entry) => entry.body.presented_product_ids.length <= 40))
+  const additions = considerations().filter(entry => entry.body.signal_type === 'compare_add')
+  assert.deepEqual(additions.map(entry => entry.body.product_id), [products[0], ...products.slice(40, 45)].map(product => product.product_id))
+  assert.ok(considerations().every(entry => entry.body.presented_product_ids.length <= 40))
 })
 
 test('production preview queries cannot replace fetch; dev fixtures never emit analytics', async () => {

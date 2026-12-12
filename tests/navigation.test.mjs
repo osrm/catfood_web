@@ -1350,15 +1350,39 @@ test('guarantee help follows the visible pair and counts a zero minimum but not 
   assert.equal(document.querySelectorAll('.compare-nutrition-tools-mobile details').length, 0)
 })
 
-test('ingredient URL state validates vocabulary and preserves general context while excluding SWITCH', () => {
-  const state = app.parseNavigationState('?view=workspace&applied=1&avoidIngredients=chicken,poultry,duck,chicken,natural_flavour')
+test('applied filters round-trip into LOOKUP without leaking brands or avoided ingredients into SWITCH', () => {
+  const params = new URLSearchParams({
+    view: 'workspace', applied: '1', feed: '건식,습식,건식,bad', age: 'adult,senior,adult,bad',
+    features: 'weight_management', energyMax: '400', avoidIngredients: 'chicken,poultry,duck,chicken,natural_flavour',
+  })
+  for (const brand of ['Royal Canin', 'Brand, & + Co.', 'Royal Canin', '   ']) params.append('brands', brand)
+  const state = app.parseNavigationState('?' + params)
+  assert.deepEqual(state.search.feedType, ['건식', '습식'])
+  assert.deepEqual(state.search.lifeStage, ['adult', 'senior'])
   assert.deepEqual(state.search.ingredientAvoidTerms, ['chicken', 'duck'])
-  const lookup = { ...state, mode: 'lookup', lookupQuery: 'GO!', comparisonCriteriaApplied: true }
-  const restored = app.parseNavigationState(app.navigationSearch(lookup))
-  assert.deepEqual(restored.search.ingredientAvoidTerms, ['chicken', 'duck'])
-  assert.deepEqual(app.parseNavigationState('?view=workspace&mode=switch&avoidIngredients=chicken').search.ingredientAvoidTerms, [])
-  assert.equal(app.navigationSearch({ ...state, mode: 'switch' }).includes('avoidIngredients'), false)
+  assert.deepEqual(state.refine.brands, ['Royal Canin', 'Brand, & + Co.'])
+  assert.equal(state.refine.energyMax, undefined, 'mixed forms cannot share a single-form energy bound')
+
+  const lookup = app.parseNavigationState(app.navigationSearch({ ...state, mode: 'lookup', lookupQuery: 'GO!' }))
+  assert.equal(lookup.comparisonCriteriaApplied, true)
+  assert.deepEqual(lookup.search, state.search)
+  assert.deepEqual(lookup.refine.brands, state.refine.brands)
+  assert.deepEqual(app.sanitizeProductNavigation(lookup, new Set()).refine.brands, state.refine.brands)
+  assert.deepEqual(app.sanitizeProductNavigation(lookup, new Set(), new Set(['Royal Canin'])).refine.brands, ['Royal Canin'])
+
+  params.set('mode', 'switch')
+  const switched = app.parseNavigationState('?' + params)
+  assert.deepEqual(switched.search.ingredientAvoidTerms, [])
+  assert.deepEqual(switched.refine.brands, [])
+  assert.doesNotMatch(app.navigationSearch({ ...state, mode: 'switch' }), /brands|avoidIngredients|criteria=/)
   assert.equal(app.navigationSearch({ ...state, screen: 'home' }), '')
+
+  const old = app.parseNavigationState('?view=workspace&applied=1&feed=건식&age=adult')
+  assert.deepEqual(old.search.feedType, ['건식'])
+  assert.deepEqual(old.search.lifeStage, ['adult'])
+  const none = app.parseNavigationState('?view=workspace&feed=bad&age=bad')
+  assert.deepEqual(none.search.feedType, [])
+  assert.deepEqual(none.search.lifeStage, [])
 })
 
 test('ingredient criteria and manual comparison survive lookup and refresh, while changed criteria and fresh Home start reset', async () => {
@@ -1411,20 +1435,6 @@ test('ingredient criteria and manual comparison survive lookup and refresh, whil
     a.reviewed_not_found_ingredient_terms = prevA
     b.confirmed_present_ingredient_terms = prevB
   }
-})
-
-test('brand refine URLs preserve punctuation, general context and reject stale identities only after catalog load', () => {
-  const params=new URLSearchParams({view:'workspace',applied:'1'})
-  for(const brand of ['Royal Canin','Brand, & + Co.','Royal Canin','   ']) params.append('brands',brand)
-  const state=app.parseNavigationState('?'+params)
-  assert.deepEqual(state.refine.brands,['Royal Canin','Brand, & + Co.'])
-  const lookup=app.parseNavigationState(app.navigationSearch({...state,mode:'lookup',comparisonCriteriaApplied:true}))
-  assert.deepEqual(lookup.refine.brands,state.refine.brands)
-  assert.equal(app.navigationSearch({...state,mode:'switch'}).includes('brands'),false)
-  assert.deepEqual(app.parseNavigationState('?view=workspace&mode=switch&brands=Royal+Canin').refine.brands,[])
-  assert.equal(app.navigationSearch({...state,screen:'home'}),'')
-  assert.deepEqual(app.sanitizeProductNavigation(state,new Set()).refine.brands,state.refine.brands)
-  assert.deepEqual(app.sanitizeProductNavigation(state,new Set(),new Set(['Royal Canin'])).refine.brands,['Royal Canin'])
 })
 
 test('brand comparison context survives LOOKUP manual additions, reload and details while fresh Home removes it', async () => {
@@ -1502,23 +1512,6 @@ test('detail and comparison returns restore their own list positions after quick
     window.scrollTo = nativeScrollTo
   }
 })
-
-test('multiple form and age URLs sanitize and round-trip into LOOKUP while retaining legacy single links', () => {
-  const state=app.parseNavigationState('?view=workspace&applied=1&feed=건식,습식,건식,bad&age=adult,senior,adult,bad&features=weight_management&energyMax=400')
-  assert.deepEqual(state.search.feedType,['건식','습식'])
-  assert.deepEqual(state.search.lifeStage,['adult','senior'])
-  assert.equal(state.refine.energyMax,undefined,'mixed form selection cannot restore a single-form energy bound')
-  const restored=app.parseNavigationState(app.navigationSearch({...state,mode:'lookup',lookupQuery:'Royal Canin'}))
-  assert.deepEqual(restored.search,state.search)
-  assert.equal(restored.comparisonCriteriaApplied,true)
-  const old=app.parseNavigationState('?view=workspace&applied=1&feed=건식&age=adult')
-  assert.deepEqual(old.search.feedType,['건식'])
-  assert.deepEqual(old.search.lifeStage,['adult'])
-  const none=app.parseNavigationState('?view=workspace&feed=bad&age=bad')
-  assert.deepEqual(none.search.feedType,[])
-  assert.deepEqual(none.search.lifeStage,[])
-})
-
 
 test('desktop and mobile keep dry-matter values separate from standard and missing nutrients', async () => {
   const dryMatter = {

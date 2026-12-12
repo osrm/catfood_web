@@ -85,19 +85,46 @@ test('catalog does not retry a schema error or hide products when package option
  assert.ok(products.every(row=>row.available_package_labels.length===0))
 })
 
-test('fact API accepts loaded empty facts but rejects missing, duplicate, foreign and malformed rows',async()=>{
- const ids=rows.map(x=>x.product_id);const loaded=await app.fetchCatalogIngredientFacts(ids);assert.equal(loaded.length,2);assert.equal('brand' in loaded[0],false)
- assert.equal(facts()[0].url.searchParams.get('select').split(',').length,7)
- for(const invalid of [[rows[0]],[rows[0],rows[0]],[rows[0],{...rows[1],product_id:'foreign'}],[rows[0],{...rows[1],reviewed_not_found_ingredient_terms:null}],[rows[0],{...rows[1],confirmed_present_ingredient_terms:['chicken',1]}]]){
-   factsHandler=async()=>Response.json(invalid);await assert.rejects(app.fetchCatalogIngredientFacts(ids))
+test('catalog and product ingredient reads require complete, unique facts for exactly the requested IDs', async () => {
+ const [first, second] = rows
+ const id = first.product_id
+ const catalog = () => app.fetchCatalogIngredientFacts([id, second.product_id])
+ const single = () => app.fetchProductIngredientFacts(id)
+ const loaded = await catalog()
+ assert.equal(loaded.length, 2)
+ assert.equal('brand' in loaded[0], false)
+ assert.equal(facts()[0].url.searchParams.get('select').split(',').length, 7)
+ assert.deepEqual((await single()).direct_evidence_ingredient_terms, ['chicken'])
+ const scoped = facts()[1].url.searchParams
+ assert.equal(scoped.get('product_id'), 'eq.' + id)
+ assert.equal(scoped.get('limit'), '1')
+
+ for (const [label, catalogRows, productRows] of [
+  ['missing', [first], []],
+  ['duplicate', [first, first], [first, first]],
+  ['unrelated', [first, { ...second, product_id: 'foreign' }], [second]],
+  ['null terms', [first, { ...second, reviewed_not_found_ingredient_terms: null }], [{ ...first, direct_evidence_ingredient_terms: null }]],
+  ['invalid term', [first, { ...second, confirmed_present_ingredient_terms: ['chicken', 1] }], [{ ...first, confirmed_present_ingredient_terms: [1] }]],
+ ]) {
+  factsHandler = async url => Response.json(url.searchParams.has('product_id') ? productRows : catalogRows)
+  await assert.rejects(catalog(), 'catalog: ' + label)
+  await assert.rejects(single(), 'single product: ' + label)
  }
+ factsHandler = async () => Response.json([{ ...first, ingredient_term_result_count: 0, confirmed_present_ingredient_terms: [], direct_evidence_ingredient_terms: [] }])
+ assert.equal((await single()).ingredient_term_result_count, 0)
 })
+
 test('Home name search skips ingredient facts and opens a quick view with only available facts',async()=>{
+ includeHiddenProducts()
  await mount();assert.equal(facts().length,0)
- const input=document.querySelector('.home-entry-search input');await setNativeInputValue(input, 'Alpha')
+ const input=document.querySelector('.home-entry-search input');await setNativeInputValue(input, 'Test Brand')
  assert.equal(facts().length,0)
  await act(async()=>input.closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})))
- assert.match(text(),/Alpha/);assert.equal(facts().length,0)
+ assert.match(text(),/Alpha/)
+ assert.match(text(),/Beta/)
+ assert.doesNotMatch(text(),/Hidden product/)
+ assert.equal(document.querySelectorAll('[data-product-id]').length,2)
+ assert.equal(facts().length,0)
  const first=document.querySelector('button[data-product-id]')
  assert.ok(first)
  await act(async()=>first.click())
@@ -107,19 +134,33 @@ test('Home name search skips ingredient facts and opens a quick view with only a
  assert.equal([...quick.querySelectorAll('dt')].some(node=>/제품 표기 대상|제품 특징|레시피 종류|주요 레시피|레시피 특성/.test(node.textContent)),false)
  assert.match(quick.textContent,/판매 규격/)
 })
-test('ingredient exclusion deep link waits, then excludes confirmed products without calling pending evidence unknown',async()=>{
- const p=Promise.withResolvers();factsHandler=()=>p.promise
- await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken')
- assert.equal(facts().length,1);assert.match(text(),/원료 확인 정보를 불러오는 중/);assert.doesNotMatch(text(),/검색 결과가 없습니다|원료 미확인|확인 자료에 표기 없음/)
- await settle(p,rows)
- const cards=[...document.querySelectorAll('[data-product-id]')];assert.ok(cards.some(x=>x.dataset.productId===rows[1].product_id));assert.ok(!cards.some(x=>x.dataset.productId===rows[0].product_id))
- assert.equal(facts().length,1)
+test('return from detail waits for catalog facts before excluding confirmed ingredients and hidden products', async () => {
+ includeHiddenProducts()
+ const pending = Promise.withResolvers()
+ const scoped = factsHandler
+ factsHandler = url => url.searchParams.has('product_id') ? scoped(url) : pending.promise
+ await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken&detail=' + rows[1].product_id)
+ assert.equal(facts().length, 1)
+ assert.equal(facts()[0].url.searchParams.get('product_id'), 'eq.' + rows[1].product_id)
+ assert.match(text(), /전체 원재료 2개 확인/)
+ await click('돌아가기')
+ assert.equal(facts().length, 2)
+ assert.equal(facts()[1].url.searchParams.get('product_id'), null)
+ assert.match(text(), /원료 확인 정보를 불러오는 중/)
+ assert.doesNotMatch(text(), /검색 결과가 없습니다|원료 미확인|확인 자료에 표기 없음/)
+ await settle(pending, rows)
+ assert.equal(facts().length, 2)
+ assert.match(text(), /Beta/)
+ assert.doesNotMatch(text(), /Hidden product|불러오지 못했습니다/)
+ assert.deepEqual([...document.querySelectorAll('[data-product-id]')].map(card => card.dataset.productId), [rows[1].product_id])
 })
+
 test('an exclusion outage never relaxes a condition until the person requests it',async()=>{
  const p=Promise.withResolvers();factsHandler=()=>p.promise
  const shortlist=rows[1].product_id
  await mount('?view=workspace&mode=explore&applied=1&feed=건식&age=adult&avoidIngredients=chicken&compare='+shortlist)
- assert.doesNotMatch(text(),/원료 조건만 빼고 보기/)
+ assert.match(text(), /원료 확인 정보를 불러오는 중/)
+ assert.doesNotMatch(text(),/원료 조건만 빼고 보기|검색 결과가 없습니다|원료 미확인|확인 자료에 표기 없음/)
  await act(async()=>p.resolve(Response.json({code:'fixture_outage'},{status:503})))
  assert.equal(document.querySelectorAll('.research-result-card').length,0)
  assert.match(text(),/피하려던 원료가 포함된 제품도 나올 수 있습니다/)
@@ -368,20 +409,6 @@ test('name lookup carrying applied ingredient conditions stays usable without a 
 })
 
 
-test('product fact API filters exactly one product and rejects incomplete or unrelated results', async () => {
- const id=rows[0].product_id
- const loaded=await app.fetchProductIngredientFacts(id)
- assert.deepEqual(loaded.direct_evidence_ingredient_terms,['chicken'])
- assert.equal(facts()[0].url.searchParams.get('product_id'),'eq.'+id)
- assert.equal(facts()[0].url.searchParams.get('limit'),'1')
- for(const invalid of [[],[rows[1]],[rows[0],rows[0]],[{...rows[0],direct_evidence_ingredient_terms:null}]]){
-  factsHandler=async()=>Response.json(invalid)
-  await assert.rejects(app.fetchProductIngredientFacts(id))
- }
- factsHandler=async()=>Response.json([{...rows[0],ingredient_term_result_count:0,confirmed_present_ingredient_terms:[],direct_evidence_ingredient_terms:[]}])
- assert.equal((await app.fetchProductIngredientFacts(id)).ingredient_term_result_count,0)
-})
-
 test('comparison detail uses one product without starting its hidden ingredients tab global load', async () => {
  const products=await app.fetchCatalog();let globalRequests=0
  const props={items:products.map(product=>({product})),initialTab:'ingredients',onClose(){},onRemove(){},ingredientLoad:{status:'idle',onRequest(){globalRequests++},onRetry(){}}}
@@ -392,19 +419,6 @@ test('comparison detail uses one product without starting its hidden ingredients
  assert.equal(globalRequests,0)
  await act(async()=>root.render(createElement(app.CompareView,{...props,detailProductId:null})))
  assert.equal(globalRequests,1,'the visible comparison ingredients tab still requests complete facts')
-})
-
-test('scoped detail response never substitutes for the complete exclusion read after return', async () => {
- await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken&detail='+rows[1].product_id)
- assert.equal(facts().length,1)
- assert.equal(facts()[0].url.searchParams.get('product_id'),'eq.'+rows[1].product_id)
- assert.match(text(),/전체 원재료 2개 확인/)
- await click('돌아가기')
- assert.equal(facts().length,2)
- assert.equal(facts()[1].url.searchParams.get('product_id'),null)
- const cards=[...document.querySelectorAll('[data-product-id]')]
- assert.ok(cards.some(x=>x.dataset.productId===rows[1].product_id))
- assert.ok(!cards.some(x=>x.dataset.productId===rows[0].product_id))
 })
 
 test('scoped facts retry deduplicates active clicks and ignores a late previous product response', async () => {
@@ -518,17 +532,6 @@ test('the temporary exclusion covers exactly 18 identities without excluding pro
  await assert.rejects(app.fetchCatalogIngredientFacts(visible),/incomplete/)
 })
 
-
-test('name lookup and ingredient exclusion do not reintroduce hidden catalog rows',async()=>{
- includeHiddenProducts()
- await mount('?view=workspace&mode=lookup&q=Test%20Brand')
- assert.match(text(),/Alpha/);assert.match(text(),/Beta/);assert.doesNotMatch(text(),/Hidden product/)
- assert.equal(document.querySelectorAll('[data-product-id]').length,2)
- await act(async()=>root.unmount());root=createRoot(document.getElementById('root'))
- await mount('?view=workspace&mode=explore&applied=1&avoidIngredients=chicken')
- assert.match(text(),/Beta/);assert.doesNotMatch(text(),/Hidden product|불러오지 못했습니다/)
- assert.ok(![...document.querySelectorAll('[data-product-id]')].some(n=>hiddenIds.includes(n.dataset.productId)))
-})
 
 test('restored detail and comparison URLs remove hidden IDs while preserving an available comparison product',async()=>{
  includeHiddenProducts();const visible=rows[0].product_id,hidden=hiddenIds[0]

@@ -514,7 +514,7 @@ test('EXPLORE guidance keeps the unknown policy in one place and labels recipe r
   assert.doesNotMatch(refineText, /명백히 충돌하는 제품만 제외/)
 })
 
-test('LOOKUP and EXPLORE show counts only when a result is known', async () => {
+test('EXPLORE and LOOKUP distinguish unavailable, blank and empty results while typing replaces history', async () => {
   catalogFailure = true
   dom.reconfigure({ url: 'https://catfood.test/?view=workspace&mode=explore&applied=1&feed=건식' })
   await act(async () => root.render(createElement(app.App)))
@@ -529,28 +529,24 @@ test('LOOKUP and EXPLORE show counts only when a result is known', async () => {
   await waitForUi(() => document.querySelector('.state-message')?.textContent.includes('브랜드 또는 제품명을 입력해 주세요.'), 'lookup is ready')
   assert.equal(resultCount()?.textContent, '', 'a blank query has no result count')
   assert.equal(resultCount()?.className, 'visually-hidden')
-})
 
-test('LOOKUP empty result points back to the existing search input without changing search behavior', async () => {
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')
-  const homeInput = document.querySelector('.home-entry-search input')
-  assert.ok(homeInput)
-  await setNativeInputValue(homeInput, 'does-not-exist')
-  await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+  const lookup = document.querySelector('.lookup-input')
+  const historyLength = window.history.length
+  await setNativeInputValue(lookup, 'does-not-exist')
   await waitForUi(() => document.body.textContent.includes('검색 결과가 없습니다.'), 'lookup empty state')
-  const empty = document.querySelector('.state-message')
-  assert.match(document.querySelector('.research-results-heading').textContent, /0개의 제품/)
-  const count = document.querySelector('.research-results-heading [role=status]')
+  const count = resultCount()
   assert.match(count.textContent, /0개의 제품/)
   assert.equal(count.getAttribute('aria-atomic'), 'true')
-  const lookup = document.querySelector('.lookup-input')
   assert.equal(lookup.getAttribute('aria-label'), '브랜드 또는 제품명 검색')
   await setNativeInputValue(lookup, 'Test Brand')
-  assert.equal(document.querySelector('.research-results-heading [role=status]'), count, 'result changes are announced by the same live node')
+  assert.equal(new URL(window.location.href).searchParams.get('q'), 'Test Brand')
+  assert.equal(resultCount(), count, 'result changes are announced by the same live node')
   assert.doesNotMatch(count.textContent, /^0개의 제품$/)
   await setNativeInputValue(lookup, 'does-not-exist')
 
+  assert.equal(window.history.length, historyLength)
+  assert.equal(new URL(window.location.href).searchParams.get('q'), 'does-not-exist')
+  const empty = document.querySelector('.state-message')
   assert.match(empty.textContent, /검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요\./)
   assert.match(empty.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
   assert.doesNotMatch(empty.textContent, /해당 제품이 검토 중입니다/)
@@ -1523,19 +1519,29 @@ test('energy units, scope and URL parsing do not turn unknown or a different for
 
 test('keyboard returns from comparison to the dock or list after removing the final product', async () => {
   products = catalog(2)
-  const id = products[0].product_id
-  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product&compare=' + id)
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product')
   await act(async () => root.render(createElement(app.App)))
+  for (const card of rows('.research-result-card')) {
+    await click(card)
+    await click('비교에 추가')
+  }
+  await click('닫기 ×')
   const dock = () => document.querySelector('.switch-compare-dock button')
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /Product 000.*Product 001/s)
   dock().focus()
   await click(dock())
+  await click(document.querySelector('.compare-stage .compare-remove'))
   const back = button('제품 목록으로')
   back.focus()
   await act(async () => {
     back.click()
     await waitForUi(() => Boolean(dock()), 'compare dock returns')
   })
-  assert.equal(document.activeElement, dock())
+  assert.ok(document.activeElement === dock(), 'comparison close restores dock focus')
+  const dockText = document.querySelector('.switch-compare-dock').textContent
+  assert.doesNotMatch(dockText, /Product 000/)
+  assert.match(dockText, /Product 001/)
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), products[1].product_id)
   await click(dock())
   const remove = document.querySelector('.compare-stage .compare-remove') ?? button('비교에서 제거')
   assert.ok(remove)

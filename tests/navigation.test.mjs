@@ -505,46 +505,6 @@ test('starting a new lookup from Home clears prior applied comparison criteria',
   assert.doesNotMatch(document.querySelector('.compare-stage').textContent, /선택한 조건과 비교|비교할 검색 조건 없음/)
 })
 
-test('typing a lookup query replaces URL state instead of adding history entries', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
-  const input = document.querySelector('.lookup-input')
-  assert.ok(input)
-  const before = window.history.length
-  await setNativeInputValue(input, 'Product 0')
-  await setNativeInputValue(input, 'Product 00')
-  assert.equal(window.history.length, before)
-  assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product 00')
-})
-
-
-test('comparison removals survive returning to the list history entry', async () => {
-  await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product')
-  const cards = [...document.querySelectorAll('.research-result-card')]
-  await act(async () => cards[0].click())
-  await click('비교에 추가')
-  await act(async () => cards[1].click())
-  await click('비교에 추가')
-  await click('비교 보기')
-  assert.ok(document.querySelector('.compare-stage'))
-  const removeFirst = document.querySelector(`button[aria-label="${products[0].canonical_name} 비교에서 제거"]`)
-  assert.ok(removeFirst)
-  await actWithNativeBack(() => removeFirst.click())
-  await act(async () => {
-    const close = [...document.querySelectorAll('button')].find((element) => element.textContent.includes('제품 목록으로'))
-    assert.ok(close)
-    close.click()
-    await waitForUi(
-      () => document.querySelector('.compare-stage') === null && document.querySelector('.switch-compare-dock') !== null,
-      'comparison closes to list with updated selection',
-    )
-  })
-  const dockText = document.querySelector('.switch-compare-dock')?.textContent ?? ''
-  assert.doesNotMatch(dockText, /Product 000/)
-  assert.match(dockText, /Product 001/)
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), products[1].product_id)
-})
-
-
 test('two-product overview exposes paired mobile structure and removal falls back to existing layouts', async () => {
   const first = products[0], second = products[1]
   await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=${first.product_id}%2C${second.product_id}&compareOpen=1`)

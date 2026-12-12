@@ -739,7 +739,6 @@ for (const [tab, expected] of [
   ['overview', ['switch_current_variant_options', 'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
   ['nutrition', ['switch_current_variant_options', 'compare_product_nutrition_scoped']],
   ['ingredients', ['switch_current_variant_options', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
-  ['context', ['switch_current_variant_options', 'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets']],
 ]) {
   test('detail direct ' + tab + ' entry requests only visible resources', async () => {
     const calls = [], normal = handler
@@ -801,7 +800,7 @@ test('shared package summary preserves API order, wraps long lists and resets du
   assert.equal(variantCalls, 3)
 })
 
-test('detail retains pending reads across tab changes without treating unrequested data as empty', async () => {
+test('context entry requests only visible resources and reuses a pending read across tab changes', async () => {
   const normal = handler, calls = []
   let resolveNutrition, signal
   const pending = new Promise((resolve) => { resolveNutrition = resolve })
@@ -811,8 +810,11 @@ test('detail retains pending reads across tab changes without treating unrequest
     if (endpoint === 'compare_product_nutrition_scoped') { signal = init.signal; return pending }
     return normal(url, init)
   }
-  await render({ initialTab: 'context' })
-  assert.equal(calls.includes('compare_product_nutrition_scoped'), false)
+  await render({ initialTab: 'context', product: { ...target, ingredient_term_result_count: undefined } })
+  assert.deepEqual([...calls].sort(), [
+    'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets', 'switch_current_variant_options',
+  ])
+  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
   await click('영양')
   assert.match(document.body.textContent, /영양 정보를 불러오는 중/)
   assert.doesNotMatch(document.body.textContent, /확인된 영양 정보가 없습니다/)

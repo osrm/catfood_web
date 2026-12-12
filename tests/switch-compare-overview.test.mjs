@@ -323,7 +323,7 @@ test('general comparison shows confirmed presence when the same ingredient is al
   assert.doesNotMatch(document.querySelector('.compare-ingredient-pair-summary').textContent, /찾지 못함/)
 })
 
-test('highlights put selected differences first and never turn a missing value into a product difference', async () => {
+test('SWITCH overview puts selected differences first and expands the full record without additional reads', async () => {
   await renderCompare({ criteriaLabels: ['바꿀 점 · 습식'] })
   const summary = document.querySelector('.compare-highlights-desktop .comparison-highlights')
   assert.match(summary.textContent, /내가 고른 조건 · 바꿀 점 · 습식/)
@@ -334,11 +334,8 @@ test('highlights put selected differences first and never turn a missing value i
   assert.equal(facts[0].textContent, '사료 형태: 건식 → 습식')
   assert.match(card.querySelector('h4:last-of-type').textContent, /한쪽 자료만 확인된 항목/)
   assert.match(card.querySelector('h4:last-of-type + ul').textContent, /대상 연령: 성묘 → 미확인/)
-  assert.equal(requests.length, 0, 'highlights reuse existing data and preserve lazy reads')
-})
 
-test('overview starts with differences and explicitly reveals the complete comparison without additional reads', async () => {
-  await renderCompare()
+  assert.equal(requests.length, 0, 'highlights reuse existing data')
   const toggle = document.querySelector('.compare-full-record-toggle')
   const record = document.querySelector('.compare-full-record')
   assert.equal(record.hidden, true)

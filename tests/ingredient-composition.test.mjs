@@ -189,8 +189,13 @@ test('confirmation questions ask about unspecified species without asserting abs
  assert.equal(app.validIngredientQuestions({source:'source',items:[' '.repeat(5)]}),false)
 })
 const emptyComposition = {protein:[],fats:[],eggsDairy:[],flavor:[]}
+const tunaOil = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
 test('ingredient composition preserves source roles and species specificity across languages', () => {
  const cases = [
+  ['tuna oil', tunaOil, {protein:['닭'],fats:['참치']}],
+  ['tuna and oils', ['참치살 25%', '참치 유(0.05%)', '어유'], {protein:['참치'],fats:['참치','생선']}],
+  ['combined meat and oil', ['닭고기 및 참치유'], {protein:['닭'],fats:['참치']}],
+  ['tuna oil flavor', ['참치유 향료'], {flavor:['참치']}],
   ['Japanese and Chinese generic species', ['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸'], {protein:['참치','가다랑어','생선','닭','가금류'],fats:['닭'],eggsDairy:['계란']}],
   ['Japanese salmon', ['85% サーモン（サーモン生肉 73%、脱水サーモン 12%）'], {protein:['연어']}],
   ['named fish', ['고등어 (Mackerel Meat) 71%'], {protein:['고등어']}],
@@ -202,21 +207,11 @@ test('ingredient composition preserves source roles and species specificity acro
  for (const [label, names, expected] of cases) {
   assert.deepEqual(app.ingredientComposition(source(names)), {...emptyComposition,...expected}, label)
  }
+ assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
 })
 
-test('Korean tuna oil is an oil source in both structured names and original label text', () => {
-  const ingredients = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
-  for (const row of [source(ingredients), source([], ingredients.join(', '))]) {
-    assert.deepEqual(app.ingredientComposition(row), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
-  }
-  const mixed = source(['참치살 25%', '참치 유(0.05%)', '어유'])
-  assert.deepEqual(app.ingredientComposition(mixed), { protein: ['참치'], fats: ['참치', '생선'], eggsDairy: [], flavor: [] })
-  assert.deepEqual(app.ingredientComposition(source(['닭고기 및 참치유'])), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
-  assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
-  assert.deepEqual(app.ingredientComposition(source(['참치유 향료'])), { protein: [], fats: [], eggsDairy: [], flavor: ['참치'] })
-})
-
-test('reads a Korean summary without splitting the species inside parentheses',()=>{
+test('raw Korean summaries preserve parentheses and distinguish meat from oils',()=>{
+ assert.deepEqual(app.ingredientComposition(source([], tunaOil.join(', '))), {...emptyComposition, protein:['닭'], fats:['참치']})
  assert.deepEqual(app.splitIngredientText('육분(닭, 오리), 닭지방; 천연향(닭간/생선) 등'),['육분(닭, 오리)','닭지방','천연향(닭간/생선) 등'])
  assert.deepEqual(app.ingredientComposition(source([],'뼈를 발라낸 칠면조, 닭고기, 닭지방, 청어 밀, 연어 오일 등')),{protein:['칠면조','닭','청어'],fats:['닭','연어'],eggsDairy:[],flavor:[]})
 })

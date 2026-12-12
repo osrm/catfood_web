@@ -1850,36 +1850,32 @@ test('SWITCH candidate detail comparison changes survive browser and explicit re
   assert.deepEqual(session().variantSelection, before.variantSelection)
 })
 
-test('candidate name search survives Home resume and refresh with the same SWITCH basket', async () => {
+test('SWITCH preserves search and basket on resume, refresh and reapply until criteria change', async () => {
   await renderApp()
   await reachResultsWithConditions()
   await click(all('.switch-candidate-compare')[0])
   const before = session()
-  await inputValue(document.querySelector('.switch-candidate-search input'), '전환 습식 A')
+  const query = '전환 습식 A'
+  function assertRestored() {
+    assert.equal(document.querySelector('.switch-candidate-search input').value, query)
+    assert.equal(session().candidateQuery, query)
+    assert.deepEqual(session().compareIds, before.compareIds)
+  }
+  await inputValue(document.querySelector('.switch-candidate-search input'), query)
   await click(exactButton('CATFOOD'))
   await waitForUi(() => document.querySelector('.home-shell'), 'Home with resumable task')
   assert.match(document.querySelector('.home-switch-actions').textContent, /이어서 찾기.*새로 찾기/s)
   assert.match(document.querySelector('.home-entry-route:last-child').textContent, /현재 건식 사료/)
   await click('이어서 찾기')
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'resume candidates')
-  assert.equal(document.querySelector('.switch-candidate-search input').value, '전환 습식 A')
-  assert.deepEqual(session().compareIds, before.compareIds)
+  assertRestored()
   await remountApp()
   await waitForUi(() => document.querySelector('.switch-results-stage'), 'refresh candidates')
-  assert.equal(document.querySelector('.switch-candidate-search input').value, '전환 습식 A')
-  assert.deepEqual(session().compareIds, before.compareIds)
-})
+  assertRestored()
 
-test('unchanged SWITCH reapply keeps candidates and query; changed criteria clear them at application', async () => {
-  await renderApp()
-  await reachResultsWithConditions()
-  await click(all('.switch-candidate-compare')[0])
-  await inputValue(document.querySelector('.switch-candidate-search input'), '전환')
-  const before = session()
   await click('조건 수정')
   await click('후보 제품 보기')
-  assert.deepEqual(session().compareIds, before.compareIds)
-  assert.equal(session().candidateQuery, '전환')
+  assertRestored()
   await click('조건 수정')
   await click(exactButton('습식'))
   await click('특별히 바꾸고 싶은 점 없음')

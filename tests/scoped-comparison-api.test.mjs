@@ -268,32 +268,6 @@ for (const [resource, method, fields] of [['ingredients', 'fetchCompareIngredien
   })
 }
 
-test('full-view energy retries only a timed-out page and keeps its request scope', async () => {
-  const controller = new AbortController()
-  const urls = []
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(input)
-    assert.equal(url.pathname, '/rest/v1/compare_product_nutrition')
-    assert.equal(url.searchParams.get('limit'), '1000')
-    assert.equal(url.searchParams.has('p_product_ids'), false)
-    assert.equal(init.signal, controller.signal)
-    urls.push(url.href)
-    if (urls.length === 1) {
-      return Response.json(Array.from({length: 1000}, (_, i) => ({ product_id: 'test-' + i, kcal_per_100g: 350 })))
-    }
-    if (urls.length === 2) return statementTimeout()
-    return Response.json([{ product_id: 'last', kcal_per_100g: 250 }])
-  }
-  const rows = await api.fetchExploreEnergy(controller.signal)
-  assert.equal(rows.length, 1001)
-  assert.equal(rows[0].kcal_per_100g, 350)
-  assert.equal(rows.at(-1).product_id, 'last')
-  assert.deepEqual(urls.map(url => new URL(url).searchParams.get('offset')), ['0', '1000', '1000'])
-  assert.equal(urls[1], urls[2])
-})
-
-
-
 test('scoped nutrition retries a typed timeout on only the failed side and retains observation provenance', async () => {
   const controller = new AbortController()
   const seen = new Map()
@@ -321,19 +295,28 @@ test('scoped nutrition retries a typed timeout on only the failed side and retai
   assert.equal(seen.get('{"product_candidate"}').length, 1)
 })
 
-test('catalog and ingredient verification keep products beyond the public 1000-row response limit', async () => {
+test('paginated catalog, ingredients and energy keep all IDs and retry only the timed-out energy page', async () => {
   const ids = Array.from({ length: 1003 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
+  const controller = new AbortController()
   const pages = []
-  globalThis.fetch = async input => {
+  const energyUrls = []
+  globalThis.fetch = async (input, init) => {
     const url = new URL(input)
-    const facts = url.searchParams.get('select').includes('ingredient_term_result_count')
-    const offset = Number(url.searchParams.get('offset') ?? 0)
-    pages.push([facts, offset, url.searchParams.get('order')])
-    return Response.json(ids.slice(offset, offset + 1000).map(product_id => facts ? {
-      product_id, ingredient_term_result_count: 1, confirmed_present_ingredient_terms: ['chicken'],
-      direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
-      reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
-    } : { product_id, brand: 'Same Brand', canonical_name: 'Same Name' }))
+    const query = url.searchParams
+    const offset = Number(query.get('offset'))
+    const page = ids.slice(offset, offset + 1000)
+    if (url.pathname === '/rest/v1/compare_product_nutrition') {
+      assert.equal(query.get('limit'), '1000')
+      assert.equal(query.has('p_product_ids'), false)
+      assert.equal(init.signal, controller.signal)
+      energyUrls.push(url.href)
+      if (energyUrls.length === 2) return statementTimeout()
+      return Response.json(page.map(product_id => ({ product_id, kcal_per_100g: offset ? 250 : 350 })))
+    }
+    const facts = query.get('select').includes('ingredient_term_result_count')
+    pages.push([facts, offset, query.get('order')])
+    return Response.json(page.map(product_id => facts ? ingredientFact(product_id)
+      : { product_id, brand: 'Same Brand', canonical_name: 'Same Name' }))
   }
   const products = await api.fetchCatalog()
   assert.deepEqual(products.map(p => p.product_id), ids)
@@ -344,25 +327,34 @@ test('catalog and ingredient verification keep products beyond the public 1000-r
     [false, 0, 'brand.asc,canonical_name.asc,product_id.asc'], [false, 1000, 'brand.asc,canonical_name.asc,product_id.asc'],
     [true, 0, 'product_id.asc'], [true, 1000, 'product_id.asc'],
   ])
+  const energy = await api.fetchExploreEnergy(controller.signal)
+  assert.deepEqual(energy.map(row => row.product_id), ids)
+  assert.equal(energy[0].kcal_per_100g, 350)
+  assert.equal(energy.at(-1).kcal_per_100g, 250)
+  assert.deepEqual(energyUrls.map(url => new URL(url).searchParams.get('offset')), ['0', '1000', '1000'])
+  assert.equal(energyUrls[1], energyUrls[2])
 })
 
-test('a failed or overlapping later page is never published as a complete catalog or ingredient verification', async () => {
-  const ids = Array.from({ length: 1000 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
-  const fact = product_id => ({
-    product_id, ingredient_term_result_count: 0, confirmed_present_ingredient_terms: [],
+function ingredientFact(product_id) {
+  return {
+    product_id, ingredient_term_result_count: 1, confirmed_present_ingredient_terms: ['chicken'],
     direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
     reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
-  })
+  }
+}
+
+test('paginated reads reject failed and overlapping second pages', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
   for (const duplicate of [false, true]) {
     globalThis.fetch = async input => {
       const search = new URL(input).searchParams
-      const facts = search.get('select').includes('ingredient_term_result_count')
-      const make = facts ? fact : (product_id => ({ product_id }))
+      const make = search.get('select').includes('ingredient_term_result_count') ? ingredientFact : product_id => ({ product_id })
       if (search.get('offset') === '1000') return duplicate
         ? Response.json([make(ids[0])]) : new Response('unavailable', { status: 503 })
       return Response.json(ids.map(make))
     }
-    await assert.rejects(api.fetchCatalog(), /Catalog API 503|Incomplete catalog response/)
-    await assert.rejects(api.fetchCatalogIngredientFacts(ids), /Ingredient facts API 503|Incomplete ingredient facts response/)
+    await assert.rejects(api.fetchCatalog(), duplicate ? /Incomplete catalog response/ : /Catalog API 503/)
+    await assert.rejects(api.fetchCatalogIngredientFacts(ids), duplicate ? /Incomplete ingredient facts response/ : /Ingredient facts API 503/)
+    await assert.rejects(api.fetchExploreEnergy(), duplicate ? /Incomplete energy response/ : /Energy API 503/)
   }
 })

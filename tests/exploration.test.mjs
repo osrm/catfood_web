@@ -737,14 +737,18 @@ test('lookup matches only explicit unit size and count on one package, including
   ]) assert.deepEqual(ids(query), [], query)
 })
 
-test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
+test('name search and comparison survive delayed, failed and overlapping package pages with package-only retries', async () => {
   products = catalog(2)
   const first = products[0].product_id
   const { promise: blockedPackages, resolve: resolvePackages } = Promise.withResolvers()
   const fetchFixture = globalThis.fetch
-  let packageReads = 0
+  const packageOffsets = []
   globalThis.fetch = async (input, init) => {
-    if (new URL(input).pathname.endsWith('/catalog_package_options') && ++packageReads === 1) return blockedPackages
+    const url = new URL(input)
+    if (url.pathname.endsWith('/catalog_package_options')) {
+      packageOffsets.push(Number(url.searchParams.get('offset')))
+      if (packageOffsets.length === 1) return blockedPackages
+    }
     return fetchFixture(input, init)
   }
   const query = async value => {
@@ -753,7 +757,7 @@ test('name search and comparison selection stay usable during package delay and 
   }
   window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000')
   await act(async () => root.render(createElement(app.App)))
-  assert.equal(packageReads, 1, 'the package request is still held')
+  assert.deepEqual(packageOffsets, [0], 'the package request is still held')
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
   assert.match(document.querySelector('.research-result-packages').textContent, /판매 규격 확인 중/)
   await click(rows('button.research-result-compare[aria-pressed]')[0])
@@ -765,14 +769,22 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.state-message').textContent, /판매 규격을 불러오지 못했습니다/)
   assert.doesNotMatch(document.querySelector('.state-message').textContent, /검색 결과가 없습니다/)
   assert.equal(document.querySelector('.lookup-input').value, 'Product 000 2kg')
+  packageOptions = Array.from({ length: 1000 }, (_, i) => ({
+    product_id: first, variant_id: 'fixture-' + i, package_size_text: '100 g', package_weight_g: 100, units_per_sale: 1, display_rank: i,
+  }))
+  packageOptions.push(packageOptions[999])
+  await click('판매 규격 다시 불러오기')
+  assert.deepEqual(packageOffsets, [0, 0, 1000])
+  assert.match(document.querySelector('.state-message').textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.doesNotMatch(document.body.textContent, /입력한 판매 규격을 확인하지 못했습니다/)
   await query('Product 000')
   assert.match(document.querySelector('.research-result-packages').textContent, /판매 규격 조회 실패/)
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
-  packageOptions = [{ product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 }]
+  packageOptions[1000] = { product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 }
   await click('판매 규격 다시 불러오기')
   assert.equal(document.activeElement.id, 'research-results-title')
   assert.equal(document.querySelector('.lookup-input').value, 'Product 000')
-  assert.equal(packageReads, 2)
+  assert.deepEqual(packageOffsets, [0, 0, 1000, 0, 1000])
   assert.equal(requests.filter(request => request.path.endsWith('/effective_product_catalog_summary')).length, 1, 'retry does not reload the catalog')
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
   assert.match(document.querySelector('.research-result-packages').textContent, /2 kg/)
@@ -1702,11 +1714,6 @@ test('late energy response cannot revive a condition after Home new start',async
  assert.equal(rows('.research-result-card').length,2)
 })
 
-test('energy pagination rejects a product repeated on the next page',async()=>{
- energyData=Array.from({length:1001},(_,i)=>({...energyFixture(i,100),product_id:'energy_'+String(i).padStart(5,'0')}))
- energyData[1000].product_id=energyData[0].product_id
- await assert.rejects(()=>app.fetchExploreEnergy(),/Incomplete energy response/)
-})
 test('empty-result recipe recovery clears only recipes and preserves primary conditions, brands, energy and basket without new reads', async () => {
   products = catalog(2)
   products.forEach(p => { p.feed_type='건식'; p.life_stage='adult'; p.brand='AATU'; p.features=['weight_management']; p.recipe_details=['salmon'] })

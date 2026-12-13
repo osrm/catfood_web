@@ -654,7 +654,7 @@ test('lookup search ignores spacing, preserves and/& behavior, and supports conf
 })
 
 test('package-qualified lookup matches confirmed individual sizes, retains numeric names and never sums bundles', () => {
-  const fixture = catalog(5)
+  const fixture = catalog(7)
   Object.assign(fixture[0], {
     brand: 'AATU', canonical_name: '연어',
     available_package_labels: ['1 kg', '3 kg'],
@@ -676,21 +676,37 @@ test('package-qualified lookup matches confirmed individual sizes, retains numer
     brand: 'Test', canonical_name: '습식',
     available_package_labels: ['1 l'],
   })
+  Object.assign(fixture[5], {
+    brand: 'AATU', canonical_name: '가금류 (성묘)', available_package_labels: ['2 kg'],
+  })
+  Object.assign(fixture[6], {
+    brand: 'AATU', canonical_name: '가금류', available_package_labels: ['2 kg', '3 l'],
+  })
   const ids = (query) => app.lookupCatalog(fixture, query).map((product) => product.product_id)
 
-  for (const query of ['AATU 연어', 'AATU 연어 1kg', '아투 연어 1 kg', 'AATU 연어 3kg', 'AATU 연어 1,000 g', 'AATU 연어 3000g']) {
+  for (const query of [
+    'AATU 연어', 'AATU 연어 1kg', '아투 연어 1 kg', 'AATU 연어 3kg', 'AATU 연어 1,000 g', 'AATU 연어 3000g',
+    'AATU 연어(1 kg)', 'AATU 연어 （１ｋｇ）', '(1킬로) 연어 AATU',
+  ]) {
     assert.deepEqual(ids(query), [fixture[0].product_id], query)
   }
-  for (const query of ['AATU 연어 11kg', 'AATU 연어 2kg', 'AATU 연어 5kg', 'AATU 연어 1.5kg', 'AATU 연어 1l', 'AATU 연어 1kgx']) {
+  for (const query of [
+    'AATU 연어 11kg', 'AATU 연어 2kg', 'AATU 연어 5kg', 'AATU 연어 1.5kg', 'AATU 연어 1l', 'AATU 연어 1kgx',
+    'AATU 연어 (1kg × 2)', 'AATU 연어 (1kg)X', '(1kg)',
+  ]) {
     assert.deepEqual(ids(query), [], query)
   }
   assert.deepEqual(ids('1kg'), [], 'a package alone is not a product-name search')
+  assert.deepEqual(ids('AATU 가금류 (성묘)(2kg)'), [fixture[5].product_id], 'preserve non-size parentheses')
   assert.deepEqual(ids('AATU 가금류 3kg'), [fixture[1].product_id], 'representative package is a fallback when no options are loaded')
+  assert.deepEqual(ids('AATU 가금류(3kg)'), [fixture[1].product_id], '3 l cannot satisfy a wrapped mass query')
   assert.deepEqual(ids('AATU 가금류 1kg'), [])
   assert.deepEqual(ids('로얄캐닌 에이징 15 1kg'), [fixture[2].product_id], 'digits in the product name are preserved')
   assert.deepEqual(ids('로얄캐닌 에이징 11 1kg'), [])
   assert.deepEqual(ids('Test 묶음 연어 500g'), [fixture[3].product_id], 'explicit size on a multi-unit sale is searchable')
   assert.deepEqual(ids('Test 묶음 연어 1kg'), [], 'a bundle total is never inferred as an additional package')
+  assert.deepEqual(ids('Test 묶음 연어(500g)'), [fixture[3].product_id])
+  assert.deepEqual(ids('Test 묶음 연어 (1kg)'), [], 'parentheses do not turn a bundle total into a package size')
   assert.deepEqual(ids('Test 습식 1000ml'), [fixture[4].product_id])
   assert.deepEqual(ids('Test 습식 1kg'), [], 'volume is not equivalent to weight')
 })
@@ -1203,36 +1219,30 @@ test('reviewed bilingual brand searches find every product even when product nam
     Object.assign(fixture[index * 2 + 1], { brand, canonical_name: 'Recipe B' })
   }
   const identitiesBefore = structuredClone(fixture)
+  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
+  const purina = fixture
+    .filter(row => row.brand === '퓨리나' || row.brand.startsWith('Purina '))
+    .map(row => row.product_id)
   for (const [brand, query] of cases) {
-    const expected = fixture.filter(product => product.brand === brand || (brand === '퓨리나' && product.brand.startsWith('Purina '))).map(product => product.product_id)
-    const found = app.lookupCatalog(fixture, query).map(product => product.product_id)
-    assert.deepEqual(found, expected, query)
-    assert.deepEqual(app.lookupCatalog(fixture, query + ' Recipe A').map(product => product.product_id), expected.filter((_, index) => index % 2 === 0), query + ' with product name')
+    const expected = brand === '퓨리나' ? purina : fixture.filter(product => product.brand === brand).map(product => product.product_id)
+    assert.deepEqual(ids(query), expected, query)
+    assert.deepEqual(ids(query + ' Recipe A'), expected.filter((_, index) => index % 2 === 0), query + ' with product name')
   }
+  for (const query of ['퓨리나', 'Purina', 'PURINA']) assert.deepEqual(ids(query), purina, query)
   for (const [brand, queries] of [
+    ['Purina Cat Chow', ['purina cat chow', '캣차우']],
+    ['Purina Pro Plan', ['Purina Pro Plan', '프로플랜']],
+    ['GO! SOLUTIONS', ['고솔루션', 'Go Solutions']],
     ["Stella & Chewy's", ['Stella and Chewys', 'Stella & Chewy’s', '스텔라 앤 츄이스']],
     ["Cat's Taste", ['Cats Taste', 'Cat’s Taste']],
     ['Pro-Nutrition', ['Pro Nutrition Recipe']],
   ]) {
     const expected = fixture.filter(row => row.brand === brand).map(row => row.product_id)
-    for (const query of queries) assert.deepEqual(app.lookupCatalog(fixture, query).map(row => row.product_id), expected, query)
+    for (const query of queries) assert.deepEqual(ids(query), expected, query)
   }
   assert.deepEqual(app.lookupCatalog(fixture, '나투로'), [], 'unverified spelling is not guessed')
   assert.deepEqual(fixture, identitiesBefore, 'search aliases never rewrite catalog identity or facts')
 })
-
-test('Purina parent searches include its lines while line and sibling-brand searches remain separate', () => {
-  const fixture = catalog(8)
-  const brands = ['퓨리나', 'Purina Cat Chow', 'Purina Pro Plan', 'GO! SOLUTIONS', 'NOW FRESH', 'NutriSource', 'PureVita', 'Element Series']
-  fixture.forEach((product, index) => Object.assign(product, { brand: brands[index], canonical_name: 'Recipe' }))
-  const ids = query => app.lookupCatalog(fixture, query).map(product => product.product_id)
-  for (const query of ['퓨리나', 'Purina', 'PURINA']) assert.deepEqual(ids(query), fixture.slice(0, 3).map(product => product.product_id))
-  for (const query of ['퓨리나 캣차우', 'purina cat chow', '캣차우']) assert.deepEqual(ids(query), [fixture[1].product_id])
-  for (const query of ['퓨리나 프로플랜', 'Purina Pro Plan', '프로플랜']) assert.deepEqual(ids(query), [fixture[2].product_id])
-  for (const [query, index] of [['고솔루션', 3], ['Go Solutions', 3], ['나우프레쉬', 4], ['뉴트리소스', 5], ['퓨어비타', 6], ['엘레멘트', 7]]) assert.deepEqual(ids(query), [fixture[index].product_id], query)
-})
-
-
 
 test('EXPLORE previews additional choices and explains their real effect without removing unknown products', async () => {
   products = catalog(3)
@@ -1861,60 +1871,41 @@ test('LOOKUP quick view shows actual animal sources even when an advertised reci
   assert.equal(requests.filter(r => r.path.endsWith('/compare_product_ingredients_scoped')).length, 1, 'only opened product loads ingredient source')
 })
 
-test('exact product names and brand aliases stay above partial results even past the picker display cap',()=>{
-  const partial=Array.from({length:81},(_,i)=>({
-    product_id:'product_partial_'+i,brand:'로얄캐닌',canonical_name:'연어 레시피 성묘 '+i,
-    available_package_labels:['2 kg'],
-  }))
-  const wrongSize={product_id:'product_wrong_size',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg']}
-  const exact={product_id:'product_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg']}
-  partial[0].canonical_name = '인도어 연어 레시피'
-  const otherBrand = { ...exact, product_id: 'product_other_brand', brand: '다른 브랜드' }
-  const fixture=[wrongSize,...partial,exact,otherBrand]
-  const ids=query=>app.lookupCatalog(fixture,query).map(p=>p.product_id)
-  assert.deepEqual(ids('연어 레시피').slice(0,4),[wrongSize.product_id,exact.product_id,otherBrand.product_id,partial[0].product_id])
-  assert.deepEqual(ids('Royal Canin 연어 레시피 2킬로'),[exact.product_id,...partial.map(p=>p.product_id)])
-  assert.deepEqual(ids('로얄캐닌'),[wrongSize,...partial,exact].map(p=>p.product_id),'brand-only ordering stays unchanged')
-  assert.deepEqual(ids('연어 레시피 12kg'),[],'exact name cannot bypass package evidence')
-  const order = [wrongSize, exact, ...partial].map(row => row.product_id)
-  for (const q of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
-    assert.deepEqual(ids(q), order, q)
+test('exact product names and brand aliases outrank partial results across pasted queries and package filters', () => {
+  const exact = {
+    product_id: 'product_exact', brand: '로얄캐닌', canonical_name: '연어 레시피',
+    available_package_labels: ['2 kg', '1.5 kg'],
   }
+  const partial = Array.from({ length: 81 }, (_, i) => ({
+    ...exact, product_id: 'product_partial_' + i, canonical_name: '연어 레시피 성묘 ' + i,
+  }))
+  partial[0].canonical_name = '인도어 연어 레시피'
+  const wrongSize = { ...exact, product_id: 'product_wrong_size', available_package_labels: ['1 kg', '1.5 l'] }
+  const otherBrand = { ...exact, product_id: 'product_other_brand', brand: '다른 브랜드' }
+  const fixture = [wrongSize, ...partial, exact, otherBrand]
+  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
+  const partialIds = partial.map(row => row.product_id)
+  for (const query of ['연어 레시피', '연어 레시피'.normalize('NFD')]) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, otherBrand.product_id, ...partialIds], query)
+  }
+  assert.deepEqual(ids('로얄캐닌'), [wrongSize.product_id, ...partialIds, exact.product_id], 'brand-only ordering stays unchanged')
+  for (const query of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, ...partialIds], query)
+  }
+  for (const query of [
+    'Royal Canin 연어 레시피 2킬로', 'Ｒｏｙａｌ Ｃａｎｉｎ 연어 레시피 １．５ｋｇ',
+    '로얄캐닌 연어 레시피 １．５킬로그램'.normalize('NFD'), '로얄캐닌 연어 레시피 １，５００ｇ',
+  ]) {
+    assert.deepEqual(ids(query), [exact.product_id, ...partialIds], query)
+  }
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 １．５ｌ'), [wrongSize.product_id])
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'decorative digits do not establish size')
+  assert.deepEqual(ids('연어 레시피 12kg'), [], 'exact name cannot bypass package evidence')
   assert.deepEqual(ids('연어레시피로얄캐닌'), [], 'do not guess an unseparated reversed brand')
   assert.deepEqual(ids('연어 레시피 Royel Canin'), [], 'a misspelled brand is not evidence')
+  assert.equal(app.matchesBrandQuery('로얄캐닌', 'Ｒｏｙａｌ Ｃａｎｉｎ'), true)
 })
 
-test('pasted Hangul and full-width package text match the same confirmed product without guessing a size', () => {
-  const exact = {product_id:'product_paste_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1.5 kg']}
-  const partial = {product_id:'product_paste_partial',brand:'로얄캐닌',canonical_name:'연어 레시피 성묘',available_package_labels:['1.5 kg']}
-  const wrong = {product_id:'product_paste_wrong',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg', '1.5 l']}
-  const fixture = [wrong,partial,exact]
-  const ids = query => app.lookupCatalog(fixture,query).map(p=>p.product_id)
-  assert.deepEqual(ids('연어 레시피'.normalize('NFD')), [wrong.product_id,exact.product_id,partial.product_id])
-  assert.deepEqual(ids('Ｒｏｙａｌ Ｃａｎｉｎ 연어 레시피 １．５ｋｇ'), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids(('로얄캐닌 연어 레시피 １．５킬로그램').normalize('NFD')), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 １，５００ｇ'), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 １．５ｌ'), [wrong.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'a decorative number is not treated as confirmed size')
-  assert.equal(app.matchesBrandQuery('로얄캐닌','Ｒｏｙａｌ Ｃａｎｉｎ'), true)
-})
-
-test('a pasted, parenthesized standalone size still requires confirmed per-package evidence', () => {
-  const plain = {product_id:'product_parentheses',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg', '1 kg']}
-  const alternative = {...plain,product_id:'product_other_mass',available_package_labels:['1 kg', '2 l']}
-  const variant = {...plain,product_id:'product_literal_suffix',canonical_name:'연어 레시피 (성묘)'}
-  const bundle = {...plain,product_id:'product_bundle',canonical_name:'묶음 레시피',available_package_labels:['500 g × 2']}
-  const ids = (items, query) => app.lookupCatalog(items, query).map(row => row.product_id)
-  for (const query of ['로얄캐닌 연어 레시피(2 kg)', '로얄캐닌 연어 레시피 （２ｋｇ）', '(2킬로) 연어 레시피']) {
-    assert.deepEqual(ids([alternative,plain],query),[plain.product_id],query)
-  }
-  assert.deepEqual(ids([plain,variant], '연어 레시피 (성묘)(2kg)'),[variant.product_id], 'preserve the non-size parenthetical')
-  assert.deepEqual(ids([bundle], '묶음 레시피 (1kg)'),[], 'never infer the total bundle weight')
-  assert.deepEqual(ids([bundle], '묶음 레시피(500g)'),[bundle.product_id], 'a stated individual pack still matches')
-  assert.deepEqual(ids([plain], '연어 레시피 (2kg × 2)'),[], 'do not infer an order quantity')
-  assert.deepEqual(ids([plain], '연어 레시피 (2kg)X'),[], 'do not consume a suffix joined to an identifier')
-  assert.deepEqual(ids([plain], '(2kg)'),[], 'a size alone stays a non-name query')
-})
 
 test('foreign reference energy cannot exclude or verify a Korean catalog result',async()=>{
  products=catalog(4);products.forEach(product=>product.features=['weight_management'])

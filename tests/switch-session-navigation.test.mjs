@@ -1328,7 +1328,7 @@ test('clearing empty refinements preserves the current food, hidden comparison a
   assert.equal(session().currentProductId, null)
 })
 
-test('browse history and reload keep refinements, same criteria preserve them and actual criteria changes clear them', async () => {
+test('browse history and reload preserve filters and retained context stays fixed as filters change', async () => {
   await reachUndecidedResults()
   await click(exactButton('습식')); await click(exactButton('생선'))
   await selectCandidate(); await click(exactButton('제품 상세 보기 →'))
@@ -1342,15 +1342,6 @@ test('browse history and reload keep refinements, same criteria preserve them an
   assert.match(document.querySelector('.switch-focus-refine > summary').textContent, /습식, 생선/)
   await click('조건 수정'); await click('후보부터 보기')
   assert.deepEqual(session().candidateFeedTypes,['습식'])
-  await click('조건 수정'); await click(exactButton('습식')); await click('후보 제품 보기')
-  assert.equal(session().criteriaUndecided,false)
-  assert.deepEqual(session().candidateFeedTypes,[]);assert.deepEqual(session().candidateRecipeFamilies,[])
-  assert.equal(document.querySelector('.switch-candidate-refinement'),null)
-})
-
-test('a retained local candidate preserves its inspection context when the list is narrowed differently', async () => {
-  await reachUndecidedResults()
-  await click(exactButton('습식'));await click(exactButton('생선'))
   await selectCandidate();await click(exactButton('제품 상세 보기 →'));await click('후보로 남기기')
   assert.ok(journey().retained[0].context.labels.includes('목록 좁히기 · 습식 · 생선 레시피'))
   await click(document.querySelector('.detail-return-action'))
@@ -1360,6 +1351,11 @@ test('a retained local candidate preserves its inspection context when the list 
   assert.equal(journey().retained[0].active,true)
   assert.ok(journey().retained[0].context.labels.includes('목록 좁히기 · 습식 · 생선 레시피'))
   assert.equal(searchRuns.length,0);assert.equal(considerations.length,0);assert.equal(decisions.length,0)
+  assert.deepEqual(session().candidateFeedTypes, ['건식'])
+  await click('조건 수정'); await click(exactButton('습식')); await click('후보 제품 보기')
+  assert.equal(session().criteriaUndecided,false)
+  assert.deepEqual(session().candidateFeedTypes,[]);assert.deepEqual(session().candidateRecipeFamilies,[])
+  assert.equal(document.querySelector('.switch-candidate-refinement'),null)
 })
 
 async function reachNoChangeResults() {
@@ -1825,29 +1821,6 @@ test('detail nutrition shortcut respects the five-candidate limit and opens the 
   await click('후보 화면으로')
   await waitForUi(() => document.querySelector('.switch-candidate-inspector'), 'return to candidate from shortcut')
   assert.deepEqual(session().ingredientAvoidTerms, ['chicken'])
-})
-
-test('SWITCH candidate detail comparison changes survive browser and explicit return without changing current SKU or criteria', async () => {
-  await renderApp()
-  await reachResultsWithConditions()
-  await selectCandidate(candidateA.canonical_name)
-  const before = session()
-  await click('상세 보기')
-  await waitForUi(() => document.querySelector('.detail-context-actions'), 'detail comparison action')
-  await click('비교에 추가')
-  await browserBack(() => document.querySelector('.switch-candidate-inspector') && !document.querySelector('.detail-stage'), 'candidate detail add return')
-  assert.deepEqual(session().compareIds, [candidateA.product_id])
-  assert.equal(session().currentProductId, before.currentProductId)
-  assert.deepEqual(session().variantSelection, before.variantSelection)
-  assert.deepEqual(session().change, before.change)
-  assert.deepEqual(session().keep, before.keep)
-  await click('상세 보기')
-  await click('비교에서 제거')
-  await click('돌아가기')
-  await waitForUi(() => document.querySelector('.switch-candidate-inspector') && !document.querySelector('.detail-stage'), 'candidate detail remove return')
-  assert.deepEqual(session().compareIds, [])
-  assert.equal(session().currentProductId, before.currentProductId)
-  assert.deepEqual(session().variantSelection, before.variantSelection)
 })
 
 test('SWITCH preserves search and basket on resume, refresh and reapply until criteria change', async () => {
@@ -2528,15 +2501,30 @@ test('after retaining a candidate the same control opens its exact existing reco
   assert.equal(session().detailProductId, candidateA.product_id)
 })
 
-test('explicit retained candidate is independent of basket, current reselection and changed conditions; restart alone clears it', async () => {
-  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
+test('retained candidate survives detail comparison edits, browser and explicit returns and current reselection until restart', async () => {
+  await renderApp()
+  await reachResultsWithConditions()
+  await retainAFromDetail()
+  const before = session()
   const original = structuredClone(journey().retained[0].context)
-  assert.equal(journey().retained.filter((row) => row.active).length, 1)
+  assert.equal(journey().retained.filter(row => row.active).length, 1)
+  function checkReturn(compareIds) {
+    const restored = session()
+    assert.deepEqual(restored.compareIds, compareIds)
+    assert.equal(restored.currentProductId, before.currentProductId)
+    assert.deepEqual(restored.variantSelection, before.variantSelection)
+    assert.deepEqual(restored.change, before.change)
+    assert.deepEqual(restored.keep, before.keep)
+    assert.equal(journey().retained[0].active, true)
+  }
   await click('비교에 추가')
+  await browserBack(() => document.querySelector('.switch-candidate-inspector') && !document.querySelector('.detail-stage'), 'candidate detail add return')
+  checkReturn([candidateA.product_id])
+  await click('상세 보기')
   await click('비교에서 제거')
-  assert.equal(journey().retained[0].active, true)
   await click('돌아가기')
-  await waitForUi(() => document.querySelector('.switch-results-stage') && !document.querySelector('.detail-stage'), 'return from retained detail')
+  await waitForUi(() => document.querySelector('.switch-candidate-inspector') && !document.querySelector('.detail-stage'), 'candidate detail remove return')
+  checkReturn([])
   await click('조건 수정')
   await click('현재 사료 다시 선택')
   assert.equal(session().currentProductId, null)
@@ -2548,6 +2536,7 @@ test('explicit retained candidate is independent of basket, current reselection 
   await remountApp()
   assert.equal(journey().retained.length, 0, 'old navigation cannot resurrect separate cleared records')
 })
+
 test('rapid retain then remove serializes server revisions on the original run even before first acknowledgement', async () => {
   let release
   let intercepted = false

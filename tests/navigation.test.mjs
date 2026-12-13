@@ -1149,38 +1149,33 @@ test('general comparison survives EXPLORE and LOOKUP roundtrip, zero lookup resu
   }
 })
 
-test('detail comparison action preserves additions and removals through browser back with applied criteria', async () => {
-  const [first, second] = products
-  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&criteria=1&feed=건식&age=adult&compare=${first.product_id}`)
-  await act(async () => document.querySelector(`[data-product-id="${second.product_id}"]`).click())
+test('detail comparison at five products blocks a sixth and preserves edits and criteria on both return paths', async () => {
+  const ids = products.slice(0, 5).map(product => product.product_id)
+  const query = new URLSearchParams({view:'workspace', mode:'lookup', q:'Product', criteria:'1', feed:'건식', age:'adult', compare:ids.join(','), detail:products[5].product_id})
+  await renderApp('https://catfood.test/catfood_web/?' + query)
+  const toggle = () => [...document.querySelectorAll('.detail-identity-actions button')].find(node => /비교/.test(node.textContent))
+  const selection = () => app.parseNavigationState(window.location.search).compareIds
+  assert.equal(toggle().disabled, true)
+  await click('돌아가기')
+  await act(async () => document.querySelector(`[data-product-id="${ids.at(-1)}"]`).click())
+  await click('상세 보기')
+  assert.equal(toggle().disabled, false)
+  await click('비교에서 제거')
+  await click('돌아가기')
+  await waitForUi(() => !document.querySelector('.detail-stage'), 'full basket removal return')
+  assert.deepEqual(selection(), ids.slice(0, 4))
   await click('상세 보기')
   await click('비교에 추가')
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), `${first.product_id},${second.product_id}`)
+  assert.deepEqual(selection(), ids)
   await act(async () => { window.history.back(); await waitForUi(() => !document.querySelector('.detail-stage'), 'detail return') })
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), `${first.product_id},${second.product_id}`)
+  assert.deepEqual(selection(), ids)
   assert.equal(new URL(window.location.href).searchParams.get('age'), 'adult')
   await click('상세 보기')
   await click('비교에서 제거')
   await click('돌아가기')
   await waitForUi(() => !document.querySelector('.detail-stage'), 'detail removal return')
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), first.product_id)
+  assert.deepEqual(selection(), ids.slice(0, 4))
   assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product')
-})
-
-test('detail comparison cap allows removal but prevents a sixth product', async () => {
-  const compared = products.slice(0, 5)
-  const sixth = products[5]
-  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=${compared.map(p => p.product_id).join(',')}&detail=${sixth.product_id}`)
-  const disabled = [...document.querySelectorAll('.detail-identity-actions button')].find(node => /비교/.test(node.textContent))
-  assert.equal(disabled.disabled, true)
-  await click('돌아가기')
-  await act(async () => document.querySelector(`[data-product-id="${compared[0].product_id}"]`).click())
-  await click('상세 보기')
-  assert.equal([...document.querySelectorAll('.detail-identity-actions button')].find(node => /비교/.test(node.textContent)).disabled, false)
-  await click('비교에서 제거')
-  await click('돌아가기')
-  await waitForUi(() => !document.querySelector('.detail-stage'), 'cap removal return')
-  assert.equal(new URL(window.location.href).searchParams.get('compare').split(',').length, 4)
 })
 
 test('direct product detail starts an exact current-food search without a second product search', async () => {

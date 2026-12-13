@@ -1714,20 +1714,36 @@ test('late energy response cannot revive a condition after Home new start',async
  assert.equal(rows('.research-result-card').length,2)
 })
 
-test('empty-result recipe recovery clears only recipes and preserves primary conditions, brands, energy and basket without new reads', async () => {
+test('recipe chip removal and empty-result recovery restore focus without losing filters, basket or search text', async () => {
   products = catalog(2)
   products.forEach(p => { p.feed_type='건식'; p.life_stage='adult'; p.brand='AATU'; p.features=['weight_management']; p.recipe_details=['salmon'] })
+  products[1].recipe_details=['duck']
   energyData=[energyFixture(0,370),energyFixture(1,380)]
-  const params=new URLSearchParams({view:'workspace',applied:'1',feed:'건식',age:'adult',features:'weight_management',brands:'AATU',recipeDetails:'beef,duck',energyMax:'400',compare:products[0].product_id})
+  const params=new URLSearchParams({view:'workspace',applied:'1',feed:'건식',age:'adult',features:'weight_management',brands:'AATU',recipeDetails:'salmon,duck,beef',energyMax:'400',compare:products[0].product_id})
   dom.reconfigure({url:'https://catfood.test/?'+params})
   await act(async()=>root.render(createElement(app.App)))
-  await waitForUi(()=>document.querySelector('.state-message')?.textContent.includes('조건에 맞는 제품이 없습니다.'),'empty result after energy load')
+  await waitForUi(()=>rows('.research-result-card').length===2,'both matching recipes rendered')
   const before=app.parseNavigationState(window.location.search)
   const recipeInput=document.querySelector('.recipe-detail-search')
   recipeInput.getClientRects=()=>[{}]
   document.querySelector('#energy-max').getClientRects=()=>[{}]
   const reads=requests.filter(r=>r.path.startsWith('/rest/')).length
-  assert.equal(rows('.research-result-card').length,0)
+  await setNativeInputValue(recipeInput, '존재하지않는레시피')
+  for (const [label, remaining, expectedIds] of [
+    ['연어', ['duck','beef'], [products[1].product_id]],
+    ['오리', ['beef'], []],
+  ]) {
+    const chip = document.querySelector(`button[aria-label="${label} 선택 해제"]`)
+    chip.focus()
+    await click(chip)
+    await waitForUi(() => document.activeElement === recipeInput, label + ' removal returns focus to search')
+    assert.equal(recipeInput.value, '존재하지않는레시피')
+    const state = app.parseNavigationState(window.location.search)
+    assert.deepEqual(state.refine.recipeDetails, remaining)
+    assert.deepEqual(state.compareIds, before.compareIds)
+    assert.deepEqual(rows('.research-result-card').map(node => node.dataset.productId), expectedIds)
+  }
+  assert.match(document.querySelector('.state-message').textContent, /조건에 맞는 제품이 없습니다/)
   const clear=rows('.state-message button').find(n=>n.textContent==='레시피 선택 지우기')
   clear.focus()
   await click(clear)
@@ -1739,25 +1755,6 @@ test('empty-result recipe recovery clears only recipes and preserves primary con
   assert.equal(rows('.research-result-card').length,2)
   assert.equal(rows('.state-message button').some(n=>n.textContent==='레시피 선택 지우기'),false)
   assert.equal(requests.filter(r=>r.path.startsWith('/rest/')).length,reads)
-})
-
-test('removing a recipe chip returns focus to visible recipe search while preserving the remaining OR recipe, search text and basket', async () => {
-  products=catalog(2)
-  products[0].recipe_details=['salmon'];products[1].recipe_details=['duck']
-  const params=new URLSearchParams({view:'workspace',applied:'1',recipeDetails:'salmon,duck',compare:products[0].product_id})
-  dom.reconfigure({url:'https://catfood.test/?'+params})
-  await act(async()=>root.render(createElement(app.App)))
-  await waitForUi(()=>rows('.research-result-card').length===2,'both OR recipes rendered')
-  const input=document.querySelector('.recipe-detail-search')
-  input.getClientRects=()=>[{}]
-  await setNativeInputValue(input, '존재하지않는레시피')
-  const chip=document.querySelector('button[aria-label="연어 선택 해제"]')
-  chip.focus();await click(chip)
-  await waitForUi(()=>document.activeElement===input,'recipe search gets focus after chip disappears')
-  assert.equal(input.value,'존재하지않는레시피')
-  assert.deepEqual(app.parseNavigationState(window.location.search).refine.recipeDetails,['duck'])
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[products[0].product_id])
-  assert.deepEqual(rows('.research-result-card').map(n=>n.dataset.productId),[products[1].product_id])
 })
 
 test('basic alternatives use OR within form/age and AND across axes without inferring unknown facts', () => {

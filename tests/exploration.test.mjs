@@ -795,33 +795,6 @@ test('name search and comparison survive delayed, failed and overlapping package
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
 })
 
-test('quick view keeps known package evidence and retries the failed complete list in place', async () => {
-  products = catalog(2)
-  const id = products[0].product_id
-  products[0].representative_package_size_text = '85 g'
-  packageFailureOffset = 0
-  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000&compare='+products[1].product_id)
-  await act(async () => root.render(createElement(app.App)))
-  await click(rows('button.research-result-card')[0])
-  const view = document.querySelector('.research-quick-view')
-  await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
-  assert.match(view.textContent, /대표 판매 규격.*85 g/s)
-  assert.match(view.textContent, /전체 판매 규격을 불러오지 못했습니다/)
-  packageFailureOffset = null
-  packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
-  const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')
-  retry.focus()
-  await click(retry)
-  assert.equal(document.activeElement?.id, 'quick-view-package-label')
-  assert.equal(document.querySelector('.research-quick-view'), view)
-  assert.match(view.textContent, /판매 규격.*100 g/s)
-  assert.doesNotMatch(view.textContent, /대표 판매 규격|전체 판매 규격을 불러오지 못했습니다/)
-  assert.equal(app.parseNavigationState(window.location.search).lookupQuery, 'Product 000')
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[1].product_id])
-  assert.equal(requests.filter(r => r.path.endsWith('/effective_product_catalog_summary')).length, 1)
-  assert.equal(requests.filter(r => r.path.endsWith('/catalog_package_options')).length, 2)
-})
-
 test('comparison overview retries sale packages without dropping the pair or reloading the catalog', async () => {
   products = catalog(2)
   const ids = products.map(product => product.product_id)
@@ -854,11 +827,12 @@ test('comparison overview retries sale packages without dropping the pair or rel
   assert.equal(readCount('effective_product_catalog_summary'), 1)
 })
 
-test('a package lookup outage still opens one clearly identified product without changing the query', async () => {
+test('package outage preserves exact detail lookup and lets a name-only quick view retry in place', async () => {
   products=catalog(2)
   packageFailureOffset=0
   const id=products[0].product_id
   const compare=[products[1].product_id]
+  products[0].representative_package_size_text = '85 g'
   const inputQuery='Product 000 2kg'
   window.history.replaceState(null,'','/?'+new URLSearchParams({view:'workspace',mode:'lookup',q:inputQuery,compare:compare[0]}))
   await act(async()=>root.render(createElement(app.App)))
@@ -881,6 +855,28 @@ test('a package lookup outage still opens one clearly identified product without
   const input=document.querySelector('.lookup-input')
   await setNativeInputValue(input, 'Product 2kg')
   assert.equal(recovery(),null,'an ambiguous name lookup gets no guessed product shortcut')
+  const catalogReads = () => requests.filter(r => r.path.endsWith('/effective_product_catalog_summary'))
+  assert.equal(catalogReads().filter(r => !new URLSearchParams(r.query).has('product_id')).length, 1)
+  const readsBeforeQuickView = catalogReads().length
+  await setNativeInputValue(input, 'Product 000')
+  await click(rows('button.research-result-card')[0])
+  const view = document.querySelector('.research-quick-view')
+  await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
+  assert.match(view.textContent, /대표 판매 규격.*85 g/s)
+  assert.match(view.textContent, /전체 판매 규격을 불러오지 못했습니다/)
+  packageFailureOffset = null
+  packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
+  const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')
+  retry.focus()
+  await click(retry)
+  assert.equal(document.activeElement?.id, 'quick-view-package-label')
+  assert.equal(document.querySelector('.research-quick-view'), view)
+  assert.match(view.textContent, /판매 규격.*100 g/s)
+  assert.doesNotMatch(view.textContent, /대표 판매 규격|전체 판매 규격을 불러오지 못했습니다/)
+  assert.equal(app.parseNavigationState(window.location.search).lookupQuery, 'Product 000')
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[1].product_id])
+  assert.equal(catalogReads().length, readsBeforeQuickView)
+  assert.equal(requests.filter(r => r.path.endsWith('/catalog_package_options')).length, 2)
 })
 
 test('Back waits to restore the focused package-qualified result until packaging is loaded', async () => {
@@ -1106,33 +1102,33 @@ test('catalog loads all package options despite the API 1000-row cap', async () 
   assert.match(document.querySelector('.research-quick-view').textContent, /대표 판매 규격100 g/)
 })
 
-// Each row truncates independently: check both limits together, then exceed both.
-for (const [confirmedCount, unknownCount] of [[3, 2], [4, 3]]) {
-  test('EXPLORE relation summary: ' + confirmedCount + ' confirmed and ' + unknownCount + ' unknown retains complete quick view', async () => {
-    products = catalog(1)
-    products[0].official_targets = ['indoor']
-    products[0].features = confirmedCount === 4 ? ['hairball'] : []
-    const missing = ['digestive', 'urinary', 'skin_coat'].slice(0, unknownCount)
-    const features = [...products[0].features, ...missing]
-    const params = new URLSearchParams({ view: 'workspace', mode: 'explore', applied: '1', feed: '건식', age: 'adult', targets: 'indoor', features: features.join(',') })
-    dom.reconfigure({ url: 'https://catfood.test/?' + params })
-    await act(async () => root.render(createElement(app.App)))
-    await waitForUi(() => rows('.research-result-card').length === 1, 'candidate rendered')
-    const card = document.querySelector('.research-result-card')
-    const confirmed = card.querySelector('.is-confirmed strong').textContent
-    const unknown = card.querySelector('.is-unknown strong').textContent
-    assert.equal(confirmed, '건식 · 성묘 · 실내묘' + (confirmedCount === 4 ? ' 외 1개' : ''))
-    assert.equal(unknown, '소화 · 요로' + (unknownCount === 3 ? ' 외 1개' : ''))
+test('EXPLORE truncates confirmed and unknown conditions independently and shows each full list in quick view', async () => {
+  products = catalog(2)
+  for (const product of products) product.official_targets = ['indoor']
+  products[0].features = []
+  products[1].features = ['hairball']
+  const features = 'hairball,digestive,urinary'
+  const params = new URLSearchParams({ view:'workspace', mode:'explore', applied:'1', feed:'건식', age:'adult', targets:'indoor', features })
+  dom.reconfigure({ url:'https://catfood.test/?' + params })
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => rows('.research-result-card').length === 2, 'both products rendered')
+  const confirmed = '건식 · 성묘 · 실내묘'
+  for (const [product, shortKnown, shortUnknown, fullKnown, fullUnknown] of [
+    [products[0], confirmed, '헤어볼 · 소화 외 1개', confirmed, '헤어볼 · 소화 · 요로'],
+    [products[1], confirmed + ' 외 1개', '소화 · 요로', confirmed + ' · 헤어볼', '소화 · 요로'],
+  ]) {
+    const card = document.querySelector(`.research-result-card[data-product-id="${product.product_id}"]`)
+    assert.equal(card.querySelector('.is-confirmed strong').textContent, shortKnown)
+    assert.equal(card.querySelector('.is-unknown strong').textContent, shortUnknown)
     await click(card)
     const relations = rows('.quick-view-section .definition')
-    const fullConfirmed = relations.find((node) => node.querySelector('dt')?.textContent === '확인된 조건').querySelector('dd').textContent
-    const fullUnknown = relations.find((node) => node.querySelector('dt')?.textContent === '미확인 조건').querySelector('dd').textContent
-    assert.equal(fullConfirmed, '건식 · 성묘 · 실내묘' + (confirmedCount === 4 ? ' · 헤어볼' : ''))
-    assert.equal(fullUnknown, '소화 · 요로' + (unknownCount === 3 ? ' · 피부·피모' : ''))
-    assert.equal(new URL(window.location.href).searchParams.get('features'), features.join(','))
-  })
-}
-
+    const value = label => relations.find(node => node.querySelector('dt')?.textContent === label).querySelector('dd').textContent
+    assert.equal(value('확인된 조건'), fullKnown)
+    assert.equal(value('미확인 조건'), fullUnknown)
+    assert.equal(new URL(window.location.href).searchParams.get('features'), features)
+    await click('닫기 ×')
+  }
+})
 
 test('reviewed bilingual brand searches find every product even when product names contain no brand', () => {
   const cases = [
@@ -1480,7 +1476,12 @@ test('brand selector search, multiple selection, zero-result recovery and condit
   await click('조건 수정'); await click('이 조건으로 찾기')
   assert.deepEqual(app.parseNavigationState(window.location.search).refine.brands,['로얄캐닌','파미나'])
   assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,basket)
-  await click([...document.querySelectorAll('.selected-refinements button')].find(n=>n.getAttribute('aria-label')==='로얄캐닌 선택 해제'))
+  const brandSearch = document.querySelector('.brand-search')
+  brandSearch.getBoundingClientRect = () => ({ height: 32 })
+  const removeBrand = document.querySelector('button[aria-label="로얄캐닌 선택 해제"]')
+  removeBrand.focus()
+  await click(removeBrand)
+  await waitForUi(() => document.activeElement === brandSearch, 'brand removal returns focus to the visible search')
   await click([...document.querySelectorAll('.recipe-detail-grid:not(.brand-refine-grid) .choice')].find(n=>n.textContent==='연어'))
   assert.equal(rows('.research-result-card').length,0)
   await click(document.querySelector('.state-message .state-retry'))
@@ -1581,14 +1582,31 @@ test('energy is lazy, keeps unknowns and unofficial weight features, preserves b
  await click('조건 수정');await click('이 조건으로 찾기')
  assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
  assert.equal(energyReads().length,1)
- await click('열량 조건 지우기')
+ const maxInput = document.querySelector('#energy-max')
+ maxInput.getClientRects = () => [{}]
+ const clear = button('열량 조건 지우기')
+ clear.focus()
+ await click(clear)
+ await waitForUi(() => document.activeElement === maxInput, 'clearing energy returns focus to the visible maximum')
  assert.equal(rows('.research-result-card').length,4)
  assert.equal(energyReads().length,1)
 })
 
-test('energy quick view keeps the selected maximum and distinguishes confirmed values from unknowns without another read',async()=>{
- products=catalog(3);products.forEach(product=>product.features=['weight_management'])
- energyData=[energyFixture(0,348.5),energyFixture(1,null),energyFixture(2,422,{observation_scope:'formula',is_current_resolved_formula:false})]
+test('energy quick view reuses the retried filter read and keeps missing and foreign reference values unverified', async () => {
+ products=catalog(6)
+ products.forEach(product=>product.features=['weight_management'])
+ energyData=[
+  energyFixture(0,348.5,{market_code:'KR'}),
+  energyFixture(1,null),
+  energyFixture(2,422,{observation_scope:'formula',is_current_resolved_formula:false}),
+  energyFixture(3,450,{market_code:'US'}),
+  energyFixture(4,300,{market_code:'KR',supplemental_nutrition_fields:['energy'],
+    supplemental_observation_scope:'product',supplemental_market_code:'CA',supplemental_is_current_resolved_formula:false}),
+  energyFixture(5,450,{market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}),
+ ]
+ assert.equal(app.usableEnergy(energyData[3]),null)
+ assert.equal(app.usableEnergy(energyData[4]),null)
+ assert.equal(app.usableEnergy(energyData[5]),450)
  energyFailure = true
  await energyExplore()
  const panel = document.querySelector('.energy-refine')
@@ -1601,25 +1619,28 @@ test('energy quick view keeps the selected maximum and distinguishes confirmed v
  await click(retry)
  assert.equal(document.activeElement,panel.querySelector('h3'))
  await energyInput('350');await click('이 열량 이하로 보기')
+ const group=label=>[...document.querySelector(`[aria-label="${label}"]`).querySelectorAll('.research-result-card')].map(el=>el.dataset.productId)
+ assert.deepEqual(group('선택한 표기를 확인한 제품'),[products[0].product_id])
+ assert.deepEqual(group('선택한 조건을 확인하지 못한 제품'),products.slice(1,5).map(p=>p.product_id))
  const beforeReads=requests.length
- await click(document.querySelector(`[data-product-id="${products[0].product_id}"]`))
- let quick=document.querySelector('.research-quick-view')
- assert.match(quick.textContent,/348.5 kcal\/100g/)
- assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
- assert.match(quick.textContent,/선택한 최대 열량 이하로 확인/)
- await click('닫기 ×')
- await click(document.querySelector(`[data-product-id="${products[1].product_id}"]`))
- quick=document.querySelector('.research-quick-view')
- assert.match(quick.textContent,/열량 미확인/)
- assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
- assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
- assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
- await click('닫기 ×')
- await click(document.querySelector(`[data-product-id="${products[2].product_id}"]`))
- quick=document.querySelector('.research-quick-view')
- assert.equal(quick.querySelector('.explore-energy-result > strong').textContent,'열량 미확인')
- assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
- assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
+ for (const [index, product] of products.slice(0,5).entries()) {
+  await click(document.querySelector(`[data-product-id="${product.product_id}"]`))
+  const quick=document.querySelector('.research-quick-view')
+  assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
+  if (index === 0) {
+   assert.match(quick.textContent,/348.5 kcal\/100g/)
+   assert.match(quick.textContent,/선택한 최대 열량 이하로 확인/)
+  } else {
+   assert.equal(quick.querySelector('.explore-energy-result > strong').textContent,'열량 미확인')
+   assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
+   assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
+  }
+  if (index === 4) {
+   assert.match(quick.textContent,/300 kcal\/100g/)
+   assert.match(quick.textContent,/한국 판매 제품에 적용되는지 미확인/)
+  }
+  await click('닫기 ×')
+ }
  assert.equal(requests.length,beforeReads,'opening energy context reuses the existing public energy read')
  assert.equal(energyReads().length,2)
 })
@@ -1643,6 +1664,7 @@ test('deep-link energy pending and failure stay distinct from empty results; man
  const { promise, resolve: respond } = Promise.withResolvers()
  energyDeferred = promise
  const resultRetry = document.querySelector('.research-results .state-message button')
+ assert.equal(resultRetry.textContent, '열량 다시 불러오기')
  resultRetry.focus()
  await click(resultRetry)
  assert.equal(document.activeElement.id,'research-results-title')
@@ -1664,6 +1686,10 @@ test('comparison can retry applied energy evidence without leaving its current t
   await act(async () => root.render(createElement(app.App)))
   const retry = () => button('열량 조건 자료 다시 불러오기')
   await waitForUi(retry, 'energy evidence retry')
+  const alert = retry().closest('.compare-state')
+  assert.equal(alert.getAttribute('role'), 'alert')
+  assert.ok(alert.classList.contains('is-error'))
+  assert.match(alert.textContent, /열량 조건의 자료를 불러오지 못했습니다/)
   assert.equal(energyReads().length, 1)
   const compareDataReads = () => requests.filter(row => row.path.endsWith('/compare_product_nutrition_scoped')).length
   const before = compareDataReads()
@@ -1903,30 +1929,4 @@ test('exact names and separated brand aliases rank only products matching every 
   assert.deepEqual(ids('로얄캐닌 AATU'), [], 'separate products cannot satisfy one query')
   assert.equal(exact.brand, '로얄캐닌')
   assert.equal(app.matchesBrandQuery('로얄캐닌', 'Ｒｏｙａｌ Ｃａｎｉｎ'), true)
-})
-
-
-test('foreign reference energy cannot exclude or verify a Korean catalog result',async()=>{
- products=catalog(4);products.forEach(product=>product.features=['weight_management'])
- energyData=[
-  energyFixture(0,330,{market_code:'KR'}),
-  energyFixture(1,450,{market_code:'US'}),
-  energyFixture(2,300,{market_code:'KR',supplemental_nutrition_fields:['energy'],
-    supplemental_observation_scope:'product',supplemental_market_code:'CA',supplemental_is_current_resolved_formula:false}),
-  energyFixture(3,450,{market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}),
- ]
- assert.equal(app.usableEnergy(energyData[1]),null)
- assert.equal(app.usableEnergy(energyData[2]),null)
- assert.equal(app.usableEnergy(energyData[3]),450)
- await energyExplore();await click(document.querySelector('.energy-refine button'))
- await energyInput('350');await click('이 열량 이하로 보기')
- const group=label=>[...document.querySelector(`[aria-label="${label}"]`).querySelectorAll('.research-result-card')].map(el=>el.dataset.productId)
- assert.deepEqual(group('선택한 표기를 확인한 제품'),[products[0].product_id])
- assert.deepEqual(group('선택한 조건을 확인하지 못한 제품'),[products[1].product_id,products[2].product_id])
- await click(document.querySelector(`[data-product-id="${products[2].product_id}"]`))
- const view=document.querySelector('.research-quick-view')
- assert.match(view.textContent,/열량 미확인/)
- assert.match(view.textContent,/300 kcal\/100g/)
- assert.match(view.textContent,/한국 판매 제품에 적용되는지 미확인/)
- assert.doesNotMatch(view.textContent,/최대 열량 이하로 확인했습니다/)
 })

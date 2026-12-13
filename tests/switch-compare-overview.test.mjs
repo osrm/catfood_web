@@ -867,26 +867,6 @@ test('replacing a comparison product clears failed nutrition and ingredient read
   assert.match(document.body.textContent, /오리/)
 })
 
-test('current nutrition failure belongs to the old current product and does not block a replacement current food', async () => {
-  const replacementCurrent = product('product_current_replacement', '새현재브랜드', '새 현재 사료')
-  globalThis.fetch = window.fetch = async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input)); requests.push(url)
-    if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
-      const filter = productFilter(url)
-      if (filter === 'in.(product_current)') return new Response('current failed', { status: 503 })
-      if (filter === 'in.(product_current_replacement)') return Response.json([nutritionFixture(replacementCurrent.product_id, 401)])
-      return Response.json([])
-    }
-    return Response.json([])
-  }
-  const { baseProps } = await renderCompare({ initialTab: 'nutrition' })
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped') && productFilter(url) === 'in.(product_current)').length, 1)
-  await act(async () => root.render(createElement(app.CompareView, { ...baseProps, currentProduct: replacementCurrent, initialTab: 'nutrition' })))
-  await settle()
-  assert.equal(requests.filter((url) => url.pathname.endsWith('/compare_product_nutrition_scoped') && productFilter(url) === 'in.(product_current_replacement)').length, 1)
-  assert.match(document.body.textContent, /401 kcal\/100g/)
-})
-
 function productFilter(url) {
   const ids = url.searchParams.get('p_product_ids')
   return ids ? `in.(${JSON.parse(`[${ids.slice(1, -1)}]`).join(',')})` : url.searchParams.get('product_id')

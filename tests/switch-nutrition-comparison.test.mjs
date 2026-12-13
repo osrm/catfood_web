@@ -29,6 +29,7 @@ const current = product('product_current', 'AATU', '연어', {
   representative_variant_id: 'variant_current_1kg',
   available_package_labels: ['1 kg', '3 kg'],
 })
+const replacement = product('product_current_replacement', '새현재브랜드', '새 현재 사료')
 const candidates = Array.from({ length: 5 }, (_, index) =>
   product(`product_candidate_${index + 1}`, index === 0 ? 'GO! SOLUTIONS' : `후보브랜드${index + 1}`, index === 0 ? 'LID 오리' : `후보 ${index + 1}`)
 )
@@ -167,6 +168,9 @@ beforeEach(() => {
     assert.equal(url.origin, 'https://api.test')
     const filter = productFilter(url) ?? ''
     if (url.pathname.endsWith('/compare_product_nutrition_scoped')) {
+      if (filter === `in.(${replacement.product_id})`) {
+        return Response.json([nutritionRow(replacement.product_id, { observation_scope: 'product', variant_id: null, kcal_per_100g: 401 })])
+      }
       if (filter === `in.(${current.product_id})`) {
         if (failCurrentNutrition) return new Response('current failed', { status: 500 })
         const row = currentNutritionScope === 'variant'
@@ -208,7 +212,7 @@ async function settle() {
 
 async function renderSwitch(overrides = {}) {
   root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
+  const props = {
     items,
     currentProduct: current,
     currentVariantId: 'variant_current_1kg',
@@ -217,8 +221,10 @@ async function renderSwitch(overrides = {}) {
     onClose() {},
     onRemove() {},
     ...overrides,
-  })))
+  }
+  await act(async () => root.render(createElement(app.CompareView, props)))
   await settle()
+  return props
 }
 
 async function chooseCandidate(index) {
@@ -351,9 +357,11 @@ test('SWITCH nutrition keeps current evidence separate as the compared candidate
 })
 
 
-test('current nutrition failure keeps candidate values and retry, without implying an energy difference', async () => {
+test('current nutrition failure keeps candidate values and retry until a replacement current food loads', async () => {
+  const filters = () => requests.filter(url => url.pathname.endsWith('/compare_product_nutrition_scoped')).map(productFilter)
   failCurrentNutrition = true
-  await renderSwitch()
+  const props = await renderSwitch()
+  assert.equal(filters().filter(filter => filter === `in.(${current.product_id})`).length, 1)
   const alert = document.querySelector('.compare-switch-nutrition-notices [role="alert"]')
   assert.ok(alert)
   assert.match(alert.textContent, /현재 사료 영양 정보를 불러오지 못했습니다/)
@@ -364,6 +372,16 @@ test('current nutrition failure keeps candidate values and retry, without implyi
   assert.doesNotMatch(document.querySelector('.compare-table-wrap').textContent, /kcal (낮음|높음)/)
   const retry = [...alert.querySelectorAll('button')].find((button) => button.textContent.includes('현재 사료 다시 시도'))
   assert.ok(retry)
+
+  const before = filters().length
+  await act(async () => root.render(createElement(app.CompareView, {
+    ...props, currentProduct: replacement, currentVariantId: null, currentVariantText: undefined,
+  })))
+  await settle()
+  assert.deepEqual(filters().slice(before), [`in.(${replacement.product_id})`])
+  assert.match(mobileCurrentMetric('열량').textContent, /401 kcal\/100g/)
+  assert.match(mobileCandidateMetric('열량').textContent, /422 kcal\/100g/)
+  assert.equal(document.querySelector('.compare-switch-nutrition-notices [role="alert"]'), null)
 })
 
 test('both failed nutrition reads recover independently while preserving the selected package', async () => {

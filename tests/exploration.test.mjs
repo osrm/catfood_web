@@ -1014,23 +1014,6 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.equal(rows('.switch-candidate-item').length, 0, 'candidate search excludes unlisted size')
 })
 
-test('brand and separated product words match one identity without borrowing missing name terms from its brand', () => {
-  const fixture = catalog(5)
-  Object.assign(fixture[0],{brand:'로얄캐닌',canonical_name:'캣 에이징 15+'})
-  Object.assign(fixture[1],{brand:'로얄캐닌',canonical_name:'캣 에이징 11+'})
-  Object.assign(fixture[2],{brand:'AATU',canonical_name:'캣 에이징 15+'})
-  Object.assign(fixture[3],{brand:'로얄캐닌',canonical_name:'Recipe B'})
-  Object.assign(fixture[4],{brand:'Other',canonical_name:'Recipe A'})
-  const ids=q=>app.lookupCatalog(fixture,q).map(p=>p.product_id)
-  for(const q of ['로얄캐닌 에이징','Royal Canin 에이징','ROYAL CANIN  에이징','에이징 로얄캐닌'])assert.deepEqual(ids(q),fixture.slice(0,2).map(p=>p.product_id),q)
-  assert.deepEqual(ids('로얄캐닌 에이징 15'),[fixture[0].product_id])
-  assert.deepEqual(ids('에이징 15'),[fixture[0].product_id,fixture[2].product_id])
-  assert.deepEqual(ids('royal canin Recipe A'),[],'the a in canin is not product-name A')
-  assert.deepEqual(ids('로얄캐닌 AATU'),[],'separate products do not satisfy each other')
-  assert.deepEqual(ids('royel canin 에이징'),[],'no new fuzzy spelling')
-  assert.deepEqual(ids('에이징로얄캐닌'),[],'unseparated reversed fragments are not guessed')
-  assert.equal(fixture[0].brand,'로얄캐닌')
-})
 
 test('EXPLORE records only explicit additions across direct removal and the five-product limit on the next page', async () => {
   await explore()
@@ -1875,7 +1858,7 @@ test('LOOKUP quick view shows actual animal sources even when an advertised reci
   assert.equal(requests.filter(r => r.path.endsWith('/compare_product_ingredients_scoped')).length, 1, 'only opened product loads ingredient source')
 })
 
-test('exact product names and brand aliases outrank partial results across pasted queries and package filters', () => {
+test('exact names and separated brand aliases rank only products matching every word and package', () => {
   const exact = {
     product_id: 'product_exact', brand: '로얄캐닌', canonical_name: '연어 레시피',
     available_package_labels: ['2 kg', '1.5 kg'],
@@ -1886,13 +1869,17 @@ test('exact product names and brand aliases outrank partial results across paste
   partial[0].canonical_name = '인도어 연어 레시피'
   const wrongSize = { ...exact, product_id: 'product_wrong_size', available_package_labels: ['1 kg', '1.5 l'] }
   const otherBrand = { ...exact, product_id: 'product_other_brand', brand: '다른 브랜드' }
-  const fixture = [wrongSize, ...partial, exact, otherBrand]
+  const senior = { ...exact, product_id: 'senior', canonical_name: '캣 에이징 15+' }
+  const aatu = { ...senior, product_id: 'senior_aatu', brand: 'AATU' }
+  const recipeB = { ...exact, product_id: 'recipe_b', canonical_name: 'Recipe B' }
+  const recipeA = { ...otherBrand, product_id: 'recipe_a', canonical_name: 'Recipe A' }
+  const fixture = [wrongSize, ...partial, exact, otherBrand, recipeB, recipeA, senior, aatu]
   const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
   const partialIds = partial.map(row => row.product_id)
   for (const query of ['연어 레시피', '연어 레시피'.normalize('NFD')]) {
     assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, otherBrand.product_id, ...partialIds], query)
   }
-  assert.deepEqual(ids('로얄캐닌'), [wrongSize.product_id, ...partialIds, exact.product_id], 'brand-only ordering stays unchanged')
+  assert.deepEqual(ids('로얄캐닌'), [wrongSize.product_id, ...partialIds, exact.product_id, recipeB.product_id, senior.product_id], 'brand-only ordering stays unchanged')
   for (const query of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
     assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, ...partialIds], query)
   }
@@ -1907,6 +1894,14 @@ test('exact product names and brand aliases outrank partial results across paste
   assert.deepEqual(ids('연어 레시피 12kg'), [], 'exact name cannot bypass package evidence')
   assert.deepEqual(ids('연어레시피로얄캐닌'), [], 'do not guess an unseparated reversed brand')
   assert.deepEqual(ids('연어 레시피 Royel Canin'), [], 'a misspelled brand is not evidence')
+  for (const query of ['로얄캐닌 연어', 'ROYAL CANIN  연어', '연어 로얄캐닌']) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, ...partialIds, exact.product_id], query)
+  }
+  assert.deepEqual(ids('로얄캐닌 에이징 15'), [senior.product_id])
+  assert.deepEqual(ids('에이징 15'), [senior.product_id, aatu.product_id])
+  assert.deepEqual(ids('royal canin Recipe A'), [], 'the a in canin cannot supply a missing name token')
+  assert.deepEqual(ids('로얄캐닌 AATU'), [], 'separate products cannot satisfy one query')
+  assert.equal(exact.brand, '로얄캐닌')
   assert.equal(app.matchesBrandQuery('로얄캐닌', 'Ｒｏｙａｌ Ｃａｎｉｎ'), true)
 })
 

@@ -211,48 +211,12 @@ test('SWITCH catalog error exposes the same retry action without changing query'
   assert.equal(document.querySelector('.switch-find-search input').value, 'Needle')
 })
 
-test('SKU 503 is distinct from empty data and same-product retry is de-duplicated', async () => {
-  const current = product('product_000000000031', 'Alpha Food')
-  let variantCalls = 0
-  const retry = Promise.withResolvers()
-  requestHandler = async (url) => {
-    if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
-    variantCalls += 1
-    if (variantCalls === 1) return new Response('temporary variant failure', { status: 503 })
-    if (variantCalls === 2) return retry.promise
-    return Response.json([])
-  }
-
-  await act(async () => root.render(createElement(app.SwitchFlow, {
-    products: [current], loading: false, error: null, initialQuery: 'Alpha',
-    onHome() {}, onModeChange() {}, onRetryCatalog() {},
-  })))
-  await click(all('.switch-find-result')[0])
-  await waitForUi(() => document.querySelector('[role="alert"]'), 'variant error')
-
-  assert.match(document.querySelector('[role="alert"]').textContent, /판매 규격을 불러오지 못했습니다/)
-  assert.doesNotMatch(document.body.textContent, /선택할 수 있는 판매 규격을 확인하지 못했습니다/)
-  assert.ok(button('사용 규격을 모르겠어요'), 'unknown-size choice remains independent')
-
-  const retryButton = button('다시 시도')
-  await act(async () => {
-    retryButton.click()
-    retryButton.click()
-  })
-  assert.equal(variantCalls, 2, 'duplicate SKU retry must not create another request')
-  assert.match(document.body.textContent, /판매 규격을 불러오는 중입니다/)
-
-  await resolveInAct(retry, Response.json([variant(current.product_id, 'variant_alpha', '1 kg')]))
-  await waitForUi(() => document.body.textContent.includes('1 kg'), 'variant retry success')
-  assert.equal(document.querySelector('[role="alert"]'), null)
-  assert.doesNotMatch(document.body.textContent, /선택할 수 있는 판매 규격을 확인하지 못했습니다/)
-})
-
-test('changing current product aborts stale SKU state and a 200 empty response stays non-error', async () => {
+test('SKU retry after a product change ignores stale results and distinguishes errors from empty packages', async () => {
   const alpha = product('product_000000000041', 'Alpha Food')
   const beta = product('product_000000000042', 'Beta Food')
   const gamma = product('product_000000000043', 'Gamma Food')
   const alphaResponse = Promise.withResolvers()
+  const retry = Promise.withResolvers()
   const calls = []
   requestHandler = async (url) => {
     if (!url.pathname.endsWith('/switch_current_variant_options')) return Response.json([])
@@ -260,7 +224,8 @@ test('changing current product aborts stale SKU state and a 200 empty response s
     const productId = filter.replace(/^eq\./, '')
     calls.push(productId)
     if (productId === alpha.product_id) return alphaResponse.promise
-    if (productId === beta.product_id) return Response.json([variant(beta.product_id, 'variant_beta', '2 kg')])
+    if (productId === beta.product_id) return calls.length === 2
+      ? new Response('temporary variant failure', { status: 503 }) : retry.promise
     if (productId === gamma.product_id) return Response.json([])
     return Response.json([])
   }
@@ -274,8 +239,25 @@ test('changing current product aborts stale SKU state and a 200 empty response s
   await waitForUi(() => document.body.textContent.includes('판매 규격을 불러오는 중입니다'), 'alpha loading')
   await click(document.querySelector('.switch-preview-topline button'))
   await click(all('.switch-find-result').find((node) => node.textContent.includes('Beta Food')))
+  await waitForUi(() => document.querySelector('[role="alert"]'), 'variant error')
+
+  assert.match(document.querySelector('[role="alert"]').textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.doesNotMatch(document.body.textContent, /선택할 수 있는 판매 규격을 확인하지 못했습니다/)
+  assert.ok(button('사용 규격을 모르겠어요'), 'unknown-size choice remains independent')
+
+  const retryButton = button('다시 시도')
+  await act(async () => {
+    retryButton.click()
+    retryButton.click()
+  })
+  assert.equal(calls.length, 3, 'duplicate SKU retry must not create another request')
+  assert.match(document.body.textContent, /판매 규격을 불러오는 중입니다/)
+
+  await resolveInAct(retry, Response.json([variant(beta.product_id, 'variant_beta', '2 kg')]))
   await waitForUi(() => document.body.textContent.includes('2 kg'), 'beta variant loaded')
 
+  assert.equal(document.querySelector('[role="alert"]'), null)
+  assert.doesNotMatch(document.body.textContent, /선택할 수 있는 판매 규격을 확인하지 못했습니다/)
   await resolveInAct(alphaResponse, Response.json([variant(alpha.product_id, 'variant_alpha_stale', '9 kg')]))
   assert.match(document.body.textContent, /2 kg/)
   assert.doesNotMatch(document.body.textContent, /9 kg/)
@@ -284,8 +266,9 @@ test('changing current product aborts stale SKU state and a 200 empty response s
   await click(all('.switch-find-result').find((node) => node.textContent.includes('Gamma Food')))
   await waitForUi(() => document.body.textContent.includes('선택할 수 있는 판매 규격을 확인하지 못했습니다'), 'empty variant response')
   assert.equal(document.querySelector('[role="alert"]'), null)
-  assert.deepEqual(calls, [alpha.product_id, beta.product_id, gamma.product_id])
+  assert.deepEqual(calls, [alpha.product_id, beta.product_id, beta.product_id, gamma.product_id])
 })
+
 
 
 test('HOME starts from current food and exposes reading topics without inventing a recall feed', async () => {

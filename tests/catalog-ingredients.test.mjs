@@ -38,18 +38,26 @@ async function mount(query=''){window.history.replaceState(null,'','/'+query);aw
 async function click(label){const button=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(label));assert.ok(button,'missing '+label);await act(async()=>button.click())}
 async function settle(p,body){await act(async()=>p.resolve(Response.json(body)))}
 
-test('catalog retries a statement timeout and transport failure without changing the read scope',async()=>{
+test('catalog retries transient failures with the same scope, rejects schema errors and survives package timeout',async(t)=>{
  const fallback=globalThis.fetch
+ const originalTimeout=AbortSignal.timeout
+ t.mock.method(AbortSignal,'timeout',ms=>ms===6000
+   ?AbortSignal.abort(new DOMException('Package read timed out','TimeoutError'))
+   :originalTimeout.call(AbortSignal,ms))
  const attempts=[]
  globalThis.fetch=window.fetch=async(input,init)=>{
+   init.signal?.throwIfAborted()
    if(!new URL(input).pathname.endsWith('/effective_product_catalog_summary'))return fallback(input,init)
    attempts.push(String(input))
    assert.equal(init.signal.aborted,false)
    if(attempts.length===1)return Response.json({code:'57014',message:'canceling statement due to statement timeout'},{status:500})
    if(attempts.length===2)throw new TypeError('Failed to fetch')
+   if(attempts.length>3)return Response.json({code:'PGRST106'},{status:406})
    return Response.json(rows)
  }
+ await assert.rejects(app.fetchCatalogPackageLabels(), { name: 'TimeoutError' })
  const products = await app.fetchCatalog()
+ assert.ok(products.every(row=>row.available_package_labels.length===0))
  const q = new URL(attempts[0]).searchParams.get('select').split(',')
  assert.equal(q.length,26)
  for(const field of ['confirmed_present_ingredient_terms','nutrition_panel_count','has_nutrition_details','market_observation_count','has_market_details','assessed_market_country_codes','current_market_country_codes','formula_match_market_country_codes']) assert.ok(!q.includes(field),field)
@@ -58,32 +66,10 @@ test('catalog retries a statement timeout and transport failure without changing
  assert.deepEqual(products.map(row=>row.product_id),rows.map(row=>row.product_id))
  assert.equal(attempts.length,3)
  assert.deepEqual(attempts,Array(3).fill(attempts[0]))
+ await assert.rejects(app.fetchCatalog(), /Catalog API 406/)
+ assert.equal(attempts.length, 4, 'schema errors are not retried')
 })
 
-test('catalog does not retry a schema error or hide products when package options time out',async(t)=>{
- const fallback=globalThis.fetch
- let attempts=0
- globalThis.fetch=window.fetch=async(input,init)=>{
-   if(!new URL(input).pathname.endsWith('/effective_product_catalog_summary'))return fallback(input,init)
-   attempts+=1
-   return Response.json({code:'PGRST106'},{status:406})
- }
- await assert.rejects(app.fetchCatalog(),/Catalog API 406/)
- assert.equal(attempts,1)
-
- const originalTimeout=AbortSignal.timeout
- t.mock.method(AbortSignal,'timeout',ms=>ms===6000
-   ?AbortSignal.abort(new DOMException('Package read timed out','TimeoutError'))
-   :originalTimeout.call(AbortSignal,ms))
- globalThis.fetch=window.fetch=async(input,init)=>{
-   init.signal?.throwIfAborted()
-   return fallback(input,init)
- }
- await assert.rejects(app.fetchCatalogPackageLabels(), { name: 'TimeoutError' })
- const products=await app.fetchCatalog()
- assert.equal(products.length,rows.length)
- assert.ok(products.every(row=>row.available_package_labels.length===0))
-})
 
 test('catalog and product ingredient reads require complete, unique facts for exactly the requested IDs', async () => {
  const [first, second] = rows

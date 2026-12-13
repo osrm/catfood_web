@@ -574,24 +574,28 @@ function desktopEnergyDifferences() {
   return energy.querySelectorAll('.compare-energy-difference').length
 }
 
-test('unknown primary and supplemental candidate sources suppress only their own energy differences', async () => {
+test('unknown energy sources suppress differences for the affected candidates or the entire current baseline', async () => {
   Object.assign(candidateRows[0], { observation_scope: 'unknown', variant_id: null })
   Object.assign(candidateRows[1], { supplemental_nutrition_fields: ['energy'], supplemental_observation_scope: null })
-  await renderSwitch()
-  await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+  const showGraphs = async () => {
+    await renderSwitch()
+    await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+  }
+  await showGraphs()
   assertReferenceEnergy(mobileCandidateMetric('열량'), '422 kcal/100g')
   await chooseCandidate(1)
   assertReferenceEnergy(mobileCandidateMetric('열량'), '422 kcal/100g')
   assert.equal(desktopEnergyDifferences(), candidates.length - 2)
-})
 
-test('unknown current source suppresses energy differences for every candidate', async () => {
+  await act(async () => root.unmount())
+  root = null
   currentNutritionScope = 'unknown'
-  await renderSwitch()
-  await act(async () => document.querySelector('.compare-nutrition-tools-mobile button').click())
+  await showGraphs()
+  await chooseCandidate(2)
   assertReferenceEnergy(mobileCurrentMetric('열량'), '370 kcal/100g')
   assert.equal(desktopEnergyDifferences(), 0)
 })
+
 
 function productFilter(url) {
   const ids = url.searchParams.get('p_product_ids')

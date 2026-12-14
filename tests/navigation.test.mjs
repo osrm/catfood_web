@@ -245,10 +245,25 @@ test('general comparison can copy a clean link with all selected products and no
   }
 })
 
-test('detail-only /foods/ entry returns to the unfiltered full catalog with the existing comparison selection', async () => {
+test('direct /foods/ detail starts SWITCH for the exact product and returns to the full catalog with comparison intact', async (t) => {
+  sessionStorage.clear()
+  t.after(() => sessionStorage.clear())
   const opened = products[2], previous = products[1]
   // /foods/<slug>/ rewrites its direct entry to this detail-only LOOKUP URL.
   await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&detail=' + opened.product_id + '&detailTab=ingredients&compare=' + previous.product_id)
+  assert.ok(document.title.includes(opened.canonical_name))
+  assert.equal(new URL(document.head.querySelector('link[rel="canonical"]').href).searchParams.get('detail'), opened.product_id)
+  await click('이 사료에서 후보 찾기')
+  await waitForUi(() => document.querySelector('.switch-sku-list'), 'inline package selection')
+  const started = app.readSwitchSession(sessionStorage)
+  assert.equal(started.currentProductId, opened.product_id)
+  assert.equal(started.variantSelection.kind, 'unselected', 'representative package is not a usage selection')
+  assert.equal(started.step, 'sku')
+  assert.equal(document.querySelector('.detail-stage'), null)
+  assert.equal(document.head.querySelector('link[rel="canonical"]'), null, 'product canonical must not remain on the current-food workspace')
+  await traverseHistory(() => window.history.back())
+  await waitForUi(() => document.querySelector('.detail-stage h1')?.textContent === opened.canonical_name, 'back returns to original exact detail')
+
   assert.equal(document.querySelector('#detail-tab-ingredients')?.getAttribute('aria-selected'), 'true')
   assert.equal(document.querySelector('.detail-return-action')?.textContent, '전체 사료 보기')
   assert.equal(document.querySelector('.detail-identity-actions button:last-child')?.textContent, '비교에 추가')
@@ -1152,25 +1167,6 @@ test('detail comparison at five products blocks a sixth and preserves edits and 
   await waitForUi(() => !document.querySelector('.detail-stage'), 'detail removal return')
   assert.deepEqual(selection(), ids.slice(0, 4))
   assert.equal(new URL(window.location.href).searchParams.get('q'), 'Product')
-})
-
-test('direct product detail starts an exact current-food search without a second product search', async () => {
-  sessionStorage.clear()
-  const chosen = products[7]
-  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&detail=${chosen.product_id}`)
-  assert.ok(document.title.includes(chosen.canonical_name))
-  assert.equal(new URL(document.head.querySelector('link[rel="canonical"]').href).searchParams.get('detail'), chosen.product_id)
-  await click('이 사료에서 후보 찾기')
-  await waitForUi(() => document.querySelector('.switch-sku-list'), 'inline package selection')
-  const state = app.readSwitchSession(sessionStorage)
-  assert.equal(state.currentProductId, chosen.product_id)
-  assert.equal(state.variantSelection.kind, 'unselected', 'representative package is not a usage selection')
-  assert.equal(state.step, 'sku')
-  assert.equal(document.querySelector('.detail-stage'), null)
-  assert.equal(document.head.querySelector('link[rel="canonical"]'), null, 'product canonical must not remain on the current-food workspace')
-  await traverseHistory(() => window.history.back())
-  await waitForUi(() => document.querySelector('.detail-stage h1')?.textContent === chosen.canonical_name, 'back returns to original exact detail')
-  sessionStorage.clear()
 })
 
 test('starting from another detail protects an existing search until explicit replacement', async () => {

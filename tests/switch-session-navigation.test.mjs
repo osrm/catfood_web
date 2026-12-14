@@ -2498,10 +2498,13 @@ test('after retaining a candidate the same control opens its exact existing reco
   assert.equal(session().detailProductId, candidateA.product_id)
 })
 
-test('retained candidate survives detail comparison edits, browser and explicit returns and current reselection until restart', async () => {
+test('retained candidate survives comparison edits and reselection but a late acknowledgement cannot undo restart', async () => {
+  const pending = Promise.withResolvers()
+  holdDecision = () => pending.promise
   await renderApp()
   await reachResultsWithConditions()
   await retainAFromDetail()
+  await waitForUi(() => decisions.length === 1, 'retained decision pending')
   const before = session()
   const original = structuredClone(journey().retained[0].context)
   assert.equal(journey().retained.filter(row => row.active).length, 1)
@@ -2529,6 +2532,14 @@ test('retained candidate survives detail comparison edits, browser and explicit 
   await click('처음부터 시작')
   assert.ok(document.querySelector('dialog[aria-label="새로 찾아볼까요?"]'))
   await click(exactButton('새로 찾기'))
+  await waitForUi(() => document.querySelector('.switch-find-search'), 'fresh journey mounted')
+  assert.equal(journey().retained.length, 0)
+  await act(async () => {
+    pending.resolve(Response.json({ status: 'recorded' }))
+    await pending.promise
+  })
+  assert.equal(session().currentProductId, null)
+  assert.equal(journey().outcome, null)
   assert.equal(journey().retained.length, 0)
   await remountApp()
   assert.equal(journey().retained.length, 0, 'old navigation cannot resurrect separate cleared records')
@@ -2873,19 +2884,6 @@ test('changed applied criteria mark retained snapshots as previous context witho
   assert.equal(document.querySelector('.journey-record-product-link'), null)
   assert.match(document.querySelector('.journey-records').textContent, /현재 공개 목록에는 없지만 당시 기록은 그대로/)
   assert.deepEqual(journey().retained[0].context, original)
-})
-
-test('a delayed decision acknowledgement cannot resurrect records after explicit new journey', async () => {
-  let release
-  holdDecision = () => new Promise((resolve) => { release = resolve })
-  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
-  await waitForUi(() => decisions.length === 1, 'retained decision pending')
-  await click('처음부터 시작'); await click(exactButton('새로 찾기'))
-  await waitForUi(() => document.querySelector('.switch-find-search'), 'fresh journey mounted')
-  await act(async () => { release(Response.json({ status: 'recorded' })); await new Promise((resolve) => setTimeout(resolve, 30)) })
-  assert.equal(journey().retained.length, 0)
-  assert.equal(journey().outcome, null)
-  assert.equal(session().currentProductId, null)
 })
 
 test('SWITCH inspector reads the full animal-source composition beside an advertised duck recipe', async () => {

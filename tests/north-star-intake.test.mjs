@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 after(async () => { globalThis.fetch = originalFetch; Date.now = originalNow; dom.window.close(); if (temp) await rm(temp, { recursive: true }) })
 
-test('V2 exact typed payload excludes free text and reconnects the original valid run', async () => {
+test('V2 sends only typed fields, reuses a valid run and rejects old actions after expiry', async () => {
   const run = await api.createDecisionSearchRun({ ...input(), memo: 'PRIVATE NOTE', query: 'PRIVATE QUERY' })
   assert.match(calls[0].url, /\/v2\/search-runs$/)
   assert.deepEqual(Object.keys(calls[0].body).sort(), ['client_run_id','session_id','parent_search_run_id','mode','current_product_id','current_variant_id','criteria_snapshot','candidate_count','initial_presented_product_ids','contract_version','notice_version','evaluation_version','run_origin'].sort())
@@ -44,19 +44,17 @@ test('V2 exact typed payload excludes free text and reconnects the original vali
   await api.recordExplicitDecision({ recordId: '946cb414-72ea-4c3a-8fa0-898a0c750965', revision: 1, previousRevision: 0, searchRunId: run, kind: 'candidate_retained', productId: 'product_84', note: 'PRIVATE NOTE', checkQuestions: {source:'PRIVATE SOURCE',items:['PRIVATE QUESTION']} })
   assert.deepEqual(Object.keys(calls[3].body).sort(), ['operation_id','record_id','revision','expected_previous_revision','search_run_id','session_id','kind','product_id'].sort())
   assert.doesNotMatch(JSON.stringify(calls), /PRIVATE/)
-})
 
-test('expiry creates a distinct restored run/session and never attaches old actions to it', async () => {
-  const old = await api.createDecisionSearchRun(input())
   const firstSession = calls[0].body.session_id
   Date.now = () => originalNow() + 25 * 60 * 60 * 1000
   const restored = await api.createDecisionSearchRun({ ...input(), runOrigin: 'restored' })
-  assert.notEqual(restored, old)
-  assert.notEqual(calls[1].body.session_id, firstSession)
-  assert.equal(calls[1].body.run_origin, 'restored')
+  assert.ok(restored)
+  assert.notEqual(restored, run)
+  assert.notEqual(calls.at(-1).body.session_id, firstSession)
+  assert.equal(calls.at(-1).body.run_origin, 'restored')
   const count = calls.length
-  assert.equal(await api.recordProductConsideration(old, 'product_1', 'detail_open'), false)
-  assert.equal(await api.recordExplicitDecision({ recordId: '93adae61-fbd8-4213-9b1d-03d0abf1d0f2', revision: 2, previousRevision: 1, searchRunId: old, kind: 'retained_candidate_removed', productId: 'product_1' }), false)
+  assert.equal(await api.recordProductConsideration(run, 'product_1', 'detail_open'), false)
+  assert.equal(await api.recordExplicitDecision({ recordId: '93adae61-fbd8-4213-9b1d-03d0abf1d0f2', revision: 2, previousRevision: 1, searchRunId: run, kind: 'retained_candidate_removed', productId: 'product_1' }), false)
   assert.equal(calls.length, count)
 })
 

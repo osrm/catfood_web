@@ -64,17 +64,6 @@ test('a full candidate label with named oils supplies verbatim examples without 
  assert.equal(explain({beforeSource,afterSource,sourceStatus:'error'}).ingredientLabelExample,undefined)
 })
 
-test('source failure never becomes missing raw text and partial supplemental material cannot fill source gaps',()=>{
- const failed=explain({sourceStatus:'error',beforeSource:questionSource('Fish Oil'),afterSource:questionSource('fish oil (herring)')})
- assert.deepEqual(failed.differences,[])
- assert.match(failed.unknowns.join(' '),/불러오지 못해/)
- assert.doesNotMatch(failed.unknowns.join(' '),/원료표 미확인/)
- const missing=explain({beforeSource:questionSource('Fish Oil'),afterSource:questionSource('',{ingredient_names:['Chicken'],supplemental_full_raw_text:'fish oil (herring)'})})
- assert.ok(missing.unknowns.some(line=>/후보: 원료표 자료가 없어/.test(line)))
- assert.doesNotMatch(JSON.stringify(missing),/herring/)
- const partial=explain({beforeSource:questionSource('Fish Oil'),afterSource:questionSource('fish oil (herring)',{completeness_status:'partial'})})
- assert.match(partial.unknowns.join(' '),/후보: 전체 원료 목록을 확인하지 못/)
-})
 
 test('source applicability and current package mismatch remain explicit before wording cautions',()=>{
  const result=explain({currentVariantId:'variant_current_1',beforeSource:questionSource('Fish Oil',{observation_scope:'variant',variant_id:'variant_current_3'}),afterSource:questionSource('fish oil (herring)',{market_code:'US',observation_scope:'formula'})})
@@ -95,12 +84,20 @@ test('an absent feature tag is not a proven improvement and allowed alternate ag
  assert.doesNotMatch(result.differences.join(' '),/소화/)
 })
 
-test('reviewed-not-found remains an evidence contrast and never becomes ingredient absence',()=>{
- const input={focus:'ingredients',current:explanationProduct({confirmed_present_ingredient_terms:['chicken']}),candidate:explanationProduct({reviewed_not_found_ingredient_terms:['chicken']}),conditions:[{source:'change',kind:'ingredientAvoid',value:'chicken',label:'닭'}]}
- const result=explain(input)
- assert.match(result.differences.join(' '),/현재 자료에서 확인.*확인 자료에 닭 표기 없음.*포함 여부를 알기 어려워요/)
- assert.doesNotMatch(JSON.stringify(result),/닭 없음|닭이 없/)
- const broad=explain({...input,afterSource:questionSource('Poultry meal',{product_id:input.candidate.product_id,is_manufacturer_source:true})})
+test('explicit avoidance priority preserves term order and distinguishes missing wording from absence across reading focuses',()=>{
+ const input={
+  current:explanationProduct({confirmed_present_ingredient_terms:['chicken']}),
+  candidate:explanationProduct({reviewed_not_found_ingredient_terms:['salmon','chicken']}),
+  conditions:[{source:'change',kind:'ingredientAvoid',value:'salmon',label:'연어'},{source:'change',kind:'ingredientAvoid',value:'chicken',label:'닭'}],
+  beforeSource:questionSource('fish oil (herring)'),afterSource:questionSource('Fish Oil'),
+ }
+ for(const focus of ['disclosure','ingredients','other','energy']){
+  const value=explain({...input,focus})
+  assert.match(value.differences[0],/^연어 포함 여부.*연어 표기 없음.*포함 여부를 알기 어려워요/,focus)
+  assert.match(value.differences[1],/^닭 포함 여부.*현재 자료에서 확인.*확인 자료에 닭 표기 없음.*포함 여부를 알기 어려워요/,focus)
+  assert.doesNotMatch(JSON.stringify(value),/닭 없음|닭이 없/)
+ }
+ const broad=explain({...input,focus:'ingredients',afterSource:questionSource('Poultry meal',{product_id:input.candidate.product_id,is_manufacturer_source:true})})
  assert.match(broad.unknowns[0],/^닭 포함 여부 · 제조사 원료표에 동물 종류 표시 없음 · ‘Poultry meal’ 표기$/)
  assert.ok(!broad.differences.some(line=>line.includes('닭 포함 여부')))
 })
@@ -117,7 +114,7 @@ test('compact cards answer an explicit ingredient avoidance before source and ba
  assert.match(document.querySelector('.is-unknowns').textContent,/Fish Oil.*세부 어종 미표기/)
 })
 
-test('unresolved selected ingredients precede general source cautions and stay unresolved after source failure',()=>{
+test('selected ingredients stay unresolved across failed, missing and partial sources',()=>{
  const input={focus:'ingredients',beforeSource:questionSource('fish oil (herring)'),afterSource:questionSource('Fish Oil',{market_code:'US'}),conditions:[{source:'change',kind:'ingredientAvoid',value:'salmon',label:'연어'}]}
  const value=explain(input)
  assert.match(value.unknowns[0],/^연어 포함 여부 · 현재 자료로는 포함 여부를 알기 어려워요/)
@@ -127,15 +124,12 @@ test('unresolved selected ingredients precede general source cautions and stay u
  assert.match(failed.unknowns[0],/^연어 포함 여부 · 현재 자료로는 포함 여부를 알기 어려워요/)
  assert.ok(failed.unknowns.some(line=>/불러오지 못해/.test(line)))
  assert.doesNotMatch(failed.unknowns.join(' '),/연어 없음|미확인.*확인 자료에 표기 없음|원료표 미확인/)
-})
-
-test('explicit avoidance priority is independent of optional reading focus and preserves selected-term order',()=>{
- const conditions=[{source:'change',kind:'ingredientAvoid',value:'salmon',label:'연어'},{source:'change',kind:'ingredientAvoid',value:'chicken',label:'닭'}]
- for(const focus of ['disclosure','ingredients','other','energy']){
-  const value=explain({focus,conditions,candidate:explanationProduct({reviewed_not_found_ingredient_terms:['salmon','chicken']}),beforeSource:questionSource('fish oil (herring)'),afterSource:questionSource('Fish Oil')})
-  assert.match(value.differences[0],/^연어 포함 여부.*연어 표기 없음.*포함 여부를 알기 어려워요/)
-  assert.match(value.differences[1],/^닭 포함 여부.*닭 표기 없음.*포함 여부를 알기 어려워요/)
- }
+ assert.deepEqual(failed.differences,[])
+ const missing=explain({beforeSource:questionSource('Fish Oil'),afterSource:questionSource('',{ingredient_names:['Chicken'],supplemental_full_raw_text:'fish oil (herring)'})})
+ assert.ok(missing.unknowns.some(line=>/후보: 원료표 자료가 없어/.test(line)))
+ assert.doesNotMatch(JSON.stringify(missing),/herring/)
+ const partial=explain({beforeSource:questionSource('Fish Oil'),afterSource:questionSource('fish oil (herring)',{completeness_status:'partial'})})
+ assert.match(partial.unknowns.join(' '),/후보: 전체 원료 목록을 확인하지 못/)
 })
 
 test('energy explanation requires comparable feed and its own source applicability, including supplemental fields',()=>{
@@ -171,15 +165,33 @@ test('focused source cards show literal foreign wording together with applicabil
  assert.match(document.body.textContent,/US 자료/)
 })
 
-test('confirmation questions ask about unspecified species without asserting absence or merging another formula',()=>{
- const questions=app.ingredientQuestions(questionSource('Peas, Fish Oil, Natural Flavor'),['연어'])
- assert.ok(questions.items.some(text=>/Fish Oil.*어종/.test(text)))
- assert.ok(questions.items.some(text=>/Natural Flavor.*구체적인 원료 구성/.test(text)))
+test('confirmation questions use the source scope, preserve uncertainty and separate unmatched formulas',()=>{
+ const full=questionSource('Peas, Fish Oil, Natural Flavor')
+ const questions=app.ingredientQuestions(full,['연어'])
+ assert.equal(app.ingredientSourceScope(full).label,'한국 자료 · 제품 자료')
+ assert.equal(app.ingredientSourceScope(full).needsCheck,false)
+ assert.ok(questions.items.some(text=>/‘Fish Oil’.*어종/.test(text)))
+ assert.ok(questions.items.some(text=>/‘Natural Flavor’.*구체적인 원료 구성/.test(text)))
  assert.ok(questions.items.some(text=>/연어.*포함 여부/.test(text)))
+ assert.ok(!questions.items.some(text=>text.includes('등 선택한 원료')))
  assert.equal(app.validIngredientQuestions(questions),true)
- const unresolved=app.ingredientQuestions(questionSource('Fish Oil',{market_code:'US',observation_scope:'formula'}),['연어'])
- assert.ok(unresolved.items.some(text=>/한국.*적용되나요/.test(text)))
- assert.ok(!unresolved.items.some(text=>/Fish Oil/.test(text)),'unmatched material does not become a claim about this product')
+
+ for(const market_code of ['KR','US']){
+  const unresolved={...full,market_code,observation_scope:'formula'}
+  const scope=app.ingredientSourceScope(unresolved)
+  assert.equal(scope.needsCheck,true)
+  if(market_code==='KR') assert.match(scope.label,/같은 배합인지 미확인/)
+  const pending=app.ingredientQuestions(unresolved,['연어'])
+  assert.ok(pending.items.some(text=>/한국.*적용되나요/.test(text)))
+  assert.ok(!pending.items.some(text=>text.includes('Fish Oil')))
+ }
+ const matched={...full,market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}
+ const scope=app.ingredientSourceScope(matched)
+ assert.equal(scope.needsCheck,false)
+ assert.match(scope.label,/US 자료.*국내 동일 배합 확인 자료/)
+ assert.ok(app.ingredientQuestions(matched).source.includes(scope.label))
+ assert.match(app.ingredientSourceScope({...full,observation_scope:'variant'}).label,/확인한 포장 기준/)
+ assert.equal(app.ingredientSourceScope({...full,observation_scope:'unknown'}).needsCheck,true)
  const partial=app.ingredientQuestions(questionSource('동물성 단백질원: 닭고기',{completeness_status:'summary'}))
  assert.ok(partial.items.some(text=>/전체 원료표/.test(text)))
  assert.ok(!partial.items.some(text=>/동물 종류/.test(text)))
@@ -189,108 +201,100 @@ test('confirmation questions ask about unspecified species without asserting abs
  assert.equal(app.validIngredientQuestions({source:'source',items:[' '.repeat(5)]}),false)
 })
 const emptyComposition = {protein:[],fats:[],eggsDairy:[],flavor:[]}
-test('ingredient composition preserves source roles and does not infer finer species', () => {
+const tunaOil = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
+
+test('ingredient composition distinguishes meat and oils in structured names and raw multilingual labels', () => {
  const cases = [
+  ['tuna oil', tunaOil, {protein:['닭'],fats:['참치']}],
+  ['raw tuna oil', tunaOil.join(', '), {protein:['닭'],fats:['참치']}],
+  ['raw meat and oil', '뼈를 발라낸 칠면조, 닭고기, 닭지방, 청어 밀, 연어 오일 등', {protein:['칠면조','닭','청어'],fats:['닭','연어']}],
+  ['tuna and oils', ['참치살 25%', '참치 유(0.05%)', '어유'], {protein:['참치'],fats:['참치','생선']}],
+  ['combined meat and oil', ['닭고기 및 참치유'], {protein:['닭'],fats:['참치']}],
+  ['tuna oil flavor', ['참치유 향료'], {flavor:['참치']}],
+  ['Japanese and Chinese generic species', ['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸'], {protein:['참치','가다랑어','생선','닭','가금류'],fats:['닭'],eggsDairy:['계란']}],
+  ['Japanese salmon', ['85% サーモン（サーモン生肉 73%、脱水サーモン 12%）'], {protein:['연어']}],
+  ['named fish', ['고등어 (Mackerel Meat) 71%'], {protein:['고등어']}],
   ['mixed source', ['육분(닭, 오리)','동물성유지(돼지, 닭, 오리)','유도단백질(닭, 칠면조)','천연향(닭간/생선)'], {protein:['닭','오리','칠면조'],fats:['닭','오리','돼지'],flavor:['닭','생선']}],
   ['oil and flavor are not meat', ['Salmon Oil','Natural Chicken Flavor','Dried Whole Egg'], {fats:['연어'],eggsDairy:['계란'],flavor:['닭']}],
   ['generic sources stay generic', ['Poultry meal','Fish meal','Animal Fat'], {protein:['가금류','생선'],fats:['동물성 지방']}],
   ['compound oil, eggshell and plant', ['생 통우럭(5%)','농어','명태유(5%)','가금 지방','계란껍질','Milk Thistle'], {protein:['우럭','농어'],fats:['폴락','가금류'],eggsDairy:['계란 껍데기']}],
  ]
  for (const [label, names, expected] of cases) {
-  assert.deepEqual(app.ingredientComposition(source(names)), {...emptyComposition,...expected}, label)
+  const row = Array.isArray(names) ? source(names) : source([], names)
+  assert.deepEqual(app.ingredientComposition(row), {...emptyComposition,...expected}, label)
  }
- assert.deepEqual(app.ingredientComposition(source(['고등어 (Mackerel Meat) 71%'])).protein, ['고등어'], 'named fish remains specific')
-})
-
-test('Korean tuna oil is an oil source in both structured names and original label text', () => {
-  const ingredients = ['닭고기 60%', '닭고기 육수 27%', '참치유 0.5%']
-  for (const row of [source(ingredients), source([], ingredients.join(', '))]) {
-    assert.deepEqual(app.ingredientComposition(row), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
-  }
-  const mixed = source(['참치살 25%', '참치 유(0.05%)', '어유'])
-  assert.deepEqual(app.ingredientComposition(mixed), { protein: ['참치'], fats: ['참치', '생선'], eggsDairy: [], flavor: [] })
-  assert.deepEqual(app.ingredientComposition(source(['닭고기 및 참치유'])), { protein: ['닭'], fats: ['참치'], eggsDairy: [], flavor: [] })
-  assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
-  assert.deepEqual(app.ingredientComposition(source(['참치유 향료'])), { protein: [], fats: [], eggsDairy: [], flavor: ['참치'] })
-})
-
-test('reads a Korean summary without splitting the species inside parentheses',()=>{
+ assert.deepEqual(app.ingredientComposition(source(['참치유래 단백질', '참치유 혼입될 수 있음'])).fats, [])
  assert.deepEqual(app.splitIngredientText('육분(닭, 오리), 닭지방; 천연향(닭간/생선) 등'),['육분(닭, 오리)','닭지방','천연향(닭간/생선) 등'])
- assert.deepEqual(app.ingredientComposition(source([],'뼈를 발라낸 칠면조, 닭고기, 닭지방, 청어 밀, 연어 오일 등')),{protein:['칠면조','닭','청어'],fats:['닭','연어'],eggsDairy:[],flavor:[]})
-})
-test('ingredient composition does not fill gaps with other labels, trace warnings or plants', () => {
  const row = {...source(['Chicken Meal', "Lamb’s quarters", 'May contain tuna', 'corn gluten']),supplemental_full_ingredient_names:['Salmon','Turkey']}
  assert.deepEqual(app.ingredientComposition(row), {...emptyComposition,protein:['닭']}, 'supplemental formula and trace species are ignored')
  assert.deepEqual(app.ingredientComposition(null), emptyComposition, 'no source available')
- assert.deepEqual(app.ingredientComposition(source(['Peas','Potatoes','Rosemary'])), emptyComposition, 'plant-only source')
 })
 
-test('literal Japanese and Chinese source words never narrow generic birds or fish',()=>{
- const result=app.ingredientComposition(source(['魚介類（カツオ、マグロ）','鶏肉','油脂類（鶏脂、大豆油）','乾燥全卵','禽肉及禽肉副產品','海洋魚類','蛋胺酸']))
- assert.deepEqual(result.protein,['참치','가다랑어','생선','닭','가금류']);assert.deepEqual(result.fats,['닭']);assert.deepEqual(result.eggsDairy,['계란'])
- assert.deepEqual(app.ingredientComposition(source(['85% サーモン（サーモン生肉 73%、脱水サーモン 12%）'])).protein,['연어'])
-})
-test('an untranslated or plant-only declaration remains a visible source excerpt, not an empty or absent claim',async()=>{
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientCompositionValue,{row:source(['Peas','Potatoes','Rosemary','Minerals'])})))
+test('plant-only ingredients keep the source excerpt without inventing animal sources', async () => {
+ const plants = source(['Peas','Potatoes','Rosemary','Minerals'])
+ assert.deepEqual(app.ingredientComposition(plants), emptyComposition)
+ root = createRoot(document.getElementById('root'))
+ await act(async () => root.render(createElement(app.IngredientCompositionValue, {row: plants})))
  assert.match(document.body.textContent,/원문 표기Peas · Potatoes · Rosemary …/)
  assert.doesNotMatch(document.body.textContent,/미확인|원료 없음|육류·어류/)
 })
-test('opened quick view shows original generic ingredient wording without extra fetch',async()=>{
- let calls=0
- globalThis.fetch=async()=>{calls++;return Response.json([{...source(['Chicken','Fish oil'],'닭고기, 어유'),completeness_status:'full'}])}
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_fixture'})))
- assert.equal(calls,1)
- assert.match(document.body.textContent,/확인한 원료표전체 원료표 확인/)
- assert.match(document.querySelector('.ingredient-disclosure').firstElementChild.textContent,/^어유세부 어종 미표기$/)
- assert.match(document.body.textContent,/한국 판매 제품과 같은 배합인지 미확인/)
+test('quick view keeps generic wording when switching from a full foreign label to a partial Korean label', async () => {
+ const full = { ...source(['Chicken','Fish oil'], '닭고기, 어유'), completeness_status: 'full' }
+ const partial = { ...full, product_id: 'product_partial', completeness_status: 'partial', market_code: 'KR' }
+ const requests = []
+ globalThis.fetch = async input => {
+  const ids = new URL(String(input)).searchParams.get('p_product_ids')
+  requests.push(ids)
+  return Response.json([ids.includes(partial.product_id) ? partial : full])
+ }
+ root = createRoot(document.getElementById('root'))
+ const show = async row => {
+  await act(async () => root.render(createElement(app.IngredientComposition, { productId: row.product_id })))
+  assert.match(document.querySelector('.ingredient-disclosure').firstElementChild.textContent, /^어유세부 어종 미표기$/)
+  return document.body.textContent
+ }
+ const first = await show(full)
+ assert.equal(requests.length, 1)
+ assert.match(first, /확인한 원료표전체 원료표 확인/)
+ assert.match(first, /한국 판매 제품과 같은 배합인지 미확인/)
+ const next = await show(partial)
+ assert.equal(requests.length, 2)
+ assert.match(next, /일부 원료표 확인/)
+ assert.match(next, /목록에 없는 원료도 포함될 수 있습니다/)
+ assert.match(next, /한국 자료/)
+ assert.doesNotMatch(next, /전체 원료표 확인/)
+ assert.match(app.ingredientDisclosureSummary(partial), /^일부 원료표 확인/)
 })
 
-test('an inspector ignores an old product response after switching to another product',async()=>{
- let oldResolve;const calls=[]
- globalThis.fetch=(url,options)=>{const u=new URL(url);calls.push({url:u,signal:options.signal});return calls.length===1?new Promise(resolve=>{oldResolve=resolve}):Promise.resolve(Response.json([{...source(['Turkey Meal']),product_id:'product_second'}]))}
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_first'})))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_second'})))
- assert.equal(calls[0].signal.aborted,true);assert.match(document.body.textContent,/칠면조/)
- await act(async()=>oldResolve(Response.json([{...source(['Salmon']),product_id:'product_first'}])))
- assert.doesNotMatch(document.body.textContent,/연어/);assert.match(document.body.textContent,/칠면조/)
- assert.ok(calls.every(x=>x.url.pathname.endsWith('/compare_product_ingredients_scoped')))
-})
-test('a failed reading stays a retryable load failure, not unknown or no ingredients',async()=>{
- let calls=0;globalThis.fetch=async()=>++calls===1?new Response('unavailable',{status:503}):Response.json([source(['Chicken'])])
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_fixture'})))
- assert.match(document.body.textContent,/불러오지 못했습니다/);assert.doesNotMatch(document.body.textContent,/미확인|없음/)
- await act(async()=>document.querySelector('button').click());assert.equal(calls,2);assert.match(document.body.textContent,/닭/)
+test('ingredient inspector retries the new product without accepting a stale response or implying absence', async () => {
+ const old = Promise.withResolvers()
+ const calls = []
+ globalThis.fetch = async (input, {signal}) => {
+  const url = new URL(input)
+  calls.push({url, signal})
+  if (calls.length === 1) return old.promise
+  if (calls.length === 2) return new Response('unavailable', {status:503})
+  return Response.json([{...source(['Turkey Meal']), product_id:'product_second'}])
+ }
+ root = createRoot(document.getElementById('root'))
+ const show = productId => act(async () => root.render(createElement(app.IngredientComposition, {productId})))
+ await show('product_first')
+ assert.match(document.body.textContent,/원재료 불러오는 중/)
+ await show('product_second')
+ assert.equal(calls[0].signal.aborted, true)
+ assert.equal(document.querySelector('button').textContent, '다시 시도')
+ assert.match(document.body.textContent, /불러오지 못했습니다/)
+ assert.doesNotMatch(document.body.textContent, /미확인|없음/)
+ await act(async () => document.querySelector('button').click())
+ assert.equal(calls.length, 3)
+ assert.equal(calls[1].url.href, calls[2].url.href)
+ assert.match(document.body.textContent, /칠면조/)
+ await act(async () => old.resolve(Response.json([{...source(['Salmon']), product_id:'product_first'}])))
+ assert.doesNotMatch(document.body.textContent, /연어|불러오지 못했습니다/)
+ assert.match(document.body.textContent, /칠면조/)
+ assert.ok(calls.every(x => x.url.pathname.endsWith('/compare_product_ingredients_scoped')))
 })
 
-test('disclosure reading names source wording without converting generic fish oil into species',()=>{
- const row={raw_text:'닭고기, 어유, 천연향료, 계란',completeness_status:'full'}
- const reading=app.ingredientDisclosureReading(row)
- assert.equal(reading.label,'세부 종류를 추가로 확인할 원료')
- assert.deepEqual(reading.examples,['어유','천연향료'])
- assert.match(reading.explanation,/세부 원료 종류를 임의로 추정하지/)
- assert.match(app.ingredientDisclosureSummary(row),/어유 — 세부 어종 미표기/)
- assert.match(app.ingredientDisclosureSummary(row),/천연향료 — 향료 세부 구성 미표기/)
-})
-
-test('source scope distinguishes country, package and current formula consistently with confirmation questions',()=>{
- const full=questionSource('Peas, Fish Oil')
- assert.equal(app.ingredientSourceScope(full).label,'한국 자료 · 제품 자료')
- assert.equal(app.ingredientSourceScope(full).needsCheck,false)
- const unresolved={...full,observation_scope:'formula'}
- assert.equal(app.ingredientSourceScope(unresolved).needsCheck,true,'Korean material alone does not establish a current formula')
- assert.match(app.ingredientSourceScope(unresolved).label,/같은 배합인지 미확인/)
- assert.ok(!app.ingredientQuestions(unresolved).items.some(item=>item.includes('Fish Oil')))
- const foreign={...full,market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}
- assert.equal(app.ingredientSourceScope(foreign).needsCheck,false)
- assert.match(app.ingredientSourceScope(foreign).label,/US 자료.*국내 동일 배합 확인 자료/)
- assert.match(app.ingredientQuestions(foreign).source,new RegExp(app.ingredientSourceScope(foreign).label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
- assert.match(app.ingredientSourceScope({...full,observation_scope:'variant'}).label,/확인한 포장 기준/)
- assert.equal(app.ingredientSourceScope({...full,observation_scope:'unknown'}).needsCheck,true)
-})
 test('full-label wording keeps generic ingredients literal and does not mistake named sources for gaps',()=>{
  const longPhrase='생선추출물('+'확인되지 않은 세부 구성 '.repeat(6)+')'
  const namedOilsAndFlavors='닭고기, 어유(정어리, 멸치), 연어 오일, 천연향료(닭간), 계란'
@@ -310,24 +314,17 @@ test('full-label wording keeps generic ingredients literal and does not mistake 
  const named=app.ingredientDisclosureReading({raw_text:namedOilsAndFlavors,completeness_status:'full'})
  assert.match(named.label,/원료표 세부 표기 안내/)
  assert.match(named.explanation,/모든 세부 원료가 확인됐거나 특정 원료가 없다는 뜻은 아닙니다/)
+ const genericLabel={raw_text:'닭고기, 어유, 천연향료, 계란',completeness_status:'full'}
+ const generic=app.ingredientDisclosureReading(genericLabel)
+ assert.deepEqual(generic.examples,['어유','천연향료'])
+ assert.equal(generic.label,'세부 종류를 추가로 확인할 원료')
+ assert.match(generic.explanation,/세부 원료 종류를 임의로 추정하지/)
+ const summary=app.ingredientDisclosureSummary(genericLabel)
+ assert.match(summary,/어유 — 세부 어종 미표기/)
+ assert.match(summary,/천연향료 — 향료 세부 구성 미표기/)
  const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
  assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })
-test('partial list coverage stays visible when a generic ingredient is also present',async()=>{
- let calls=0
- globalThis.fetch=async()=>{calls++;return Response.json([{...source(['Chicken','Fish oil'],'닭고기, 어유'),completeness_status:'partial',market_code:'KR'}])}
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientComposition,{productId:'product_fixture'})))
- const text=document.body.textContent
- assert.match(text,/일부 원료표 확인/)
- assert.match(text,/목록에 없는 원료도 포함될 수 있습니다/)
- assert.match(text,/어유.*세부 어종 미표기/)
- assert.match(text,/한국 자료/)
- assert.doesNotMatch(text,/전체 원료표 확인/)
- assert.match(app.ingredientDisclosureSummary({raw_text:'닭고기, 어유',completeness_status:'partial'}),/^일부 원료표 확인/)
- assert.equal(calls,1)
-})
-
 test('primary label coverage stays partial, unknown or missing despite supplementary text',()=>{
  const supplemental={raw_text:null,supplemental_full_raw_text:'닭고기, 연어'}
  const cases=[

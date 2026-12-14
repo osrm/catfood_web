@@ -51,16 +51,6 @@ async function withCopy(run) {
   }
 }
 
-test('late clipboard denial offers manual copy without moving focus back', async () => {
-  await withCopy(async ({ document, queue }) => {
-    const next = document.getElementById('next')
-    next.focus()
-    await act(async () => queue[0].reject(new Error('denied')))
-    assert.equal(document.activeElement === next, true)
-    assert.equal(document.querySelector('input').value, url)
-    assert.match(document.querySelector('[role="status"]').textContent, /직접 복사/)
-  })
-})
 
 test('copy prevents concurrent writes and retries after a denial with the full URL selected', async () => {
   await withCopy(async ({ copy, document, queue }) => {
@@ -81,6 +71,11 @@ test('copy prevents concurrent writes and retries after a denial with the full U
     assert.equal(document.querySelector('[role="status"]').textContent, '복사했습니다.')
     await act(() => copy.click())
     assert.equal(queue.length, 3, 'a successful copy still allows another copy')
-    await act(async () => queue[2].resolve())
+    const next = document.getElementById('next')
+    next.focus()
+    await act(async () => queue[2].reject(new Error('denied')))
+    assert.equal(document.activeElement === next, true)
+    assert.equal(document.querySelector('input').value, url)
+    assert.match(document.querySelector('[role="status"]').textContent, /직접 복사/)
   })
 })

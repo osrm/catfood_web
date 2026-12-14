@@ -2,9 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'vite'
 
-test('production entry defers comparison, product detail and SWITCH on home or search', async () => {
+test('production bundle excludes preview fixtures and defers comparison, product detail and SWITCH', async () => {
   const result = await build({ logLevel: 'silent', build: { write: false, reportCompressedSize: false } })
   const chunks = result.output.filter(item => item.type === 'chunk')
+  const modules = chunks.flatMap(chunk => Object.keys(chunk.modules))
+  assert.ok(modules.some(id => id.endsWith('/src/main.tsx')))
+  assert.equal(modules.some(id => /\/(demo-data|demo-preview|real-visual-preview|stress-preview)\.ts$/.test(id)), false)
   const entry = chunks.find(item => item.isEntry)
   const compare = chunks.find(item => Object.keys(item.modules).some(id => id.endsWith('/src/CompareView.tsx')))
   const detail = chunks.find(item => Object.keys(item.modules).some(id => id.endsWith('/src/ProductDetail.tsx')))

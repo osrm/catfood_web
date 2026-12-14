@@ -60,13 +60,6 @@ test('expiry creates a distinct restored run/session and never attaches old acti
   assert.equal(calls.length, count)
 })
 
-test('transient retry uses the same operation UUID and exact body', async () => {
-  const run = await api.createDecisionSearchRun(input())
-  let attempts = 0
-  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return ++attempts === 1 ? new Response('', { status: 503 }) : Response.json({ status: 'recorded' }) }
-  assert.equal(await api.recordExplicitDecision({ recordId: '946cb414-72ea-4c3a-8fa0-898a0c750965', revision: 1, previousRevision: 0, searchRunId: run, kind: 'candidate_retained', productId: 'product_1' }), true)
-  assert.deepEqual(calls[1].body, calls[2].body)
-})
 
 test('tab record context survives independent navigation and rejects malformed local identities', () => {
   const context = { selectionKey: 'old', current: { productId: 'current', brand: '현재 브랜드', name: '현재 이름' }, variantId: 'size-1', variantLabel: '1 kg', criteria: [criterion], labels: ['다른 브랜드'] }
@@ -95,9 +88,13 @@ test('tab record context survives independent navigation and rejects malformed l
 test('lost acknowledgement and a later function retry reuse the persisted operation identity', async () => {
   const run = await api.createDecisionSearchRun(input())
   const decision = { recordId: '74a5e9be-503c-4dcd-9a4f-c2d99ea35fc2', revision: 1, previousRevision: 0, searchRunId: run, kind: 'candidate_retained', productId: 'product_1' }
-  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); throw new Error('response lost') }
+  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) })
+    if (calls.length === 2) return new Response('', { status: 503 })
+    throw new Error('response lost') }
   assert.equal(await api.recordExplicitDecision(decision), false)
+  assert.equal(calls.length, 3, 'one automatic retry')
   const original = calls[1].body
+  assert.deepEqual(calls[2].body, original)
   globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return Response.json({ status: 'existing' }) }
   assert.equal(await api.recordExplicitDecision(decision), true)
   assert.deepEqual(calls.at(-1).body, original)

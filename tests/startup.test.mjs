@@ -58,6 +58,12 @@ test('module retry preserves the document, URL, history and local work while mak
     assert.equal(panel,document.getElementById('startup-panel'))
     timers.get(1)()
     assert.equal(retry.hidden,true,'a hanging module is not evaluated again without a new load failure')
+    assert.match(document.querySelector('#startup-message').textContent, /시간이 걸리고/)
+    document.dispatchEvent(new window.Event('catfood:ready'))
+    assert.equal(timers.size, 0)
+    document.querySelector('script[type="module"]').dispatchEvent(new window.Event('error'))
+    assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'status')
+    assert.equal(window.sessionStorage.getItem('catfood.switch-session.v1'), 'saved work')
   } finally {dom.window.close()}
 })
 
@@ -114,19 +120,6 @@ test('stylesheet-only failure holds the app until styles are retried in the same
   } finally { dom.window.close() }
 })
 
-test('slow start keeps a retry and readiness cancels startup guards without clearing stored work', () => {
-  const { dom, window, document, timers } = startup()
-  try {
-    window.sessionStorage.setItem('catfood.switch-session.v1', 'existing work')
-    timers.get(1)()
-    assert.match(document.querySelector('#startup-message').textContent, /시간이 걸리고/)
-    document.dispatchEvent(new window.Event('catfood:ready'))
-    assert.equal(timers.size, 0)
-    document.querySelector('script[type="module"]').dispatchEvent(new window.Event('error'))
-    assert.equal(document.querySelector('#startup-panel').getAttribute('role'), 'status')
-    assert.equal(window.sessionStorage.getItem('catfood.switch-session.v1'), 'existing work')
-  } finally { dom.window.close() }
-})
 
 test('a render failure leaves a reload screen and preserves navigation and saved work', async () => {
   const { build } = await import('vite')

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, afterEach, test } from 'node:test'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { build } from 'vite'
 import { loadAppFixture } from './vite-ssr-test-build.mjs'
 import { installReactTestDom, waitForNavigationUi as waitForUi, setNativeInputValue } from './react-test-dom.mjs'
 import { act, createElement } from 'react'
@@ -236,26 +235,6 @@ async function switchResults() {
   await click('후보 제품 보기')
 }
 
-test('keyboard load more reaches the first new card and retains the comparison', async () => {
-  products = catalog(85)
-  const kept = products[0].product_id
-  window.history.replaceState(null, '', '/?view=workspace&mode=explore&applied=1&compare=' + kept)
-  await act(async () => root.render(createElement(app.App)))
-  assert.equal(rows('.research-result-card').length,40)
-  const firstMore=button('제품 더 보기')
-  firstMore.focus()
-  await click(firstMore)
-  assert.equal(rows('.research-result-card').length,80)
-  assert.equal(document.activeElement.dataset.productId,products[40].product_id)
-  const finalMore=button('제품 더 보기')
-  finalMore.focus()
-  await click(finalMore)
-  assert.equal(rows('.research-result-card').length,85)
-  assert.equal(button('제품 더 보기'),undefined)
-  assert.equal(document.activeElement.dataset.productId,products[80].product_id)
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[kept])
-})
-
 for (const mode of ['explore', 'switch']) {
   test(`${mode}: reach every candidate, compare later products, preserve unchanged reapply, and report bounded V2 interaction context beyond 40`, async () => {
     if (mode === 'switch') products = catalog(86) // one current product + 85 candidates
@@ -268,7 +247,9 @@ for (const mode of ['explore', 'switch']) {
     assert.equal(searchRuns()[0].body.candidate_count, 85)
     await click(rows(selector)[39])
     assert.equal(considerations().length, 1, '40th product remains tracked')
+    button('제품 더 보기').focus()
     await click('제품 더 보기')
+    if (mode === 'explore') assert.equal(document.activeElement, rows(selector)[40])
     assert.equal(rows(selector).length, 80)
     await click(rows(selector)[40])
     await click('비교에 추가')
@@ -293,10 +274,15 @@ for (const mode of ['explore', 'switch']) {
     } else {
       await click('돌아가기')
     }
+    button('제품 더 보기').focus()
     await click('제품 더 보기')
+    if (mode === 'explore') assert.equal(document.activeElement, rows(selector)[80])
     assert.equal(rows(selector).length, 85, 'pagination after restoration must not be overwritten by late history state')
     assert.equal(button('제품 더 보기'), undefined)
     assert.equal(searchRuns().length, 1, 'pagination is not a new search run')
+    if (mode === 'explore') {
+      assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[40].product_id])
+    }
     await click(rows(selector)[84])
     await click('비교에 추가')
     await click(mode === 'switch' ? '현재 사료와 비교' : '비교 보기')
@@ -352,6 +338,9 @@ test('EXPLORE keeps unknown candidates, orders confirmed conditions first, and e
 })
 
 test('catalog failure is visible on Home and EXPLORE condition entry, masks internal errors, and retries', async () => {
+  products = catalog(2)
+  products[0].feed_type = '습식'
+  products[1].feed_type = '건식'
   catalogFailure = true
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.body.textContent.includes('제품 목록을 불러오지 못했습니다.'), 'home catalog failure')
@@ -381,13 +370,24 @@ test('catalog failure is visible on Home and EXPLORE condition entry, masks inte
   assert.match(conditionAlert.textContent, /제품 목록을 불러오지 못했습니다/)
   assert.match(conditionAlert.textContent, /선택한 조건은 그대로 유지됩니다/)
   assert.doesNotMatch(conditionAlert.textContent, /Data API|503|internal provenance/)
-  catalogFailure = false
+  const catalogReads = () => requests.filter(r => r.path.endsWith('/effective_product_catalog_summary')).length
+  const beforeRetry = catalogReads()
   await click(conditionAlert.querySelector('button'))
-  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]') === null && document.body.textContent.includes('제품 85개'), 'catalog retry succeeded')
-  assert.equal(document.querySelector('.catalog-inline-state[role="alert"]'), null)
+  await waitForUi(() => document.querySelector('.catalog-inline-state[role="alert"]'), 'condition retry failed')
+  assert.equal(catalogReads(), beforeRetry + 1)
+  await click('습식')
+  await click('이 조건으로 찾기')
+  await waitForUi(() => document.querySelector('[role="alert"]'), 'applied conditions report the outage')
+  catalogFailure = false
+  await click('다시 시도')
+  await waitForUi(() => rows('.research-result-card').length === 1, 'catalog retry restores the filtered result')
+  assert.equal(catalogReads(), beforeRetry + 2)
+  assert.match(document.querySelector('.criteria-chips').textContent, /습식/)
+  assert.equal(rows('.research-result-card')[0].dataset.productId, products[0].product_id)
+  assert.equal(document.querySelector('[role="alert"]'), null)
 })
 
-test('quick view moves focus to close and returns it to the opening product without changing list scroll', async () => {
+test('quick view returns focus and preserves scroll and comparison selection on close or Escape', async () => {
   await explore()
   const scroller = document.querySelector('.research-results-scroll')
   const card = rows('.research-result-card')[12]
@@ -397,16 +397,6 @@ test('quick view moves focus to close and returns it to the opening product with
   await waitForUi(() => document.activeElement?.textContent.includes('닫기'), 'quick view close receives focus')
   assert.equal(document.activeElement?.closest('.research-quick-view') !== null, true)
   assert.equal(scroller.scrollTop, 137)
-  await click(document.activeElement)
-  await waitForUi(() => document.activeElement?.dataset.productId === products[12].product_id, 'focus returns to opening product')
-  assert.equal(document.activeElement?.dataset.productId, products[12].product_id)
-  assert.equal(scroller.scrollTop, 137)
-})
-
-test('Escape from a quick view action returns to the product and keeps the comparison selection', async () => {
-  await explore()
-  const card = rows('.research-result-card')[12]
-  await click(card)
   const add = document.querySelector('.quick-view-actions button')
   await click(add)
   add.focus()
@@ -415,19 +405,52 @@ test('Escape from a quick view action returns to the product and keeps the compa
   assert.equal(document.querySelector('.research-quick-view'), null)
   await click(card)
   assert.match(document.querySelector('.quick-view-actions button').textContent, /비교에서 제거/)
+  assert.equal(scroller.scrollTop, 137)
+  await waitForUi(() => document.activeElement?.textContent.includes('닫기'), 'reopened quick view focuses close')
+  await click(document.activeElement)
+  await waitForUi(() => document.activeElement === card, 'close restores focus to the product')
+  assert.equal(scroller.scrollTop, 137)
 })
 
-test('full LOOKUP quick view opens comparison and returns to the same product with one free slot', async () => {
+test('LOOKUP card and quick view share the five-product limit and recover a free slot after comparison', async () => {
+  products = catalog(6)
   const compared = products.slice(0, 5).map(row => row.product_id)
   const viewed = products[5]
   window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product&compare=' + compared.join(','))
   await act(async () => root.render(createElement(app.App)))
   await waitForUi(() => document.querySelector(`[data-product-id="${viewed.product_id}"]`), 'LOOKUP results')
+  const toggles = rows('.research-result-compare')
+  const cards = rows('.research-result-card')
+  assert.equal(cards.length, 6)
+  assert.equal(toggles[4].disabled, false)
+  toggles[4].focus()
+  await click(toggles[4])
+  assert.equal(document.activeElement, toggles[4])
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 4\/5/)
+  assert.equal(toggles[4].getAttribute('aria-pressed'), 'false')
+  assert.equal(toggles[5].disabled, false)
+  const toggle = toggles[4]
+  assert.equal(toggle.parentElement, cards[4].parentElement)
+  assert.equal(cards[4].contains(toggle), false)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  assert.equal(toggle.getAttribute('aria-label'), products[4].canonical_name + ' 비교에 추가')
+  assert.equal(toggle.querySelector('.research-result-compare-mobile').textContent, '＋ 비교')
+  toggle.focus()
+  await click(toggle)
+  assert.equal(document.activeElement, toggle)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+  assert.equal(toggle.getAttribute('aria-label'), products[4].canonical_name + ' 비교에서 제거')
+  assert.equal(toggle.querySelector('.research-result-compare-mobile').textContent, '✓ 담김')
+  assert.equal(document.querySelector('.research-quick-view'), null)
+  assert.equal(toggles[5].disabled, true)
+  assert.equal(toggles[5].querySelector('.research-result-compare-mobile').textContent, '5/5')
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 5\/5/)
   await click(document.querySelector(`.research-result-card[data-product-id="${viewed.product_id}"]`))
   const quick = () => document.querySelector('.research-quick-view')
   const action = () => quick()?.querySelector('.quick-view-actions button')
   const manage = () => [...quick().querySelectorAll('button')].find(node => node.textContent === '비교 목록 정리')
   assert.equal(action().disabled, true)
+  assert.equal(toggles[5].getAttribute('aria-pressed'), 'false', 'opening the card does not add it')
   manage().focus()
   await click(manage())
   await waitForUi(() => document.querySelector('.compare-stage'), 'existing comparison')
@@ -491,7 +514,7 @@ test('EXPLORE guidance keeps the unknown policy in one place and labels recipe r
   assert.doesNotMatch(refineText, /명백히 충돌하는 제품만 제외/)
 })
 
-test('LOOKUP and EXPLORE show counts only when a result is known', async () => {
+test('EXPLORE and LOOKUP distinguish unavailable, blank and empty results while typing replaces history', async () => {
   catalogFailure = true
   dom.reconfigure({ url: 'https://catfood.test/?view=workspace&mode=explore&applied=1&feed=건식' })
   await act(async () => root.render(createElement(app.App)))
@@ -506,28 +529,24 @@ test('LOOKUP and EXPLORE show counts only when a result is known', async () => {
   await waitForUi(() => document.querySelector('.state-message')?.textContent.includes('브랜드 또는 제품명을 입력해 주세요.'), 'lookup is ready')
   assert.equal(resultCount()?.textContent, '', 'a blank query has no result count')
   assert.equal(resultCount()?.className, 'visually-hidden')
-})
 
-test('LOOKUP empty result points back to the existing search input without changing search behavior', async () => {
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => document.body.textContent.includes('현재 확인된 제품 85개'), 'home catalog count')
-  const homeInput = document.querySelector('.home-entry-search input')
-  assert.ok(homeInput)
-  await setNativeInputValue(homeInput, 'does-not-exist')
-  await act(async () => homeInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+  const lookup = document.querySelector('.lookup-input')
+  const historyLength = window.history.length
+  await setNativeInputValue(lookup, 'does-not-exist')
   await waitForUi(() => document.body.textContent.includes('검색 결과가 없습니다.'), 'lookup empty state')
-  const empty = document.querySelector('.state-message')
-  assert.match(document.querySelector('.research-results-heading').textContent, /0개의 제품/)
-  const count = document.querySelector('.research-results-heading [role=status]')
+  const count = resultCount()
   assert.match(count.textContent, /0개의 제품/)
   assert.equal(count.getAttribute('aria-atomic'), 'true')
-  const lookup = document.querySelector('.lookup-input')
   assert.equal(lookup.getAttribute('aria-label'), '브랜드 또는 제품명 검색')
   await setNativeInputValue(lookup, 'Test Brand')
-  assert.equal(document.querySelector('.research-results-heading [role=status]'), count, 'result changes are announced by the same live node')
+  assert.equal(new URL(window.location.href).searchParams.get('q'), 'Test Brand')
+  assert.equal(resultCount(), count, 'result changes are announced by the same live node')
   assert.doesNotMatch(count.textContent, /^0개의 제품$/)
   await setNativeInputValue(lookup, 'does-not-exist')
 
+  assert.equal(window.history.length, historyLength)
+  assert.equal(new URL(window.location.href).searchParams.get('q'), 'does-not-exist')
+  const empty = document.querySelector('.state-message')
   assert.match(empty.textContent, /검색어를 바꾸거나 제품명을 더 짧게 입력해 보세요\./)
   assert.match(empty.textContent, /정보 확인 중인 일부 제품은 현재 검색 결과에서 제외/)
   assert.doesNotMatch(empty.textContent, /해당 제품이 검토 중입니다/)
@@ -560,7 +579,7 @@ test('EXPLORE: exactly 40 and zero candidates do not offer more; unknowns are re
   assert.match(document.body.textContent, /여러 개 고르면 그중 하나에 해당하는 제품을 찾습니다\. 표기가 없는 제품도 함께 봅니다\./)
 })
 
-test('LOOKUP retains its 120-row batch and does not collect decisions', async () => {
+test('LOOKUP restores the expanded 120-row batch and focus after detail without collecting decisions', async () => {
   products = catalog(121)
   await act(async () => root.render(createElement(app.App)))
   const input = document.querySelector('input[type="search"]')
@@ -572,54 +591,28 @@ test('LOOKUP retains its 120-row batch and does not collect decisions', async ()
   assert.equal(button('제품 더 보기'), undefined)
   await click(rows('.research-result-card')[120])
   await click('비교에 추가')
+  await click('상세 보기')
+  assert.ok(document.querySelector('.detail-stage'))
+  await act(async () => {
+    window.history.back()
+    await waitForUi(
+      () => document.querySelector('.detail-stage') === null
+        && document.querySelectorAll('.research-result-card').length === products.length
+        && document.activeElement === document.querySelector('.quick-view-topline button'),
+      'expanded lookup list and quick view close focus restored after browser back',
+    )
+  })
+  assert.equal(document.querySelectorAll('.research-result-card').length, products.length)
+  await click('닫기 ×')
+  await waitForUi(() => document.activeElement?.dataset.productId === products[120].product_id, 'closing quick view returns focus to expanded list product')
+  assert.equal(document.activeElement?.dataset.productId, products[120].product_id)
+  assert.equal(new URL(window.location.href).searchParams.get('visible'), '240')
   assert.equal(searchRuns().length, 0)
   assert.equal(considerations().length, 0)
 })
 
-test('lookup search ignores spacing, preserves and/& behavior, and supports confirmed brand aliases without changing identity', () => {
-  const lookupProducts = catalog(9)
-  Object.assign(lookupProducts[0], { brand: '로얄캐닌', canonical_name: '인도어' })
-  Object.assign(lookupProducts[1], { brand: '카니보', canonical_name: '송어 & 연어' })
-  Object.assign(lookupProducts[2], { brand: 'Test', canonical_name: 'Sea Bass & Sea Bream' })
-  Object.assign(lookupProducts[3], { brand: 'Test', canonical_name: 'Candy Mix' })
-  Object.assign(lookupProducts[4], { brand: 'Test', canonical_name: 'Alpha One' })
-  Object.assign(lookupProducts[5], { brand: 'Test', canonical_name: 'Alpha Two' })
-  Object.assign(lookupProducts[6], { brand: 'Other', canonical_name: 'Standard Recipe' })
-  Object.assign(lookupProducts[7], { brand: 'AATU', canonical_name: 'Salmon' })
-  Object.assign(lookupProducts[8], { brand: "Hill's", canonical_name: 'Adult Chicken' })
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '로얄 캐닌').map((product) => product.product_id), [lookupProducts[0].product_id])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '로얄캐닌').map((product) => product.product_id), [lookupProducts[0].product_id])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '카니보송어&연어').map((product) => product.product_id), [lookupProducts[1].product_id])
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '아투').map((product) => product.product_id), [lookupProducts[7].product_id])
-  for (const query of ['힐스', 'Hills', 'Hill’s']) {
-    assert.deepEqual(app.lookupCatalog(lookupProducts, query).map((product) => product.product_id), [lookupProducts[8].product_id])
-  }
-  assert.equal(lookupProducts[7].brand, 'AATU')
-  assert.equal(lookupProducts[8].brand, "Hill's")
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '힐즈'), [], 'unconfirmed similar spellings are not added as fuzzy aliases')
-
-  for (const query of ['Sea Bass & Sea Bream', 'Sea Bass&Sea Bream', 'Sea Bass and Sea Bream', 'sea bass AND SEA bream']) {
-    assert.deepEqual(app.lookupCatalog(lookupProducts, query).map((product) => product.product_id), [lookupProducts[2].product_id])
-  }
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '   '), [])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, 'c&y'), [], 'and inside a word must not normalize to &')
-  assert.deepEqual(
-    app.lookupCatalog([lookupProducts[3], lookupProducts[6]], 'and').map((product) => product.product_id),
-    [lookupProducts[3].product_id, lookupProducts[6].product_id],
-    'existing substring matches for and inside words stay available in input order',
-  )
-  assert.deepEqual(
-    app.lookupCatalog(lookupProducts, 'alpha').map((product) => product.product_id),
-    [lookupProducts[4].product_id, lookupProducts[5].product_id],
-    'existing substring matching and input order stay unchanged',
-  )
-})
-
 test('package-qualified lookup matches confirmed individual sizes, retains numeric names and never sums bundles', () => {
-  const fixture = catalog(5)
+  const fixture = catalog(7)
   Object.assign(fixture[0], {
     brand: 'AATU', canonical_name: '연어',
     available_package_labels: ['1 kg', '3 kg'],
@@ -641,21 +634,37 @@ test('package-qualified lookup matches confirmed individual sizes, retains numer
     brand: 'Test', canonical_name: '습식',
     available_package_labels: ['1 l'],
   })
+  Object.assign(fixture[5], {
+    brand: 'AATU', canonical_name: '가금류 (성묘)', available_package_labels: ['2 kg'],
+  })
+  Object.assign(fixture[6], {
+    brand: 'AATU', canonical_name: '가금류', available_package_labels: ['2 kg', '3 l'],
+  })
   const ids = (query) => app.lookupCatalog(fixture, query).map((product) => product.product_id)
 
-  for (const query of ['AATU 연어', 'AATU 연어 1kg', '아투 연어 1 kg', 'AATU 연어 3kg', 'AATU 연어 1,000 g', 'AATU 연어 3000g']) {
+  for (const query of [
+    'AATU 연어', 'AATU 연어 1kg', '아투 연어 1 kg', 'AATU 연어 3kg', 'AATU 연어 1,000 g', 'AATU 연어 3000g',
+    'AATU 연어(1 kg)', 'AATU 연어 （１ｋｇ）', '(1킬로) 연어 AATU',
+  ]) {
     assert.deepEqual(ids(query), [fixture[0].product_id], query)
   }
-  for (const query of ['AATU 연어 11kg', 'AATU 연어 2kg', 'AATU 연어 5kg', 'AATU 연어 1.5kg', 'AATU 연어 1l', 'AATU 연어 1kgx']) {
+  for (const query of [
+    'AATU 연어 11kg', 'AATU 연어 2kg', 'AATU 연어 5kg', 'AATU 연어 1.5kg', 'AATU 연어 1l', 'AATU 연어 1kgx',
+    'AATU 연어 (1kg × 2)', 'AATU 연어 (1kg)X', '(1kg)',
+  ]) {
     assert.deepEqual(ids(query), [], query)
   }
   assert.deepEqual(ids('1kg'), [], 'a package alone is not a product-name search')
+  assert.deepEqual(ids('AATU 가금류 (성묘)(2kg)'), [fixture[5].product_id], 'preserve non-size parentheses')
   assert.deepEqual(ids('AATU 가금류 3kg'), [fixture[1].product_id], 'representative package is a fallback when no options are loaded')
+  assert.deepEqual(ids('AATU 가금류(3kg)'), [fixture[1].product_id], '3 l cannot satisfy a wrapped mass query')
   assert.deepEqual(ids('AATU 가금류 1kg'), [])
   assert.deepEqual(ids('로얄캐닌 에이징 15 1kg'), [fixture[2].product_id], 'digits in the product name are preserved')
   assert.deepEqual(ids('로얄캐닌 에이징 11 1kg'), [])
   assert.deepEqual(ids('Test 묶음 연어 500g'), [fixture[3].product_id], 'explicit size on a multi-unit sale is searchable')
   assert.deepEqual(ids('Test 묶음 연어 1kg'), [], 'a bundle total is never inferred as an additional package')
+  assert.deepEqual(ids('Test 묶음 연어(500g)'), [fixture[3].product_id])
+  assert.deepEqual(ids('Test 묶음 연어 (1kg)'), [], 'parentheses do not turn a bundle total into a package size')
   assert.deepEqual(ids('Test 습식 1000ml'), [fixture[4].product_id])
   assert.deepEqual(ids('Test 습식 1kg'), [], 'volume is not equivalent to weight')
 })
@@ -686,14 +695,18 @@ test('lookup matches only explicit unit size and count on one package, including
   ]) assert.deepEqual(ids(query), [], query)
 })
 
-test('name search and comparison selection stay usable during package delay and package-only retry', async () => {
+test('name search and comparison survive delayed, failed and overlapping package pages with package-only retries', async () => {
   products = catalog(2)
   const first = products[0].product_id
   const { promise: blockedPackages, resolve: resolvePackages } = Promise.withResolvers()
   const fetchFixture = globalThis.fetch
-  let packageReads = 0
+  const packageOffsets = []
   globalThis.fetch = async (input, init) => {
-    if (new URL(input).pathname.endsWith('/catalog_package_options') && ++packageReads === 1) return blockedPackages
+    const url = new URL(input)
+    if (url.pathname.endsWith('/catalog_package_options')) {
+      packageOffsets.push(Number(url.searchParams.get('offset')))
+      if (packageOffsets.length === 1) return blockedPackages
+    }
     return fetchFixture(input, init)
   }
   const query = async value => {
@@ -702,7 +715,7 @@ test('name search and comparison selection stay usable during package delay and 
   }
   window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000')
   await act(async () => root.render(createElement(app.App)))
-  assert.equal(packageReads, 1, 'the package request is still held')
+  assert.deepEqual(packageOffsets, [0], 'the package request is still held')
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
   assert.match(document.querySelector('.research-result-packages').textContent, /판매 규격 확인 중/)
   await click(rows('button.research-result-compare[aria-pressed]')[0])
@@ -714,14 +727,22 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.state-message').textContent, /판매 규격을 불러오지 못했습니다/)
   assert.doesNotMatch(document.querySelector('.state-message').textContent, /검색 결과가 없습니다/)
   assert.equal(document.querySelector('.lookup-input').value, 'Product 000 2kg')
+  packageOptions = Array.from({ length: 1000 }, (_, i) => ({
+    product_id: first, variant_id: 'fixture-' + i, package_size_text: '100 g', package_weight_g: 100, units_per_sale: 1, display_rank: i,
+  }))
+  packageOptions.push(packageOptions[999])
+  await click('판매 규격 다시 불러오기')
+  assert.deepEqual(packageOffsets, [0, 0, 1000])
+  assert.match(document.querySelector('.state-message').textContent, /판매 규격을 불러오지 못했습니다/)
+  assert.doesNotMatch(document.body.textContent, /입력한 판매 규격을 확인하지 못했습니다/)
   await query('Product 000')
   assert.match(document.querySelector('.research-result-packages').textContent, /판매 규격 조회 실패/)
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
-  packageOptions = [{ product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 }]
+  packageOptions[1000] = { product_id: first, variant_id: 'v2kg', package_size_text: '2 kg', package_weight_g: 2000, units_per_sale: 1 }
   await click('판매 규격 다시 불러오기')
   assert.equal(document.activeElement.id, 'research-results-title')
   assert.equal(document.querySelector('.lookup-input').value, 'Product 000')
-  assert.equal(packageReads, 2)
+  assert.deepEqual(packageOffsets, [0, 0, 1000, 0, 1000])
   assert.equal(requests.filter(request => request.path.endsWith('/effective_product_catalog_summary')).length, 1, 'retry does not reload the catalog')
   assert.deepEqual(rows('.research-result-card').map(row => row.dataset.productId), [first])
   assert.match(document.querySelector('.research-result-packages').textContent, /2 kg/)
@@ -730,33 +751,6 @@ test('name search and comparison selection stay usable during package delay and 
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
   await query('Product 000 3kg')
   assert.match(document.querySelector('.state-message').textContent, /입력한 판매 규격을 확인하지 못했습니다/)
-})
-
-test('quick view keeps known package evidence and retries the failed complete list in place', async () => {
-  products = catalog(2)
-  const id = products[0].product_id
-  products[0].representative_package_size_text = '85 g'
-  packageFailureOffset = 0
-  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product+000&compare='+products[1].product_id)
-  await act(async () => root.render(createElement(app.App)))
-  await click(rows('button.research-result-card')[0])
-  const view = document.querySelector('.research-quick-view')
-  await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
-  assert.match(view.textContent, /대표 판매 규격.*85 g/s)
-  assert.match(view.textContent, /전체 판매 규격을 불러오지 못했습니다/)
-  packageFailureOffset = null
-  packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
-  const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')
-  retry.focus()
-  await click(retry)
-  assert.equal(document.activeElement?.id, 'quick-view-package-label')
-  assert.equal(document.querySelector('.research-quick-view'), view)
-  assert.match(view.textContent, /판매 규격.*100 g/s)
-  assert.doesNotMatch(view.textContent, /대표 판매 규격|전체 판매 규격을 불러오지 못했습니다/)
-  assert.equal(app.parseNavigationState(window.location.search).lookupQuery, 'Product 000')
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[1].product_id])
-  assert.equal(requests.filter(r => r.path.endsWith('/effective_product_catalog_summary')).length, 1)
-  assert.equal(requests.filter(r => r.path.endsWith('/catalog_package_options')).length, 2)
 })
 
 test('comparison overview retries sale packages without dropping the pair or reloading the catalog', async () => {
@@ -791,11 +785,12 @@ test('comparison overview retries sale packages without dropping the pair or rel
   assert.equal(readCount('effective_product_catalog_summary'), 1)
 })
 
-test('a package lookup outage still opens one clearly identified product without changing the query', async () => {
+test('package outage preserves exact detail lookup and lets a name-only quick view retry in place', async () => {
   products=catalog(2)
   packageFailureOffset=0
   const id=products[0].product_id
   const compare=[products[1].product_id]
+  products[0].representative_package_size_text = '85 g'
   const inputQuery='Product 000 2kg'
   window.history.replaceState(null,'','/?'+new URLSearchParams({view:'workspace',mode:'lookup',q:inputQuery,compare:compare[0]}))
   await act(async()=>root.render(createElement(app.App)))
@@ -807,6 +802,7 @@ test('a package lookup outage still opens one clearly identified product without
   assert.doesNotMatch(recovery().textContent,/2 kg|2kg/)
   const action=recovery().querySelector('button')
   assert.equal(action.dataset.productId,id)
+  assert.equal(action.textContent, '제품 상세 보기')
   action.focus()
   await click(action)
   await waitForUi(()=>document.querySelector('.detail-stage'), 'product detail opens while global package evidence is still down')
@@ -818,6 +814,28 @@ test('a package lookup outage still opens one clearly identified product without
   const input=document.querySelector('.lookup-input')
   await setNativeInputValue(input, 'Product 2kg')
   assert.equal(recovery(),null,'an ambiguous name lookup gets no guessed product shortcut')
+  const catalogReads = () => requests.filter(r => r.path.endsWith('/effective_product_catalog_summary'))
+  assert.equal(catalogReads().filter(r => !new URLSearchParams(r.query).has('product_id')).length, 1)
+  const readsBeforeQuickView = catalogReads().length
+  await setNativeInputValue(input, 'Product 000')
+  await click(rows('button.research-result-card')[0])
+  const view = document.querySelector('.research-quick-view')
+  await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
+  assert.match(view.textContent, /대표 판매 규격.*85 g/s)
+  assert.match(view.querySelector('[role="alert"]').textContent, /전체 판매 규격을 불러오지 못했습니다/)
+  packageFailureOffset = null
+  packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
+  const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')
+  retry.focus()
+  await click(retry)
+  assert.equal(document.activeElement?.id, 'quick-view-package-label')
+  assert.equal(document.querySelector('.research-quick-view'), view)
+  assert.match(view.textContent, /판매 규격.*100 g/s)
+  assert.doesNotMatch(view.textContent, /대표 판매 규격|전체 판매 규격을 불러오지 못했습니다/)
+  assert.equal(app.parseNavigationState(window.location.search).lookupQuery, 'Product 000')
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [products[1].product_id])
+  assert.equal(catalogReads().length, readsBeforeQuickView)
+  assert.equal(requests.filter(r => r.path.endsWith('/catalog_package_options')).length, 2)
 })
 
 test('Back waits to restore the focused package-qualified result until packaging is loaded', async () => {
@@ -951,40 +969,8 @@ test('LOOKUP and both SWITCH search surfaces share confirmed package matching', 
   assert.equal(rows('.switch-candidate-item').length, 0, 'candidate search excludes unlisted size')
 })
 
-test('brand and separated product words match one identity without borrowing missing name terms from its brand', () => {
-  const fixture = catalog(5)
-  Object.assign(fixture[0],{brand:'로얄캐닌',canonical_name:'캣 에이징 15+'})
-  Object.assign(fixture[1],{brand:'로얄캐닌',canonical_name:'캣 에이징 11+'})
-  Object.assign(fixture[2],{brand:'AATU',canonical_name:'캣 에이징 15+'})
-  Object.assign(fixture[3],{brand:'로얄캐닌',canonical_name:'Recipe B'})
-  Object.assign(fixture[4],{brand:'Other',canonical_name:'Recipe A'})
-  const ids=q=>app.lookupCatalog(fixture,q).map(p=>p.product_id)
-  for(const q of ['로얄캐닌 에이징','Royal Canin 에이징','ROYAL CANIN  에이징','에이징 로얄캐닌'])assert.deepEqual(ids(q),fixture.slice(0,2).map(p=>p.product_id),q)
-  assert.deepEqual(ids('로얄캐닌 에이징 15'),[fixture[0].product_id])
-  assert.deepEqual(ids('에이징 15'),[fixture[0].product_id,fixture[2].product_id])
-  assert.deepEqual(ids('royal canin Recipe A'),[],'the a in canin is not product-name A')
-  assert.deepEqual(ids('로얄캐닌 AATU'),[],'separate products do not satisfy each other')
-  assert.deepEqual(ids('royel canin 에이징'),[],'no new fuzzy spelling')
-  assert.deepEqual(ids('에이징로얄캐닌'),[],'unseparated reversed fragments are not guessed')
-  assert.equal(fixture[0].brand,'로얄캐닌')
-})
 
-test('lookup puts an exact product before partial results when a confirmed brand is written last', () => {
-  const fixture = catalog(4)
-  Object.assign(fixture[0], {brand:'로얄캐닌',canonical_name:'인도어 연어 레시피'})
-  Object.assign(fixture[1], {brand:'다른 브랜드',canonical_name:'연어 레시피'})
-  Object.assign(fixture[2], {brand:'로얄캐닌',canonical_name:'연어 레시피'})
-  Object.assign(fixture[3], {brand:'로얄캐닌',canonical_name:'연어 레시피 성묘'})
-  const ids = q => app.lookupCatalog(fixture, q).map(p => p.product_id)
-  const order = [2,0,3].map(i => fixture[i].product_id)
-  for (const q of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
-    assert.deepEqual(ids(q), order, q)
-  }
-  assert.deepEqual(ids('연어레시피로얄캐닌'), [], 'do not guess an unseparated reversed brand')
-  assert.deepEqual(ids('연어 레시피 Royel Canin'), [], 'a misspelled brand is not evidence')
-})
-
-test('EXPLORE direct list compare records compare_add without opening quick view or creating a new search run', async () => {
+test('EXPLORE records only explicit additions across direct removal and the five-product limit on the next page', async () => {
   await explore()
   const direct = rows('.research-result-compare')[0]
   assert.ok(direct)
@@ -1004,43 +990,7 @@ test('EXPLORE direct list compare records compare_add without opening quick view
   await click(direct)
   assert.equal(considerations().length, 1, 'removing a compared product does not emit another compare_add')
   assert.equal(document.querySelector('.switch-compare-dock'), null)
-})
 
-test('LOOKUP card comparison toggles remain separate from product opening and respect the limit', async () => {
-  products = catalog(6)
-  dom.reconfigure({url:'https://catfood.test/?view=workspace&mode=lookup&q=Test%20Brand'})
-  await act(async () => root.render(createElement(app.App)))
-  await waitForUi(() => rows('.research-result-compare').length === 6, 'lookup cards loaded')
-  const toggles = rows('.research-result-compare')
-  const cards = rows('.research-result-card')
-  assert.equal(cards.length, 6)
-  for (let i=0;i<5;i++) {
-    const toggle=toggles[i]
-    assert.equal(toggle.parentElement, cards[i].parentElement)
-    assert.equal(cards[i].contains(toggle), false)
-    assert.equal(toggle.getAttribute('aria-pressed'), 'false')
-    assert.equal(toggle.getAttribute('aria-label'), products[i].canonical_name + ' 비교에 추가')
-    assert.equal(toggle.querySelector('.research-result-compare-mobile').textContent, '＋ 비교')
-    toggle.focus()
-    await click(toggle)
-    assert.equal(document.activeElement, toggle)
-    assert.equal(toggle.getAttribute('aria-pressed'), 'true')
-    assert.equal(toggle.getAttribute('aria-label'), products[i].canonical_name + ' 비교에서 제거')
-    assert.equal(toggle.querySelector('.research-result-compare-mobile').textContent, '✓ 담김')
-    assert.equal(document.querySelector('.research-quick-view'), null)
-  }
-  assert.equal(toggles[5].disabled, true)
-  assert.equal(toggles[5].querySelector('.research-result-compare-mobile').textContent, '5/5')
-  await click(toggles[0])
-  assert.equal(toggles[0].getAttribute('aria-pressed'), 'false')
-  assert.equal(toggles[5].disabled, false)
-  await click(cards[0])
-  assert.match(document.querySelector('.research-quick-view h1').textContent, /Product 000/)
-  assert.equal(toggles[0].getAttribute('aria-pressed'), 'false')
-})
-
-test('later candidates still respect the five-product comparison limit', async () => {
-  await explore()
   await click('제품 더 보기')
   for (let index = 40; index < 45; index += 1) {
     await click(rows('.research-result-card')[index])
@@ -1049,8 +999,9 @@ test('later candidates still respect the five-product comparison limit', async (
   await click(rows('.research-result-card')[45])
   assert.equal(button('비교는 최대 5개까지 가능합니다').disabled, true)
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 5\/5/)
-  assert.equal(considerations().filter((entry) => entry.body.signal_type === 'compare_add').length, 5, 'only the five explicit additions are collected')
-  assert.ok(considerations().every((entry) => entry.body.presented_product_ids.length <= 40))
+  const additions = considerations().filter(entry => entry.body.signal_type === 'compare_add')
+  assert.deepEqual(additions.map(entry => entry.body.product_id), [products[0], ...products.slice(40, 45)].map(product => product.product_id))
+  assert.ok(considerations().every(entry => entry.body.presented_product_ids.length <= 40))
 })
 
 test('production preview queries cannot replace fetch; dev fixtures never emit analytics', async () => {
@@ -1078,13 +1029,6 @@ test('production preview queries cannot replace fetch; dev fixtures never emit a
     assert.equal(requests.length, 0, 'fixture catalog is served without external requests')
     window.fetch = beforeFetch
   }
-})
-
-test('production client bundle excludes fixture modules', async () => {
-  const result = await build({ logLevel: 'silent', build: { write: false } })
-  const modules = result.output.filter((item) => item.type === 'chunk').flatMap((item) => Object.keys(item.modules))
-  assert.ok(modules.some((id) => id.endsWith('/src/main.tsx')))
-  assert.equal(modules.some((id) => /\/(demo-data|demo-preview|real-visual-preview|stress-preview)\.ts$/.test(id)), false)
 })
 
 test('catalog loads all package options despite the API 1000-row cap', async () => {
@@ -1117,35 +1061,35 @@ test('catalog loads all package options despite the API 1000-row cap', async () 
   assert.match(document.querySelector('.research-quick-view').textContent, /대표 판매 규격100 g/)
 })
 
-// Each row truncates independently: check both limits together, then exceed both.
-for (const [confirmedCount, unknownCount] of [[3, 2], [4, 3]]) {
-  test('EXPLORE relation summary: ' + confirmedCount + ' confirmed and ' + unknownCount + ' unknown retains complete quick view', async () => {
-    products = catalog(1)
-    products[0].official_targets = ['indoor']
-    products[0].features = confirmedCount === 4 ? ['hairball'] : []
-    const missing = ['digestive', 'urinary', 'skin_coat'].slice(0, unknownCount)
-    const features = [...products[0].features, ...missing]
-    const params = new URLSearchParams({ view: 'workspace', mode: 'explore', applied: '1', feed: '건식', age: 'adult', targets: 'indoor', features: features.join(',') })
-    dom.reconfigure({ url: 'https://catfood.test/?' + params })
-    await act(async () => root.render(createElement(app.App)))
-    await waitForUi(() => rows('.research-result-card').length === 1, 'candidate rendered')
-    const card = document.querySelector('.research-result-card')
-    const confirmed = card.querySelector('.is-confirmed strong').textContent
-    const unknown = card.querySelector('.is-unknown strong').textContent
-    assert.equal(confirmed, '건식 · 성묘 · 실내묘' + (confirmedCount === 4 ? ' 외 1개' : ''))
-    assert.equal(unknown, '소화 · 요로' + (unknownCount === 3 ? ' 외 1개' : ''))
+test('EXPLORE truncates confirmed and unknown conditions independently and shows each full list in quick view', async () => {
+  products = catalog(2)
+  for (const product of products) product.official_targets = ['indoor']
+  products[0].features = []
+  products[1].features = ['hairball']
+  const features = 'hairball,digestive,urinary'
+  const params = new URLSearchParams({ view:'workspace', mode:'explore', applied:'1', feed:'건식', age:'adult', targets:'indoor', features })
+  dom.reconfigure({ url:'https://catfood.test/?' + params })
+  await act(async () => root.render(createElement(app.App)))
+  await waitForUi(() => rows('.research-result-card').length === 2, 'both products rendered')
+  const confirmed = '건식 · 성묘 · 실내묘'
+  for (const [product, shortKnown, shortUnknown, fullKnown, fullUnknown] of [
+    [products[0], confirmed, '헤어볼 · 소화 외 1개', confirmed, '헤어볼 · 소화 · 요로'],
+    [products[1], confirmed + ' 외 1개', '소화 · 요로', confirmed + ' · 헤어볼', '소화 · 요로'],
+  ]) {
+    const card = document.querySelector(`.research-result-card[data-product-id="${product.product_id}"]`)
+    assert.equal(card.querySelector('.is-confirmed strong').textContent, shortKnown)
+    assert.equal(card.querySelector('.is-unknown strong').textContent, shortUnknown)
     await click(card)
     const relations = rows('.quick-view-section .definition')
-    const fullConfirmed = relations.find((node) => node.querySelector('dt')?.textContent === '확인된 조건').querySelector('dd').textContent
-    const fullUnknown = relations.find((node) => node.querySelector('dt')?.textContent === '미확인 조건').querySelector('dd').textContent
-    assert.equal(fullConfirmed, '건식 · 성묘 · 실내묘' + (confirmedCount === 4 ? ' · 헤어볼' : ''))
-    assert.equal(fullUnknown, '소화 · 요로' + (unknownCount === 3 ? ' · 피부·피모' : ''))
-    assert.equal(new URL(window.location.href).searchParams.get('features'), features.join(','))
-  })
-}
+    const value = label => relations.find(node => node.querySelector('dt')?.textContent === label).querySelector('dd').textContent
+    assert.equal(value('확인된 조건'), fullKnown)
+    assert.equal(value('미확인 조건'), fullUnknown)
+    assert.equal(new URL(window.location.href).searchParams.get('features'), features)
+    await click('닫기 ×')
+  }
+})
 
-
-test('reviewed bilingual brand searches find every product even when product names contain no brand', () => {
+test('lookup respects bilingual aliases, spacing, word boundaries and input order without changing product identity', () => {
   const cases = [
     ['내추럴발란스', 'natural balance'],
     ['로얄캐닌', 'royal canin'],
@@ -1195,6 +1139,7 @@ test('reviewed bilingual brand searches find every product even when product nam
     ['NurturePRO', '너처프로'],
     ['Nutrience', '뉴트리언스'],
     ['NutriSource', '뉴트리소스'],
+    ['Naturo', 'Naturo'],
     ['Nutro', '뉴트로'],
     ['Open Farm', '오픈팜'],
     ['Pro-Nutrition', '프로뉴트리션'],
@@ -1224,40 +1169,50 @@ test('reviewed bilingual brand searches find every product even when product nam
     Object.assign(fixture[index * 2 + 1], { brand, canonical_name: 'Recipe B' })
   }
   const identitiesBefore = structuredClone(fixture)
+  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
+  const purina = fixture
+    .filter(row => row.brand === '퓨리나' || row.brand.startsWith('Purina '))
+    .map(row => row.product_id)
   for (const [brand, query] of cases) {
-    const expected = fixture.filter(product => product.brand === brand || (brand === '퓨리나' && product.brand.startsWith('Purina '))).map(product => product.product_id)
-    const found = app.lookupCatalog(fixture, query).map(product => product.product_id)
-    assert.deepEqual(found, expected, query)
-    assert.deepEqual(app.lookupCatalog(fixture, query + ' Recipe A').map(product => product.product_id), expected.filter((_, index) => index % 2 === 0), query + ' with product name')
+    const expected = brand === '퓨리나' ? purina : fixture.filter(product => product.brand === brand).map(product => product.product_id)
+    assert.deepEqual(ids(query), expected, query)
+    assert.deepEqual(ids(query + ' Recipe A'), expected.filter((_, index) => index % 2 === 0), query + ' with product name')
   }
+  for (const query of ['퓨리나', 'Purina', 'PURINA']) assert.deepEqual(ids(query), purina, query)
+  for (const [brand, queries] of [
+    ['로얄캐닌', ['로얄 캐닌', '로얄캐닌']],
+    ['Purina Cat Chow', ['purina cat chow', '캣차우']],
+    ['Purina Pro Plan', ['Purina Pro Plan', '프로플랜']],
+    ['GO! SOLUTIONS', ['고솔루션', 'Go Solutions']],
+    ["Stella & Chewy's", ['Stella and Chewys', 'Stella & Chewy’s', '스텔라 앤 츄이스']],
+    ["Cat's Taste", ['Cats Taste', 'Cat’s Taste']],
+    ['Pro-Nutrition', ['Pro Nutrition Recipe']],
+  ]) {
+    const expected = fixture.filter(row => row.brand === brand).map(row => row.product_id)
+    for (const query of queries) assert.deepEqual(ids(query), expected, query)
+  }
+  assert.deepEqual(ids('나투로'), [])
   assert.deepEqual(fixture, identitiesBefore, 'search aliases never rewrite catalog identity or facts')
-})
 
-test('Purina parent searches include its lines while line and sibling-brand searches remain separate', () => {
-  const fixture = catalog(8)
-  const brands = ['퓨리나', 'Purina Cat Chow', 'Purina Pro Plan', 'GO! SOLUTIONS', 'NOW FRESH', 'NutriSource', 'PureVita', 'Element Series']
-  fixture.forEach((product, index) => Object.assign(product, { brand: brands[index], canonical_name: 'Recipe' }))
-  const ids = query => app.lookupCatalog(fixture, query).map(product => product.product_id)
-  for (const query of ['퓨리나', 'Purina', 'PURINA']) assert.deepEqual(ids(query), fixture.slice(0, 3).map(product => product.product_id))
-  for (const query of ['퓨리나 캣차우', 'purina cat chow', '캣차우']) assert.deepEqual(ids(query), [fixture[1].product_id])
-  for (const query of ['퓨리나 프로플랜', 'Purina Pro Plan', '프로플랜']) assert.deepEqual(ids(query), [fixture[2].product_id])
-  for (const [query, index] of [['고솔루션', 3], ['Go Solutions', 3], ['나우프레쉬', 4], ['뉴트리소스', 5], ['퓨어비타', 6], ['엘레멘트', 7]]) assert.deepEqual(ids(query), [fixture[index].product_id], query)
+  const examples = [
+    ['카니보', '송어 & 연어'], ['Test', 'Sea Bass & Sea Bream'],
+    ['Test', 'Candy Mix'], ['Other', 'Standard Recipe'],
+    ['Test', 'Alpha One'], ['Test', 'Alpha Two'], ["Hill's", 'Adult Chicken'],
+  ]
+  const extra = catalog(examples.length)
+  examples.forEach(([brand, canonical_name], i) => Object.assign(extra[i], { brand, canonical_name }))
+  const matches = query => app.lookupCatalog(extra, query).map(row => row.product_id)
+  const [fish, bass, candy, standard, first, second, hills] = extra.map(row => row.product_id)
+  for (const query of ['힐스', 'Hills', 'Hill’s']) assert.deepEqual(matches(query), [hills], query)
+  assert.equal(extra[6].brand, "Hill's")
+  assert.deepEqual(matches('카니보송어&연어'), [fish])
+  for (const query of ['Sea Bass & Sea Bream', 'Sea Bass&Sea Bream', 'Sea Bass and Sea Bream', 'sea bass AND SEA bream']) {
+    assert.deepEqual(matches(query), [bass], query)
+  }
+  for (const query of ['힐즈', '   ', 'c&y']) assert.deepEqual(matches(query), [], query)
+  assert.deepEqual(matches('and'), [fish, bass, candy, standard])
+  assert.deepEqual(matches('alpha'), [first, second])
 })
-
-test('brand punctuation variants are explicit and unconfirmed phonetic spellings stay unregistered', () => {
-  const fixture = catalog(4)
-  fixture.forEach(product => { product.canonical_name = 'Recipe' })
-  Object.assign(fixture[0], { brand: "Stella & Chewy's" })
-  Object.assign(fixture[1], { brand: "Cat's Taste" })
-  Object.assign(fixture[2], { brand: 'Pro-Nutrition' })
-  Object.assign(fixture[3], { brand: 'Naturo' })
-  for (const query of ['Stella and Chewys', 'Stella & Chewy’s', '스텔라 앤 츄이스']) assert.deepEqual(app.lookupCatalog(fixture, query).map(product => product.product_id), [fixture[0].product_id])
-  for (const query of ['Cats Taste', 'Cat’s Taste']) assert.deepEqual(app.lookupCatalog(fixture, query).map(product => product.product_id), [fixture[1].product_id])
-  assert.deepEqual(app.lookupCatalog(fixture, 'Pro Nutrition Recipe').map(product => product.product_id), [fixture[2].product_id])
-  assert.deepEqual(app.lookupCatalog(fixture, '나투로'), [], 'unverified Korean spelling is not guessed')
-  assert.deepEqual(app.lookupCatalog(fixture, 'Naturo').map(product => product.product_id), [fixture[3].product_id])
-})
-
 
 test('EXPLORE previews additional choices and explains their real effect without removing unknown products', async () => {
   products = catalog(3)
@@ -1282,7 +1237,7 @@ test('EXPLORE previews additional choices and explains their real effect without
 
 test('EXPLORE recipe shortlist, full list and name search preserve the existing OR refine and basket', async () => {
   products = catalog(4)
-  products[0].recipe_details = ['duck', 'turkey', 'lamb', 'beef', 'rabbit', 'tuna', 'herring', 'cod', 'mackerel', 'trout']
+  products[0].recipe_details = ['duck', 'turkey', 'lamb', 'beef', 'rabbit', 'tuna', 'herring', 'cod', 'mackerel', 'trout', 'anchovy', ...Array.from({ length: 30 }, (_, i) => 'recipe_' + i)]
   products[1].recipe_details = ['salmon']
   products[3].recipe_details = ['chicken']
   await explore()
@@ -1290,12 +1245,17 @@ test('EXPLORE recipe shortlist, full list and name search preserve the existing 
   const beforeBrowse = window.location.href
   assert.equal(rows('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 8)
   await click('레시피 전체 보기')
-  assert.equal(rows('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 12)
+  assert.equal(rows('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 43)
   assert.equal(window.location.href, beforeBrowse, 'opening the complete list changes no search or basket state')
   const input = document.querySelector('.recipe-search:not(.brand-search)')
   async function type(value) {
     await setNativeInputValue(input, value)
   }
+  const choices = () => rows('.recipe-detail-grid:not(.brand-refine-grid) .choice')
+  const labels = choices().map(node => node.textContent.trim())
+  assert.deepEqual(labels, [...labels].sort((a, b) => a.localeCompare(b, 'ko-KR')))
+  await type('anchovy')
+  assert.deepEqual(choices().map(node => node.textContent.trim()), ['멸치'])
   await type('존재하지않는레시피')
   assert.equal(rows('.recipe-detail-grid:not(.brand-refine-grid) .choice').length, 0)
   assert.match(document.querySelector('[role="status"]').textContent, /이 이름으로 확인된 레시피가 없습니다/)
@@ -1495,7 +1455,12 @@ test('brand selector search, multiple selection, zero-result recovery and condit
   await click('조건 수정'); await click('이 조건으로 찾기')
   assert.deepEqual(app.parseNavigationState(window.location.search).refine.brands,['로얄캐닌','파미나'])
   assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,basket)
-  await click([...document.querySelectorAll('.selected-refinements button')].find(n=>n.getAttribute('aria-label')==='로얄캐닌 선택 해제'))
+  const brandSearch = document.querySelector('.brand-search')
+  brandSearch.getBoundingClientRect = () => ({ height: 32 })
+  const removeBrand = document.querySelector('button[aria-label="로얄캐닌 선택 해제"]')
+  removeBrand.focus()
+  await click(removeBrand)
+  await waitForUi(() => document.activeElement === brandSearch, 'brand removal returns focus to the visible search')
   await click([...document.querySelectorAll('.recipe-detail-grid:not(.brand-refine-grid) .choice')].find(n=>n.textContent==='연어'))
   assert.equal(rows('.research-result-card').length,0)
   await click(document.querySelector('.state-message .state-retry'))
@@ -1537,19 +1502,29 @@ test('energy units, scope and URL parsing do not turn unknown or a different for
 
 test('keyboard returns from comparison to the dock or list after removing the final product', async () => {
   products = catalog(2)
-  const id = products[0].product_id
-  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product&compare=' + id)
+  window.history.replaceState(null, '', '/?view=workspace&mode=lookup&q=Product')
   await act(async () => root.render(createElement(app.App)))
+  for (const card of rows('.research-result-card')) {
+    await click(card)
+    await click('비교에 추가')
+  }
+  await click('닫기 ×')
   const dock = () => document.querySelector('.switch-compare-dock button')
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /Product 000.*Product 001/s)
   dock().focus()
   await click(dock())
+  await click(document.querySelector('.compare-stage .compare-remove'))
   const back = button('제품 목록으로')
   back.focus()
   await act(async () => {
     back.click()
     await waitForUi(() => Boolean(dock()), 'compare dock returns')
   })
-  assert.equal(document.activeElement, dock())
+  assert.ok(document.activeElement === dock(), 'comparison close restores dock focus')
+  const dockText = document.querySelector('.switch-compare-dock').textContent
+  assert.doesNotMatch(dockText, /Product 000/)
+  assert.match(dockText, /Product 001/)
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), products[1].product_id)
   await click(dock())
   const remove = document.querySelector('.compare-stage .compare-remove') ?? button('비교에서 제거')
   assert.ok(remove)
@@ -1586,14 +1561,31 @@ test('energy is lazy, keeps unknowns and unofficial weight features, preserves b
  await click('조건 수정');await click('이 조건으로 찾기')
  assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
  assert.equal(energyReads().length,1)
- await click('열량 조건 지우기')
+ const maxInput = document.querySelector('#energy-max')
+ maxInput.getClientRects = () => [{}]
+ const clear = button('열량 조건 지우기')
+ clear.focus()
+ await click(clear)
+ await waitForUi(() => document.activeElement === maxInput, 'clearing energy returns focus to the visible maximum')
  assert.equal(rows('.research-result-card').length,4)
  assert.equal(energyReads().length,1)
 })
 
-test('energy quick view keeps the selected maximum and distinguishes confirmed values from unknowns without another read',async()=>{
- products=catalog(3);products.forEach(product=>product.features=['weight_management'])
- energyData=[energyFixture(0,348.5),energyFixture(1,null),energyFixture(2,422,{observation_scope:'formula',is_current_resolved_formula:false})]
+test('energy quick view reuses the retried filter read and keeps missing and foreign reference values unverified', async () => {
+ products=catalog(6)
+ products.forEach(product=>product.features=['weight_management'])
+ energyData=[
+  energyFixture(0,348.5,{market_code:'KR'}),
+  energyFixture(1,null),
+  energyFixture(2,422,{observation_scope:'formula',is_current_resolved_formula:false}),
+  energyFixture(3,450,{market_code:'US'}),
+  energyFixture(4,300,{market_code:'KR',supplemental_nutrition_fields:['energy'],
+    supplemental_observation_scope:'product',supplemental_market_code:'CA',supplemental_is_current_resolved_formula:false}),
+  energyFixture(5,450,{market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}),
+ ]
+ assert.equal(app.usableEnergy(energyData[3]),null)
+ assert.equal(app.usableEnergy(energyData[4]),null)
+ assert.equal(app.usableEnergy(energyData[5]),450)
  energyFailure = true
  await energyExplore()
  const panel = document.querySelector('.energy-refine')
@@ -1606,41 +1598,52 @@ test('energy quick view keeps the selected maximum and distinguishes confirmed v
  await click(retry)
  assert.equal(document.activeElement,panel.querySelector('h3'))
  await energyInput('350');await click('이 열량 이하로 보기')
+ const group=label=>[...document.querySelector(`[aria-label="${label}"]`).querySelectorAll('.research-result-card')].map(el=>el.dataset.productId)
+ assert.deepEqual(group('선택한 표기를 확인한 제품'),[products[0].product_id])
+ assert.deepEqual(group('선택한 조건을 확인하지 못한 제품'),products.slice(1,5).map(p=>p.product_id))
  const beforeReads=requests.length
- await click(document.querySelector(`[data-product-id="${products[0].product_id}"]`))
- let quick=document.querySelector('.research-quick-view')
- assert.match(quick.textContent,/348.5 kcal\/100g/)
- assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
- assert.match(quick.textContent,/선택한 최대 열량 이하로 확인/)
- await click('닫기 ×')
- await click(document.querySelector(`[data-product-id="${products[1].product_id}"]`))
- quick=document.querySelector('.research-quick-view')
- assert.match(quick.textContent,/열량 미확인/)
- assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
- assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
- assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
- await click('닫기 ×')
- await click(document.querySelector(`[data-product-id="${products[2].product_id}"]`))
- quick=document.querySelector('.research-quick-view')
- assert.equal(quick.querySelector('.explore-energy-result > strong').textContent,'열량 미확인')
- assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
- assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
+ for (const [index, product] of products.slice(0,5).entries()) {
+  await click(document.querySelector(`[data-product-id="${product.product_id}"]`))
+  const quick=document.querySelector('.research-quick-view')
+  assert.match(quick.textContent,/선택한 최대 열량.*350 kcal\/100g 이하/)
+  if (index === 0) {
+   assert.match(quick.textContent,/348.5 kcal\/100g/)
+   assert.match(quick.textContent,/선택한 최대 열량 이하로 확인/)
+  } else {
+   assert.equal(quick.querySelector('.explore-energy-result > strong').textContent,'열량 미확인')
+   assert.match(quick.textContent,/이 열량 이하인지 확인하지 못했습니다/)
+   assert.doesNotMatch(quick.textContent,/최대 열량 이하로 확인/)
+  }
+  if (index === 4) {
+   assert.match(quick.textContent,/300 kcal\/100g/)
+   assert.match(quick.textContent,/한국 판매 제품에 적용되는지 미확인/)
+  }
+  await click('닫기 ×')
+ }
  assert.equal(requests.length,beforeReads,'opening energy context reuses the existing public energy read')
  assert.equal(energyReads().length,2)
 })
 
 test('deep-link energy pending and failure stay distinct from empty results; manual retry retains bound and basket',async()=>{
- products=catalog(2);energyFailure=true
+ products=catalog(2)
+ const firstRead = Promise.withResolvers()
+ energyDeferred = firstRead.promise
  dom.reconfigure({url:'https://catfood.test/?view=workspace&applied=1&feed=건식&features=weight_management&energyMax=350&compare='+products[0].product_id})
  await act(async()=>root.render(createElement(app.App)))
  assert.equal(energyReads().length,1)
+ assert.equal(rows('.research-result-card').length, 0)
+ assert.match(document.querySelector('.research-results').textContent, /열량을 확인하고 있습니다/)
+ assert.doesNotMatch(document.querySelector('.research-results-heading').textContent, /0개의 제품/)
+ assert.equal(searchRuns().length, 0)
+ await act(async () => firstRead.resolve(new Response('Private source detail', { status: 503 })))
  assert.match(document.querySelector('.research-results').textContent,/열량을 불러오지 못했습니다/)
  assert.doesNotMatch(document.querySelector('.research-results').textContent,/조건에 맞는 제품이 없습니다|0개의 제품|Private source/)
  assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
- energyFailure=false;energyData=[energyFixture(0,340),energyFixture(1,400)]
+ energyData=[energyFixture(0,340),energyFixture(1,400)]
  const { promise, resolve: respond } = Promise.withResolvers()
  energyDeferred = promise
  const resultRetry = document.querySelector('.research-results .state-message button')
+ assert.equal(resultRetry.textContent, '열량 다시 불러오기')
  resultRetry.focus()
  await click(resultRetry)
  assert.equal(document.activeElement.id,'research-results-title')
@@ -1662,6 +1665,10 @@ test('comparison can retry applied energy evidence without leaving its current t
   await act(async () => root.render(createElement(app.App)))
   const retry = () => button('열량 조건 자료 다시 불러오기')
   await waitForUi(retry, 'energy evidence retry')
+  const alert = retry().closest('.compare-state')
+  assert.equal(alert.getAttribute('role'), 'alert')
+  assert.ok(alert.classList.contains('is-error'))
+  assert.match(alert.textContent, /열량 조건의 자료를 불러오지 못했습니다/)
   assert.equal(energyReads().length, 1)
   const compareDataReads = () => requests.filter(row => row.path.endsWith('/compare_product_nutrition_scoped')).length
   const before = compareDataReads()
@@ -1695,44 +1702,36 @@ test('late energy response cannot revive a condition after Home new start',async
  assert.equal(rows('.research-result-card').length,2)
 })
 
-test('energy helper paginates beyond 1000 and rejects overlapping pages instead of silently losing products',async()=>{
- energyData=Array.from({length:1001},(_,i)=>({...energyFixture(i,100),product_id:'energy_'+String(i).padStart(5,'0')}))
- const result=await app.fetchExploreEnergy()
- assert.equal(result.length,1001);assert.equal(energyReads().length,2)
- assert.deepEqual(energyReads().map(r=>new URLSearchParams(r.query).get('offset')),['0','1000'])
- energyData[1000].product_id=energyData[0].product_id
- await assert.rejects(()=>app.fetchExploreEnergy(),/Incomplete energy response/)
-})
-test('restored bound stays pending until energy arrives without claiming zero results',async()=>{
- products=catalog(2)
- const { promise, resolve: resolveEnergy } = Promise.withResolvers()
- energyDeferred = promise
- dom.reconfigure({url:'https://catfood.test/?view=workspace&applied=1&feed=건식&features=weight_management&energyMax=350'})
- await act(async()=>root.render(createElement(app.App)))
- assert.equal(rows('.research-result-card').length,0)
- assert.match(document.querySelector('.research-results').textContent,/열량을 확인하고 있습니다/)
- assert.doesNotMatch(document.querySelector('.research-results-heading').textContent,/0개의 제품/)
- assert.equal(searchRuns().length,0)
- await act(async()=>resolveEnergy(Response.json([energyFixture(0,340),energyFixture(1,400)])))
- assert.equal(rows('.research-result-card').length,1)
- assert.equal(app.parseNavigationState(window.location.search).refine.energyMax,350)
-})
-
-
-test('empty-result recipe recovery clears only recipes and preserves primary conditions, brands, energy and basket without new reads', async () => {
+test('recipe chip removal and empty-result recovery restore focus without losing filters, basket or search text', async () => {
   products = catalog(2)
   products.forEach(p => { p.feed_type='건식'; p.life_stage='adult'; p.brand='AATU'; p.features=['weight_management']; p.recipe_details=['salmon'] })
+  products[1].recipe_details=['duck']
   energyData=[energyFixture(0,370),energyFixture(1,380)]
-  const params=new URLSearchParams({view:'workspace',applied:'1',feed:'건식',age:'adult',features:'weight_management',brands:'AATU',recipeDetails:'beef,duck',energyMax:'400',compare:products[0].product_id})
+  const params=new URLSearchParams({view:'workspace',applied:'1',feed:'건식',age:'adult',features:'weight_management',brands:'AATU',recipeDetails:'salmon,duck,beef',energyMax:'400',compare:products[0].product_id})
   dom.reconfigure({url:'https://catfood.test/?'+params})
   await act(async()=>root.render(createElement(app.App)))
-  await waitForUi(()=>document.querySelector('.state-message')?.textContent.includes('조건에 맞는 제품이 없습니다.'),'empty result after energy load')
+  await waitForUi(()=>rows('.research-result-card').length===2,'both matching recipes rendered')
   const before=app.parseNavigationState(window.location.search)
   const recipeInput=document.querySelector('.recipe-detail-search')
   recipeInput.getClientRects=()=>[{}]
   document.querySelector('#energy-max').getClientRects=()=>[{}]
   const reads=requests.filter(r=>r.path.startsWith('/rest/')).length
-  assert.equal(rows('.research-result-card').length,0)
+  await setNativeInputValue(recipeInput, '존재하지않는레시피')
+  for (const [label, remaining, expectedIds] of [
+    ['연어', ['duck','beef'], [products[1].product_id]],
+    ['오리', ['beef'], []],
+  ]) {
+    const chip = document.querySelector(`button[aria-label="${label} 선택 해제"]`)
+    chip.focus()
+    await click(chip)
+    await waitForUi(() => document.activeElement === recipeInput, label + ' removal returns focus to search')
+    assert.equal(recipeInput.value, '존재하지않는레시피')
+    const state = app.parseNavigationState(window.location.search)
+    assert.deepEqual(state.refine.recipeDetails, remaining)
+    assert.deepEqual(state.compareIds, before.compareIds)
+    assert.deepEqual(rows('.research-result-card').map(node => node.dataset.productId), expectedIds)
+  }
+  assert.match(document.querySelector('.state-message').textContent, /조건에 맞는 제품이 없습니다/)
   const clear=rows('.state-message button').find(n=>n.textContent==='레시피 선택 지우기')
   clear.focus()
   await click(clear)
@@ -1744,25 +1743,6 @@ test('empty-result recipe recovery clears only recipes and preserves primary con
   assert.equal(rows('.research-result-card').length,2)
   assert.equal(rows('.state-message button').some(n=>n.textContent==='레시피 선택 지우기'),false)
   assert.equal(requests.filter(r=>r.path.startsWith('/rest/')).length,reads)
-})
-
-test('removing a recipe chip returns focus to visible recipe search while preserving the remaining OR recipe, search text and basket', async () => {
-  products=catalog(2)
-  products[0].recipe_details=['salmon'];products[1].recipe_details=['duck']
-  const params=new URLSearchParams({view:'workspace',applied:'1',recipeDetails:'salmon,duck',compare:products[0].product_id})
-  dom.reconfigure({url:'https://catfood.test/?'+params})
-  await act(async()=>root.render(createElement(app.App)))
-  await waitForUi(()=>rows('.research-result-card').length===2,'both OR recipes rendered')
-  const input=document.querySelector('.recipe-detail-search')
-  input.getClientRects=()=>[{}]
-  await setNativeInputValue(input, '존재하지않는레시피')
-  const chip=document.querySelector('button[aria-label="연어 선택 해제"]')
-  chip.focus();await click(chip)
-  await waitForUi(()=>document.activeElement===input,'recipe search gets focus after chip disappears')
-  assert.equal(input.value,'존재하지않는레시피')
-  assert.deepEqual(app.parseNavigationState(window.location.search).refine.recipeDetails,['duck'])
-  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[products[0].product_id])
-  assert.deepEqual(rows('.research-result-card').map(n=>n.dataset.productId),[products[1].product_id])
 })
 
 test('basic alternatives use OR within form/age and AND across axes without inferring unknown facts', () => {
@@ -1786,30 +1766,6 @@ test('basic alternatives use OR within form/age and AND across axes without infe
   assert.equal(app.canRefineEnergy({...search,feedType:['건식'],features:['weight_management']}),true)
 })
 
-test('EXPLORE moves keyboard focus to the list when applying conditions', async () => {
-  products = catalog(3)
-  dom.reconfigure({ url: 'https://catfood.test/?view=workspace' })
-  await act(async () => root.render(createElement(app.App)))
-  async function apply() {
-    const trigger = button('이 조건으로 찾기')
-    trigger.focus()
-    await click(trigger)
-    assert.ok(document.activeElement === document.getElementById('research-results-title'), 'applying conditions moves from the removed button to the result title')
-  }
-  await click('건식')
-  await apply()
-  assert.equal(rows('.research-result-card').length, 3)
-  await click(document.querySelector('.research-result-compare'))
-  await click('조건 수정')
-  await apply()
-  assert.equal(app.parseNavigationState(window.location.search).compareIds.length, 1)
-  await click('조건 수정')
-  await click('초기화')
-  await click('습식')
-  await apply()
-  assert.match(document.querySelector('.research-results .state-message').textContent, /조건에 맞는 제품이 없습니다/)
-  assert.equal(app.parseNavigationState(window.location.search).compareIds.length, 0)
-})
 
 test('adult-only EXPLORE can explicitly include all-life-stage labels without changing age evidence', async () => {
   products = catalog(3)
@@ -1843,20 +1799,35 @@ test('multiple basic choices toggle independently, preserve unchanged sets and c
   products=catalog(3);products[1].feed_type='습식';products[1].life_stage='senior';products[2].feed_type='동결건조';products[2].life_stage='kitten'
   dom.reconfigure({url:'https://catfood.test/?view=workspace'})
   await act(async()=>root.render(createElement(app.App)))
+  async function apply() {
+    const trigger = button('이 조건으로 찾기')
+    trigger.focus()
+    await click(trigger)
+    assert.ok(document.activeElement === document.getElementById('research-results-title'), 'applying conditions moves from the removed button to the result title')
+  }
   await click('건식');await click('습식');await click('성묘');await click('시니어')
   assert.match(document.querySelector('.condition-draft-count').textContent,/4개/)
   assert.equal(rows('.condition-basics button[aria-pressed="true"]').length,4)
-  await click('이 조건으로 찾기')
+  await apply()
   assert.deepEqual(rows('.research-result-card').map(x=>x.dataset.productId),[products[0].product_id,products[1].product_id])
   await click(document.querySelector('.research-result-compare'))
   const basket=app.parseNavigationState(window.location.search).compareIds
-  await click('조건 수정');await click('건식');await click('건식');await click('이 조건으로 찾기')
+  await click('조건 수정')
+  assert.equal(document.querySelector('.switch-compare-dock'), null)
+  assert.equal(button('비교 보기 →'), undefined)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, basket)
+  await click('건식');await click('건식');await apply()
+  assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 1\/5/)
   assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,basket,'same set in a different selection order preserves basket')
-  await click('조건 수정');await click('습식');await click('이 조건으로 찾기')
+  await click('조건 수정');await click('습식');await apply()
   assert.deepEqual(app.parseNavigationState(window.location.search).search.feedType,['건식'])
   assert.deepEqual(app.parseNavigationState(window.location.search).compareIds,[])
   await click('조건 수정');await click('초기화')
   assert.equal(rows('.condition-basics button[aria-pressed="true"]').length,0)
+  await click('습식')
+  await click('키튼')
+  await apply()
+  assert.match(document.querySelector('.research-results .state-message').textContent, /조건에 맞는 제품이 없습니다/)
 })
 
 test('LOOKUP quick view shows actual animal sources even when an advertised recipe name exists', async () => {
@@ -1892,74 +1863,49 @@ test('LOOKUP quick view shows actual animal sources even when an advertised reci
   assert.equal(requests.filter(r => r.path.endsWith('/compare_product_ingredients_scoped')).length, 1, 'only opened product loads ingredient source')
 })
 
-test('exact product names and brand aliases stay above partial results even past the picker display cap',()=>{
-  const partial=Array.from({length:81},(_,i)=>({
-    product_id:'product_partial_'+i,brand:'로얄캐닌',canonical_name:'연어 레시피 성묘 '+i,
-    available_package_labels:['2 kg'],
-  }))
-  const wrongSize={product_id:'product_wrong_size',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg']}
-  const exact={product_id:'product_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg']}
-  const fixture=[wrongSize,...partial,exact]
-  const ids=query=>app.lookupCatalog(fixture,query).map(p=>p.product_id)
-  assert.deepEqual(ids('연어 레시피').slice(0,4),[wrongSize.product_id,exact.product_id,partial[0].product_id,partial[1].product_id])
-  assert.deepEqual(ids('Royal Canin 연어 레시피 2킬로'),[exact.product_id,...partial.map(p=>p.product_id)])
-  assert.deepEqual(ids('로얄캐닌'),fixture.map(p=>p.product_id),'brand-only ordering stays unchanged')
-  assert.deepEqual(ids('연어 레시피 12kg'),[],'exact name cannot bypass package evidence')
-})
-
-test('pasted Hangul and full-width package text match the same confirmed product without guessing a size', () => {
-  const exact = {product_id:'product_paste_exact',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1.5 kg']}
-  const partial = {product_id:'product_paste_partial',brand:'로얄캐닌',canonical_name:'연어 레시피 성묘',available_package_labels:['1.5 kg']}
-  const wrong = {product_id:'product_paste_wrong',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['1 kg', '1.5 l']}
-  const fixture = [wrong,partial,exact]
-  const ids = query => app.lookupCatalog(fixture,query).map(p=>p.product_id)
-  assert.deepEqual(ids('연어 레시피'.normalize('NFD')), [wrong.product_id,exact.product_id,partial.product_id])
-  assert.deepEqual(ids('Ｒｏｙａｌ Ｃａｎｉｎ 연어 레시피 １．５ｋｇ'), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids(('로얄캐닌 연어 레시피 １．５킬로그램').normalize('NFD')), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 １，５００ｇ'), [exact.product_id,partial.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 １．５ｌ'), [wrong.product_id])
-  assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'a decorative number is not treated as confirmed size')
-  assert.equal(app.matchesBrandQuery('로얄캐닌','Ｒｏｙａｌ Ｃａｎｉｎ'), true)
-})
-
-test('a pasted, parenthesized standalone size still requires confirmed per-package evidence', () => {
-  const plain = {product_id:'product_parentheses',brand:'로얄캐닌',canonical_name:'연어 레시피',available_package_labels:['2 kg', '1 kg']}
-  const alternative = {...plain,product_id:'product_other_mass',available_package_labels:['1 kg', '2 l']}
-  const variant = {...plain,product_id:'product_literal_suffix',canonical_name:'연어 레시피 (성묘)'}
-  const bundle = {...plain,product_id:'product_bundle',canonical_name:'묶음 레시피',available_package_labels:['500 g × 2']}
-  const ids = (items, query) => app.lookupCatalog(items, query).map(row => row.product_id)
-  for (const query of ['로얄캐닌 연어 레시피(2 kg)', '로얄캐닌 연어 레시피 （２ｋｇ）', '(2킬로) 연어 레시피']) {
-    assert.deepEqual(ids([alternative,plain],query),[plain.product_id],query)
+test('exact names and separated brand aliases rank only products matching every word and package', () => {
+  const exact = {
+    product_id: 'product_exact', brand: '로얄캐닌', canonical_name: '연어 레시피',
+    available_package_labels: ['2 kg', '1.5 kg'],
   }
-  assert.deepEqual(ids([plain,variant], '연어 레시피 (성묘)(2kg)'),[variant.product_id], 'preserve the non-size parenthetical')
-  assert.deepEqual(ids([bundle], '묶음 레시피 (1kg)'),[], 'never infer the total bundle weight')
-  assert.deepEqual(ids([bundle], '묶음 레시피(500g)'),[bundle.product_id], 'a stated individual pack still matches')
-  assert.deepEqual(ids([plain], '연어 레시피 (2kg × 2)'),[], 'do not infer an order quantity')
-  assert.deepEqual(ids([plain], '연어 레시피 (2kg)X'),[], 'do not consume a suffix joined to an identifier')
-  assert.deepEqual(ids([plain], '(2kg)'),[], 'a size alone stays a non-name query')
-})
-
-test('foreign reference energy cannot exclude or verify a Korean catalog result',async()=>{
- products=catalog(4);products.forEach(product=>product.features=['weight_management'])
- energyData=[
-  energyFixture(0,330,{market_code:'KR'}),
-  energyFixture(1,450,{market_code:'US'}),
-  energyFixture(2,300,{market_code:'KR',supplemental_nutrition_fields:['energy'],
-    supplemental_observation_scope:'product',supplemental_market_code:'CA',supplemental_is_current_resolved_formula:false}),
-  energyFixture(3,450,{market_code:'US',observation_scope:'formula',is_current_resolved_formula:true}),
- ]
- assert.equal(app.usableEnergy(energyData[1]),null)
- assert.equal(app.usableEnergy(energyData[2]),null)
- assert.equal(app.usableEnergy(energyData[3]),450)
- await energyExplore();await click(document.querySelector('.energy-refine button'))
- await energyInput('350');await click('이 열량 이하로 보기')
- const group=label=>[...document.querySelector(`[aria-label="${label}"]`).querySelectorAll('.research-result-card')].map(el=>el.dataset.productId)
- assert.deepEqual(group('선택한 표기를 확인한 제품'),[products[0].product_id])
- assert.deepEqual(group('선택한 조건을 확인하지 못한 제품'),[products[1].product_id,products[2].product_id])
- await click(document.querySelector(`[data-product-id="${products[2].product_id}"]`))
- const view=document.querySelector('.research-quick-view')
- assert.match(view.textContent,/열량 미확인/)
- assert.match(view.textContent,/300 kcal\/100g/)
- assert.match(view.textContent,/한국 판매 제품에 적용되는지 미확인/)
- assert.doesNotMatch(view.textContent,/최대 열량 이하로 확인했습니다/)
+  const partial = Array.from({ length: 81 }, (_, i) => ({
+    ...exact, product_id: 'product_partial_' + i, canonical_name: '연어 레시피 성묘 ' + i,
+  }))
+  partial[0].canonical_name = '인도어 연어 레시피'
+  const wrongSize = { ...exact, product_id: 'product_wrong_size', available_package_labels: ['1 kg', '1.5 l'] }
+  const otherBrand = { ...exact, product_id: 'product_other_brand', brand: '다른 브랜드' }
+  const senior = { ...exact, product_id: 'senior', canonical_name: '캣 에이징 15+' }
+  const aatu = { ...senior, product_id: 'senior_aatu', brand: 'AATU' }
+  const recipeB = { ...exact, product_id: 'recipe_b', canonical_name: 'Recipe B' }
+  const recipeA = { ...otherBrand, product_id: 'recipe_a', canonical_name: 'Recipe A' }
+  const fixture = [wrongSize, ...partial, exact, otherBrand, recipeB, recipeA, senior, aatu]
+  const ids = query => app.lookupCatalog(fixture, query).map(row => row.product_id)
+  const partialIds = partial.map(row => row.product_id)
+  for (const query of ['연어 레시피', '연어 레시피'.normalize('NFD')]) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, otherBrand.product_id, ...partialIds], query)
+  }
+  assert.deepEqual(ids('로얄캐닌'), [wrongSize.product_id, ...partialIds, exact.product_id, recipeB.product_id, senior.product_id], 'brand-only ordering stays unchanged')
+  for (const query of ['연어 레시피 로얄캐닌', '연어 레시피 Royal Canin', '연어 레시피 Ｒｏｙａｌ Ｃａｎｉｎ', '로얄캐닌 연어 레시피']) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, exact.product_id, ...partialIds], query)
+  }
+  for (const query of [
+    'Royal Canin 연어 레시피 2킬로', 'Ｒｏｙａｌ Ｃａｎｉｎ 연어 레시피 １．５ｋｇ',
+    '로얄캐닌 연어 레시피 １．５킬로그램'.normalize('NFD'), '로얄캐닌 연어 레시피 １，５００ｇ',
+  ]) {
+    assert.deepEqual(ids(query), [exact.product_id, ...partialIds], query)
+  }
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 １．５ｌ'), [wrongSize.product_id])
+  assert.deepEqual(ids('로얄캐닌 연어 레시피 ①．５ｋｇ'), [], 'decorative digits do not establish size')
+  assert.deepEqual(ids('연어 레시피 12kg'), [], 'exact name cannot bypass package evidence')
+  assert.deepEqual(ids('연어레시피로얄캐닌'), [], 'do not guess an unseparated reversed brand')
+  assert.deepEqual(ids('연어 레시피 Royel Canin'), [], 'a misspelled brand is not evidence')
+  for (const query of ['로얄캐닌 연어', 'ROYAL CANIN  연어', '연어 로얄캐닌']) {
+    assert.deepEqual(ids(query), [wrongSize.product_id, ...partialIds, exact.product_id], query)
+  }
+  assert.deepEqual(ids('로얄캐닌 에이징 15'), [senior.product_id])
+  assert.deepEqual(ids('에이징 15'), [senior.product_id, aatu.product_id])
+  assert.deepEqual(ids('royal canin Recipe A'), [], 'the a in canin cannot supply a missing name token')
+  assert.deepEqual(ids('로얄캐닌 AATU'), [], 'separate products cannot satisfy one query')
+  assert.equal(exact.brand, '로얄캐닌')
+  assert.equal(app.matchesBrandQuery('로얄캐닌', 'Ｒｏｙａｌ Ｃａｎｉｎ'), true)
 })

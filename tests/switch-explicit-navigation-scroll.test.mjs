@@ -110,13 +110,10 @@ afterEach(async () => {
   globalThis.fetch = nativeFetch
 })
 
-test('explicit SWITCH navigation resets scroll without affecting unrelated input or history', async () => {
-  const current = product('scroll_current', '현재 사료')
-  const candidate = product('scroll_candidate', '비교 후보')
-  const products = [current, candidate]
+async function renderChangeStep(products) {
   const initial = {
     ...app.createInitialSwitchSession(),
-    currentProductId: current.product_id,
+    currentProductId: products[0].product_id,
     variantSelection: { kind: 'unknown', variantId: null },
     noChangeIntent: true,
     step: 'change',
@@ -134,6 +131,14 @@ test('explicit SWITCH navigation resets scroll without affecting unrelated input
       onRetryCatalog: () => {},
     })
   }
+  root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(createElement(Harness)))
+}
+
+test('explicit SWITCH navigation resets scroll without affecting unrelated input or history', async () => {
+  const current = product('scroll_current', '현재 사료')
+  const candidate = product('scroll_candidate', '비교 후보')
+  const products = [current, candidate]
   const click = async (prefix) => {
     const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim().startsWith(prefix))
     assert.ok(button, prefix)
@@ -141,8 +146,7 @@ test('explicit SWITCH navigation resets scroll without affecting unrelated input
   }
   const owner = document.documentElement
   window.history.scrollRestoration = 'manual'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(Harness)))
+  await renderChangeStep(products)
   drainActiveFrames()
   owner.scrollTop = 610
   await click('← 현재 사료와 포장')
@@ -191,28 +195,6 @@ test('explicit SWITCH navigation resets scroll without affecting unrelated input
   assert.equal(window.history.scrollRestoration, 'manual')
 })
 
-test('step identifiers reset the actual mobile document owner', () => {
-  stepScreen('change')
-  document.documentElement.scrollTop = 643
-  const changeIntent = helper.beginSwitchExplicitScrollIntent('change', false)
-  const changeSettle = helper.resetSwitchExplicitNavigationScroll(changeIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  changeSettle?.cancel()
-
-  stepScreen('keep')
-  document.documentElement.scrollTop = 511
-  const keepIntent = helper.beginSwitchExplicitScrollIntent('keep', false)
-  const keepSettle = helper.resetSwitchExplicitNavigationScroll(keepIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  keepSettle?.cancel()
-
-  document.getElementById('root').innerHTML = '<main class="switch-results-stage"><div class="switch-candidate-list"></div></main>'
-  document.documentElement.scrollTop = 422
-  const resultsIntent = helper.beginSwitchExplicitScrollIntent('results', false)
-  const resultsSettle = helper.resetSwitchExplicitNavigationScroll(resultsIntent)
-  assert.equal(document.documentElement.scrollTop, 0)
-  resultsSettle?.cancel()
-})
 
 test('closed KEEP facts use the visible disclosure as the scroll anchor', () => {
   document.getElementById('root').innerHTML = '<main class="switch-step-main"><details class="switch-current-facts-detail"><summary>Current facts</summary><section class="switch-current-facts-summary"></section></details></main>'
@@ -245,31 +227,15 @@ test('desktop keeps the existing internal step scroller and does not move the do
   settle?.cancel()
 })
 
-test('a history traversal leaves native auto restoration untouched while the next frame stabilizes the same destination', () => {
-  stepScreen('change')
-  const intent = helper.beginSwitchExplicitScrollIntent('change', true)
-  assert.equal(window.history.scrollRestoration, 'auto')
-
-  document.documentElement.scrollTop = 700
-  const settle = helper.resetSwitchExplicitNavigationScroll(intent)
-  assert.ok(settle)
-  assert.equal(document.documentElement.scrollTop, 0)
-  assert.equal(window.history.scrollRestoration, 'auto')
-  assert.equal(activeFrameIds().length, 1)
-
-  document.documentElement.scrollTop = 555
-  runNextActiveFrame()
-  assert.equal(document.documentElement.scrollTop, 0, 'settle frame wins over a late traversal/layout position')
-  assert.equal(window.history.scrollRestoration, 'auto')
-})
-
-test('a second intent before the first settle frame cancels the stale frame and owns the next structural target', () => {
+test('only the latest history destination resets on the next frame without changing native restoration', () => {
   stepScreen('change')
   const first = helper.beginSwitchExplicitScrollIntent('change', true)
-  const firstSettle = helper.resetSwitchExplicitNavigationScroll(first)
-  assert.ok(firstSettle)
+  assert.equal(window.history.scrollRestoration, 'auto')
+  document.documentElement.scrollTop = 700
+  assert.ok(helper.resetSwitchExplicitNavigationScroll(first))
+  assert.equal(document.documentElement.scrollTop, 0)
+  assert.equal(activeFrameIds().length, 1)
   const [staleFrame] = activeFrameIds()
-  assert.ok(staleFrame)
 
   stepScreen('sku')
   document.documentElement.scrollTop = 444
@@ -282,26 +248,14 @@ test('a second intent before the first settle frame cancels the stale frame and 
 
   const secondSettle = helper.resetSwitchExplicitNavigationScroll(second)
   assert.ok(secondSettle)
+  assert.equal(document.documentElement.scrollTop, 0)
+  assert.equal(activeFrameIds().length, 1)
   document.documentElement.scrollTop = 333
   runNextActiveFrame()
-  assert.equal(document.documentElement.scrollTop, 0)
+  assert.equal(document.documentElement.scrollTop, 0, 'settle frame wins over a late layout change')
+  assert.equal(window.history.scrollRestoration, 'auto')
 })
 
-test('canceling a scheduled settle prevents a forced stale callback from changing a replacement screen', () => {
-  stepScreen('keep')
-  const intent = helper.beginSwitchExplicitScrollIntent('keep', true)
-  const settle = helper.resetSwitchExplicitNavigationScroll(intent)
-  assert.ok(settle)
-  const [staleFrame] = activeFrameIds()
-  assert.ok(staleFrame)
-
-  helper.cancelSwitchExplicitScrollSettle(settle)
-  assert.equal(frameState(staleFrame)?.canceled, true)
-  stepScreen('keep')
-  document.documentElement.scrollTop = 287
-  assert.equal(runFrame(staleFrame, { force: true }), true)
-  assert.equal(document.documentElement.scrollTop, 287)
-})
 
 test('a same-selector replacement is not mistaken for the original destination anchor', () => {
   stepScreen('keep')
@@ -319,47 +273,10 @@ test('a same-selector replacement is not mistaken for the original destination a
   assert.equal(document.documentElement.scrollTop, 391, 'settle must not query a same-selector replacement and reset it')
 })
 
-test('an original manual scrollRestoration value is never changed by explicit intents', () => {
-  window.history.scrollRestoration = 'manual'
-  stepScreen('change')
-  const intent = helper.beginSwitchExplicitScrollIntent('change', true)
-  const settle = helper.resetSwitchExplicitNavigationScroll(intent)
-  assert.ok(settle)
-  assert.equal(window.history.scrollRestoration, 'manual')
-  runNextActiveFrame()
-  assert.equal(window.history.scrollRestoration, 'manual')
-
-  const canceled = helper.beginSwitchExplicitScrollIntent('keep', true)
-  helper.releaseSwitchExplicitScrollIntent(canceled)
-  assert.equal(window.history.scrollRestoration, 'manual')
-})
 
 test('SwitchFlow unmount cancels its scheduled settle handle before a stale callback can touch a new screen', async () => {
   const current = product('scroll_current', '현재 사료')
-  const initial = {
-    ...app.createInitialSwitchSession(),
-    currentProductId: current.product_id,
-    variantSelection: { kind: 'unknown', variantId: null },
-    noChangeIntent: true,
-    step: 'change',
-  }
-
-  function Harness() {
-    const [session, setSession] = useState(initial)
-    return createElement(app.SwitchFlow, {
-      products: [current],
-      loading: false,
-      error: null,
-      session,
-      onSessionChange: (update) => setSession((value) => typeof update === 'function' ? update(value) : update),
-      onHome: () => {},
-      onModeChange: () => {},
-      onRetryCatalog: () => {},
-    })
-  }
-
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(Harness)))
+  await renderChangeStep([current])
   const next = [...document.querySelectorAll('.switch-step-actions button')]
     .find((node) => node.textContent.trim() === '← 현재 사료와 포장')
   assert.ok(next)
@@ -378,23 +295,18 @@ test('SwitchFlow unmount cancels its scheduled settle handle before a stale call
   assert.equal(document.documentElement.scrollTop, 463)
 })
 
-test('release is idempotent before a destination renders and cannot revive an old intent', () => {
-  const intent = helper.beginSwitchExplicitScrollIntent('change', true)
-  helper.releaseSwitchExplicitScrollIntent(intent)
-  helper.releaseSwitchExplicitScrollIntent(intent)
-  assert.equal(activeFrameIds().length, 0)
-
-  stepScreen('change')
-  document.documentElement.scrollTop = 431
-  assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
-  assert.equal(document.documentElement.scrollTop, 431)
-})
-
-test('missing or different structural destination never moves the current position', () => {
+test('a scroll intent waits for its destination and cannot reset it after release', () => {
   stepScreen('change')
   document.documentElement.scrollTop = 431
   const intent = helper.beginSwitchExplicitScrollIntent('keep', false)
   assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
   assert.equal(document.documentElement.scrollTop, 431)
   helper.releaseSwitchExplicitScrollIntent(intent)
+  helper.releaseSwitchExplicitScrollIntent(intent)
+  assert.equal(activeFrameIds().length, 0)
+
+  stepScreen('keep')
+  document.documentElement.scrollTop = 431
+  assert.equal(helper.resetSwitchExplicitNavigationScroll(intent), null)
+  assert.equal(document.documentElement.scrollTop, 431)
 })

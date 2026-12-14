@@ -18,7 +18,6 @@ export * from '../src/ingredient-composition'
 export * from '../src/ingredient-disclosure'
 export { default as IngredientComposition, IngredientCompositionValue } from '../src/IngredientComposition'
 export * from '../src/energy-refine'
-export { fetchExploreEnergy } from '../src/api'
 
 export * from '../src/journey-records'
 export * from '../src/candidate-explanation'

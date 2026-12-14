@@ -176,6 +176,7 @@ test('public evidence reads stop after one statement-timeout retry and surface u
   const canceledByUser = () => Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
   const unavailable = () => new Response('Temporarily unavailable', { status: 503 })
   const cases = [
+    ['comparison ingredients: user cancellation', () => api.fetchCompareIngredients([id]), canceledByUser, /Data API 500/, 1],
     ['comparison ingredients: repeated timeout', () => api.fetchCompareIngredients([id]), statementTimeout, /Data API 500/, 2],
     ['selected product packages: repeated timeout', () => api.fetchProductVariants(id), statementTimeout, /Data API 500/, 2],
     ['selected product packages: user cancellation', () => api.fetchProductVariants(id), canceledByUser, /Data API 500/, 1],
@@ -190,13 +191,20 @@ test('public evidence reads stop after one statement-timeout retry and surface u
     globalThis.fetch = async () => { calls++; return reply() }
     await assert.rejects(read(), error, label)
     assert.equal(calls, expectedCalls, label)
+    if (reply === canceledByUser) {
+      globalThis.fetch = async () => { calls++; return Response.json([]) }
+      assert.deepEqual(await read(), [], label + ' allows explicit retry')
+      assert.equal(calls, 2, label)
+    }
   }
 })
 
-test('leaving a timed-out ingredient or package read cancels its retry', async () => {
+test('leaving a timed-out ingredient, package or nutrition read cancels its retry', async () => {
   const reads = [
     signal => api.fetchListIngredientSources(['product_a'], signal),
     signal => api.fetchProductVariants('product_a', signal),
+    signal => api.fetchCompareNutrition(['product_a'], signal),
+    signal => api.fetchExploreEnergy(signal),
   ]
   for (const read of reads) {
     const controller = new AbortController()
@@ -212,115 +220,53 @@ test('leaving a timed-out ingredient or package read cancels its retry', async (
 })
 
 for (const [resource, method, fields] of [['ingredients', 'fetchCompareIngredients', 18], ['nutrition', 'fetchCompareNutrition', 28]]) {
-test(resource + ': no empty request; scoped GET preserves IDs and source fields', async () => {
-  globalThis.fetch = () => { throw new Error('unexpected request for empty selection') }
-  assert.deepEqual(await api[method]([]), [])
+  test(resource + ': no empty request; scoped GET preserves IDs, source fields and cancellation', async () => {
+    globalThis.fetch = () => { throw new Error('unexpected request for empty selection') }
+    assert.deepEqual(await api[method]([]), [])
 
-  const cases = [
-    ['product_0'],
-    ['product_0', 'product_1'],
-    ['product_0', 'product_1', 'product_a,b', 'product_"quoted"', 'product_back\\slash'],
-  ]
-  for (const ids of cases) {
     const controller = new AbortController()
-    globalThis.fetch = async (input, init) => {
-      const url = new URL(input)
-      assert.equal(url.pathname, `/rest/v1/rpc/compare_product_${resource}_scoped`)
-      assert.equal(init.method ?? 'GET', 'GET')
-      assert.equal(init.body, undefined)
-      assert.equal(init.signal, controller.signal)
-      assert.equal(init.headers['Accept-Profile'], 'api')
-      assert.equal(init.headers.apikey, 'test-public-key')
-      assert.equal(url.searchParams.has('product_id'), false)
-      assert.deepEqual(JSON.parse(`[${url.searchParams.get('p_product_ids').slice(1, -1)}]`), ids)
-      assert.equal(url.searchParams.get('select').split(',').length, fields)
-      assert.equal(url.searchParams.get('limit'), '5')
-      return Response.json(ids.map((id) => ({ product_id: id, ingredient_names: ['duck meal'], supplemental_full_ingredient_names: null, raw_text: 'Duck meal', observation_scope: 'formula', completeness_status: 'partial', ingredient_count: 1, protein_pct: 31, protein_qualifier: 'min', supplemental_nutrition_fields: null })))
-    }
-    const rows = await api[method](ids, controller.signal)
-    assert.deepEqual(rows.map((row) => row.product_id), ids)
-    assert.equal(rows[0].raw_text, 'Duck meal')
-    assert.equal(rows[0].observation_scope, 'formula')
-    assert.equal(rows[0].completeness_status, 'partial')
-    if (resource === 'ingredients') assert.deepEqual(rows[0].supplemental_full_ingredient_names, [])
-    else {
-      assert.equal(rows[0].protein_pct, 31)
-      assert.equal(rows[0].protein_qualifier, 'min')
-      assert.deepEqual(rows[0].supplemental_nutrition_fields, [])
-    }
-  }
-})
-
-test(resource + ': other errors stay errors and retry is a new explicit call', async () => {
-  let calls = 0
-  globalThis.fetch = async () => {
-    calls++
-    const error = Response.json({ code: '57014', message: 'canceling statement due to user request' }, { status: 500 })
-    return calls === 1 ? error : Response.json([])
-  }
-  await assert.rejects(api[method](['product_a']), /Data API 500/)
-  assert.equal(calls, 1, 'no automatic retry or old-view fallback')
-  assert.deepEqual(await api[method](['product_a']), [])
-  assert.equal(calls, 2)
-})
-
-test(resource + ': request cancellation is propagated', async () => {
-  const controller = new AbortController()
-  controller.abort()
-  globalThis.fetch = async (_, init) => {
-    assert.equal(init.signal, controller.signal)
-    throw new DOMException('Aborted', 'AbortError')
-  }
-  await assert.rejects(api[method](['product_a'], controller.signal), { name: 'AbortError' })
-})
-
-}
-
-test('catalog-wide energy filtering retains its full-view read', async () => {
-  globalThis.fetch = async (input) => {
-    const url = new URL(input)
-    assert.equal(url.pathname, '/rest/v1/compare_product_nutrition')
-    assert.equal(url.searchParams.get('limit'), '1000')
-    assert.equal(url.searchParams.has('p_product_ids'), false)
-    return Response.json([{ product_id: 'product_a', kcal_per_100g: 350, supplemental_nutrition_fields: [] }])
-  }
-  const rows = await api.fetchExploreEnergy()
-  assert.equal(rows[0].kcal_per_100g, 350)
-})
-
-test('full-view energy retries only a timed-out page and keeps its request scope', async () => {
-  const controller = new AbortController()
-  const urls = []
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(input)
-    assert.equal(url.pathname, '/rest/v1/compare_product_nutrition')
-    assert.equal(init.signal, controller.signal)
-    urls.push(url.href)
-    if (urls.length === 1) {
-      return Response.json(Array.from({length: 1000}, (_, i) => ({ product_id: 'test-' + i, kcal_per_100g: 350 })))
-    }
-    if (urls.length === 2) return statementTimeout()
-    return Response.json([{ product_id: 'last', kcal_per_100g: 250 }])
-  }
-  const rows = await api.fetchExploreEnergy(controller.signal)
-  assert.equal(rows.length, 1001)
-  assert.equal(rows.at(-1).product_id, 'last')
-  assert.deepEqual(urls.map(url => new URL(url).searchParams.get('offset')), ['0', '1000', '1000'])
-  assert.equal(urls[1], urls[2])
-})
-
-test('leaving the energy screen before a timeout retry prevents its second request', async () => {
-  const controller = new AbortController()
-  let requests = 0
-  globalThis.fetch = async () => {
-    requests++
     controller.abort()
-    return statementTimeout()
-  }
-  await assert.rejects(api.fetchExploreEnergy(controller.signal), { name: 'AbortError' })
-  assert.equal(requests, 1)
-})
+    globalThis.fetch = async (_, init) => {
+      assert.equal(init.signal, controller.signal)
+      throw new DOMException('Aborted', 'AbortError')
+    }
+    await assert.rejects(api[method](['product_a'], controller.signal), { name: 'AbortError' })
 
+    const cases = [
+      ['product_0'],
+      ['product_0', 'product_1'],
+      ['product_0', 'product_1', 'product_a,b', 'product_"quoted"', 'product_back\\slash'],
+    ]
+    for (const ids of cases) {
+      const controller = new AbortController()
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(input)
+        assert.equal(url.pathname, `/rest/v1/rpc/compare_product_${resource}_scoped`)
+        assert.equal(init.method ?? 'GET', 'GET')
+        assert.equal(init.body, undefined)
+        assert.equal(init.signal, controller.signal)
+        assert.equal(init.headers['Accept-Profile'], 'api')
+        assert.equal(init.headers.apikey, 'test-public-key')
+        assert.equal(url.searchParams.has('product_id'), false)
+        assert.deepEqual(JSON.parse(`[${url.searchParams.get('p_product_ids').slice(1, -1)}]`), ids)
+        assert.equal(url.searchParams.get('select').split(',').length, fields)
+        assert.equal(url.searchParams.get('limit'), '5')
+        return Response.json(ids.map((id) => ({ product_id: id, ingredient_names: ['duck meal'], supplemental_full_ingredient_names: null, raw_text: 'Duck meal', observation_scope: 'formula', completeness_status: 'partial', ingredient_count: 1, protein_pct: 31, protein_qualifier: 'min', supplemental_nutrition_fields: null })))
+      }
+      const rows = await api[method](ids, controller.signal)
+      assert.deepEqual(rows.map((row) => row.product_id), ids)
+      assert.equal(rows[0].raw_text, 'Duck meal')
+      assert.equal(rows[0].observation_scope, 'formula')
+      assert.equal(rows[0].completeness_status, 'partial')
+      if (resource === 'ingredients') assert.deepEqual(rows[0].supplemental_full_ingredient_names, [])
+      else {
+        assert.equal(rows[0].protein_pct, 31)
+        assert.equal(rows[0].protein_qualifier, 'min')
+        assert.deepEqual(rows[0].supplemental_nutrition_fields, [])
+      }
+    }
+  })
+}
 
 test('scoped nutrition retries a typed timeout on only the failed side and retains observation provenance', async () => {
   const controller = new AbortController()
@@ -349,31 +295,28 @@ test('scoped nutrition retries a typed timeout on only the failed side and retai
   assert.equal(seen.get('{"product_candidate"}').length, 1)
 })
 
-test('leaving scoped nutrition before retry aborts without starting a second read', async () => {
-  const controller = new AbortController()
-  let requests = 0
-  globalThis.fetch = async () => {
-    requests++
-    setTimeout(() => controller.abort(), 20)
-    return statementTimeout()
-  }
-  await assert.rejects(api.fetchCompareNutrition(['product_a'], controller.signal), {name: 'AbortError'})
-  assert.equal(requests, 1)
-})
-
-test('catalog and ingredient verification keep products beyond the public 1000-row response limit', async () => {
+test('paginated catalog, ingredients and energy keep all IDs and retry only the timed-out energy page', async () => {
   const ids = Array.from({ length: 1003 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
+  const controller = new AbortController()
   const pages = []
-  globalThis.fetch = async input => {
+  const energyUrls = []
+  globalThis.fetch = async (input, init) => {
     const url = new URL(input)
-    const facts = url.searchParams.get('select').includes('ingredient_term_result_count')
-    const offset = Number(url.searchParams.get('offset') ?? 0)
-    pages.push([facts, offset, url.searchParams.get('order')])
-    return Response.json(ids.slice(offset, offset + 1000).map(product_id => facts ? {
-      product_id, ingredient_term_result_count: 1, confirmed_present_ingredient_terms: ['chicken'],
-      direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
-      reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
-    } : { product_id, brand: 'Same Brand', canonical_name: 'Same Name' }))
+    const query = url.searchParams
+    const offset = Number(query.get('offset'))
+    const page = ids.slice(offset, offset + 1000)
+    if (url.pathname === '/rest/v1/compare_product_nutrition') {
+      assert.equal(query.get('limit'), '1000')
+      assert.equal(query.has('p_product_ids'), false)
+      assert.equal(init.signal, controller.signal)
+      energyUrls.push(url.href)
+      if (energyUrls.length === 2) return statementTimeout()
+      return Response.json(page.map(product_id => ({ product_id, kcal_per_100g: offset ? 250 : 350 })))
+    }
+    const facts = query.get('select').includes('ingredient_term_result_count')
+    pages.push([facts, offset, query.get('order')])
+    return Response.json(page.map(product_id => facts ? ingredientFact(product_id)
+      : { product_id, brand: 'Same Brand', canonical_name: 'Same Name' }))
   }
   const products = await api.fetchCatalog()
   assert.deepEqual(products.map(p => p.product_id), ids)
@@ -384,25 +327,34 @@ test('catalog and ingredient verification keep products beyond the public 1000-r
     [false, 0, 'brand.asc,canonical_name.asc,product_id.asc'], [false, 1000, 'brand.asc,canonical_name.asc,product_id.asc'],
     [true, 0, 'product_id.asc'], [true, 1000, 'product_id.asc'],
   ])
+  const energy = await api.fetchExploreEnergy(controller.signal)
+  assert.deepEqual(energy.map(row => row.product_id), ids)
+  assert.equal(energy[0].kcal_per_100g, 350)
+  assert.equal(energy.at(-1).kcal_per_100g, 250)
+  assert.deepEqual(energyUrls.map(url => new URL(url).searchParams.get('offset')), ['0', '1000', '1000'])
+  assert.equal(energyUrls[1], energyUrls[2])
 })
 
-test('a failed or overlapping later page is never published as a complete catalog or ingredient verification', async () => {
-  const ids = Array.from({ length: 1000 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
-  const fact = product_id => ({
-    product_id, ingredient_term_result_count: 0, confirmed_present_ingredient_terms: [],
+function ingredientFact(product_id) {
+  return {
+    product_id, ingredient_term_result_count: 1, confirmed_present_ingredient_terms: ['chicken'],
     direct_evidence_ingredient_terms: [], flavor_associated_ingredient_terms: [],
     reviewed_not_found_ingredient_terms: [], insufficient_evidence_ingredient_terms: [],
-  })
+  }
+}
+
+test('paginated reads reject failed and overlapping second pages', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => 'product_' + String(i).padStart(4, '0'))
   for (const duplicate of [false, true]) {
     globalThis.fetch = async input => {
       const search = new URL(input).searchParams
-      const facts = search.get('select').includes('ingredient_term_result_count')
-      const make = facts ? fact : (product_id => ({ product_id }))
+      const make = search.get('select').includes('ingredient_term_result_count') ? ingredientFact : product_id => ({ product_id })
       if (search.get('offset') === '1000') return duplicate
         ? Response.json([make(ids[0])]) : new Response('unavailable', { status: 503 })
       return Response.json(ids.map(make))
     }
-    await assert.rejects(api.fetchCatalog(), /Catalog API 503|Incomplete catalog response/)
-    await assert.rejects(api.fetchCatalogIngredientFacts(ids), /Ingredient facts API 503|Incomplete ingredient facts response/)
+    await assert.rejects(api.fetchCatalog(), duplicate ? /Incomplete catalog response/ : /Catalog API 503/)
+    await assert.rejects(api.fetchCatalogIngredientFacts(ids), duplicate ? /Incomplete ingredient facts response/ : /Ingredient facts API 503/)
+    await assert.rejects(api.fetchExploreEnergy(), duplicate ? /Incomplete energy response/ : /Energy API 503/)
   }
 })

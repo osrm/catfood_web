@@ -100,21 +100,17 @@ test('lost acknowledgement and a later function retry reuse the persisted operat
   assert.deepEqual(calls.at(-1).body, original)
 })
 
-test('blocked tab storage keeps local work usable without claiming durable persistence', () => {
-  const storage = globalThis.sessionStorage
-  try {
-    globalThis.sessionStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
-    assert.equal(api.writeJourneyRecords({ memo: '로컬 메모', retained: [], outcome: null }), false)
-    assert.equal(api.readJourneyRecords().memo, '로컬 메모')
-  } finally { globalThis.sessionStorage = storage }
-})
-
-test('readable old review data cannot replace newer unsaved work after a blocked clear', () => {
+test('unsaved work survives blocked storage, stale reads and a failed clear until writes recover', () => {
   const key = 'catfood.switch-review.v1'
   const storage = globalThis.sessionStorage
   const state = memo => ({ memo, retained: [], outcome: null })
   assert.equal(api.writeJourneyRecords(state('기존 기록')), true)
   try {
+    const blocked = () => { throw new Error('blocked') }
+    globalThis.sessionStorage = { getItem: blocked, setItem: blocked }
+    assert.equal(api.writeJourneyRecords(state('로컬 메모')), false)
+    assert.equal(api.readJourneyRecords().memo, '로컬 메모')
+
     globalThis.sessionStorage = {
       getItem: name => storage.getItem(name),
       setItem() { throw new Error('quota'); },

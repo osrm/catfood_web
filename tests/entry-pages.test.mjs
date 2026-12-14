@@ -5,8 +5,10 @@ import { JSDOM } from 'jsdom'
 import { renderEntryPages, entryApplicationUrls } from '../scripts/build-entry-pages.mjs'
 
 const snapshot = JSON.parse(await fs.readFile(new URL('../data/entry-products.json', import.meta.url), 'utf8'))
-test('public identity entries have unique crawlable product URLs, exact app identities and consistent canonical addresses', () => {
-  const pages = renderEntryPages(snapshot)
+test('static entries escape names, preserve crawlable product identities and reject ambiguous URLs', () => {
+  const altered = structuredClone(snapshot)
+  altered.products[0].name += ' <script>alert(1)</script> & "long name"'
+  const pages = renderEntryPages(altered)
   const base = 'https://osrm.github.io/catfood_web/'
   const index = new JSDOM(pages.get('foods/index.html'), { url: base + 'foods/' })
   assert.equal(index.window.document.querySelectorAll('.product-list a[href]').length, 3)
@@ -18,7 +20,7 @@ test('public identity entries have unique crawlable product URLs, exact app iden
   assert.equal(fullCatalog.searchParams.get('view'), 'workspace')
   assert.equal(fullCatalog.searchParams.get('applied'), '1')
   assert.equal(fullCatalog.searchParams.get('mode'), null)
-  for (const p of snapshot.products) {
+  for (const p of altered.products) {
     const doc = new JSDOM(pages.get(`foods/${p.slug}/index.html`), { url: base + `foods/${p.slug}/` }).window.document
     assert.equal(doc.querySelector('link[rel=canonical]').href, base + `foods/${p.slug}/`)
     assert.equal(doc.querySelector('meta[property="og:url"]').content, doc.querySelector('link[rel=canonical]').href)
@@ -31,13 +33,6 @@ test('public identity entries have unique crawlable product URLs, exact app iden
     assert.ok(pages.get('sitemap.xml').includes(base + `foods/${p.slug}/`))
     assert.equal(doc.querySelector('script'), null, 'identity content and links are available without JavaScript')
   }
-})
-test('entry HTML escapes catalog text and refuses ambiguous identity/canonical input', () => {
-  const altered = structuredClone(snapshot)
-  altered.products[0].name = '<script>alert(1)</script> & "long name"'
-  const doc = new JSDOM(renderEntryPages(altered).get('foods/aatu-salmon/index.html')).window.document
-  assert.equal(doc.querySelector('script'), null)
-  assert.equal(doc.querySelector('h1').textContent, altered.products[0].name)
   altered.products[1].slug = altered.products[0].slug
   assert.throws(() => renderEntryPages(altered), /duplicate/)
   assert.throws(() => renderEntryPages(snapshot, 'https://example.test/?memo=private'), /site base/)

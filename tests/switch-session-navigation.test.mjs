@@ -1393,7 +1393,7 @@ test('explicit no change offers the same refinement and direct comparison help w
   assert.deepEqual(session().candidateFeedTypes,['습식'])
 })
 
-test('no-change refinement detaches a delayed old run and never backfills refined local decisions after clearing', async () => {
+test('refinement keeps local decisions detached and removes an acknowledged candidate on its original run', async () => {
   let resolveRun
   const fetchImpl=globalThis.fetch
   globalThis.fetch=window.fetch=async(input,init={})=>{
@@ -1412,15 +1412,11 @@ test('no-change refinement detaches a delayed old run and never backfills refine
   await retainAFromDetail();await waitForUi(()=>decisions.length===1,'new complete retention')
   const normal=journey().retained.find(row=>row.active);assert.equal(normal.context.candidateRefined,undefined)
   assert.notEqual(normal.id,local.id);assert.equal(decisions[0].search_run_id,'delayed-no-change')
-})
-
-test('removing a previously acknowledged record during refinement keeps its original context', async () => {
-  await reachNoChangeResults();await retainAFromDetail();await waitForUi(()=>decisions.length===1,'original no-change retention')
-  const original=journey().retained[0];assert.equal(original.context.candidateRefined,undefined)
   await click(document.querySelector('.detail-return-action'));await waitForUi(()=>document.querySelector('.switch-candidate-inspector'),'normal retention return')
   await click(document.querySelector('.switch-preview-topline>button'));await click(exactButton('습식'))
   await click('남긴 후보에서 제거');await waitForUi(()=>decisions.length===2,'old record removal')
-  assert.equal(decisions[1].search_run_id,original.searchRunId)
+  assert.equal(decisions[1].record_id,decisions[0].record_id)
+  assert.equal(decisions[1].search_run_id,normal.searchRunId)
   assert.equal(decisions[1].kind,'retained_candidate_removed')
 })
 

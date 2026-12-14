@@ -224,13 +224,25 @@ async function openOverviewShortcut(label, tab) {
   assert.equal(document.getElementById(selectedTab.getAttribute('aria-controls')).hidden, false)
 }
 
-test('ingredient question copy supports manual fallback and ignores stale clipboard results', async (t) => {
+async function openDetailTab(initialTab, expected) {
+  const calls = [], normal = handler
+  handler = async (url, init) => {
+    calls.push(url.pathname.split('/').at(-1))
+    return normal(url, init)
+  }
+  await render({ initialTab, product: { ...target, ingredient_term_result_count: undefined } })
+  assert.deepEqual([...calls].sort(), ['switch_current_variant_options', ...expected].sort(), initialTab)
+  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+  return calls
+}
+
+test('direct ingredient entry loads only visible resources and handles clipboard fallback and stale results', async (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
   t.after(() => {
     if (descriptor) Object.defineProperty(window.navigator, 'clipboard', descriptor)
     else delete window.navigator.clipboard
   })
-  await render({ initialTab: 'ingredients' })
+  await openDetailTab('ingredients', ['compare_product_ingredients_scoped', 'effective_product_catalog_summary'])
   await click('확인할 질문 정리하기')
   const field = document.querySelector('textarea[aria-label="복사할 제품 확인 질문"]')
   const dialog = field.closest('dialog')
@@ -620,7 +632,7 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   assert.ok(observed.some(x => x.includes('태국85 g × 6 포장에서 확인')))
 })
 
-test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns and non-dry basis labels', async () => {
+test('direct nutrition entry loads only visible resources and keeps kcal per 100g, qualifiers, units and true unknowns and non-dry basis labels', async () => {
   const baseHandler = handler
   handler = async (url, init) => {
     if (!url.pathname.endsWith('/compare_product_nutrition_scoped')) return baseHandler(url, init)
@@ -630,8 +642,7 @@ test('nutrition keeps kcal per 100g, qualifiers, units and true unknowns and non
       basis_specific_nutrition_values: [{ nutrient_key: 'protein', raw_name: null, amount: 42, unit: '%', qualifier: 'reported' }],
     }])
   }
-  await render()
-  await click('영양')
+  await openDetailTab('nutrition', ['compare_product_nutrition_scoped'])
   const text = document.body.textContent
   assert.match(text, /단백질42%/)
   assert.match(text, /일반 표시값과 다른 기준의 자료입니다/)
@@ -726,31 +737,18 @@ test('detail distinguishes request failure from an empty 200 response and retrie
   assert.equal(calls.has('product_detail_markets'), false)
 })
 
-for (const [tab, expected] of [
-  ['overview', ['switch_current_variant_options', 'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
-  ['nutrition', ['switch_current_variant_options', 'compare_product_nutrition_scoped']],
-  ['ingredients', ['switch_current_variant_options', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary']],
-]) {
-  test('detail direct ' + tab + ' entry requests only visible resources', async () => {
-    const calls = [], normal = handler
-    handler = async (url, init) => {
-      calls.push(url.pathname.split('/').at(-1))
-      return normal(url, init)
-    }
-    await render({ initialTab: tab, product: { ...target, ingredient_term_result_count: undefined } })
-    assert.deepEqual([...calls].sort(), [...expected].sort())
-    assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
-    if (tab !== 'overview') return
-
-    await click('제조 · 유통')
-    await click('영양')
-    await click('원재료')
-    await click('개요')
-    assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
-    assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
-    assert.equal(calls.length, 7)
-  })
-}
+test('overview loads visible resources once across a round trip through every tab', async () => {
+  const calls = await openDetailTab('overview', [
+    'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary',
+  ])
+  await click('제조 · 유통')
+  await click('영양')
+  await click('원재료')
+  await click('개요')
+  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+  assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
+  assert.equal(calls.length, 7)
+})
 
 test('shared package summary preserves API order, wraps long lists and resets during product changes', async () => {
   const nextProduct = { ...target, product_id: 'product_editorial0002', canonical_name: '다음 제품' }

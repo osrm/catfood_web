@@ -611,48 +611,6 @@ test('LOOKUP restores the expanded 120-row batch and focus after detail without 
   assert.equal(considerations().length, 0)
 })
 
-test('lookup search ignores spacing, preserves and/& behavior, and supports confirmed brand aliases without changing identity', () => {
-  const lookupProducts = catalog(9)
-  Object.assign(lookupProducts[0], { brand: '로얄캐닌', canonical_name: '인도어' })
-  Object.assign(lookupProducts[1], { brand: '카니보', canonical_name: '송어 & 연어' })
-  Object.assign(lookupProducts[2], { brand: 'Test', canonical_name: 'Sea Bass & Sea Bream' })
-  Object.assign(lookupProducts[3], { brand: 'Test', canonical_name: 'Candy Mix' })
-  Object.assign(lookupProducts[4], { brand: 'Test', canonical_name: 'Alpha One' })
-  Object.assign(lookupProducts[5], { brand: 'Test', canonical_name: 'Alpha Two' })
-  Object.assign(lookupProducts[6], { brand: 'Other', canonical_name: 'Standard Recipe' })
-  Object.assign(lookupProducts[7], { brand: 'AATU', canonical_name: 'Salmon' })
-  Object.assign(lookupProducts[8], { brand: "Hill's", canonical_name: 'Adult Chicken' })
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '로얄 캐닌').map((product) => product.product_id), [lookupProducts[0].product_id])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '로얄캐닌').map((product) => product.product_id), [lookupProducts[0].product_id])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '카니보송어&연어').map((product) => product.product_id), [lookupProducts[1].product_id])
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '아투').map((product) => product.product_id), [lookupProducts[7].product_id])
-  for (const query of ['힐스', 'Hills', 'Hill’s']) {
-    assert.deepEqual(app.lookupCatalog(lookupProducts, query).map((product) => product.product_id), [lookupProducts[8].product_id])
-  }
-  assert.equal(lookupProducts[7].brand, 'AATU')
-  assert.equal(lookupProducts[8].brand, "Hill's")
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '힐즈'), [], 'unconfirmed similar spellings are not added as fuzzy aliases')
-
-  for (const query of ['Sea Bass & Sea Bream', 'Sea Bass&Sea Bream', 'Sea Bass and Sea Bream', 'sea bass AND SEA bream']) {
-    assert.deepEqual(app.lookupCatalog(lookupProducts, query).map((product) => product.product_id), [lookupProducts[2].product_id])
-  }
-
-  assert.deepEqual(app.lookupCatalog(lookupProducts, '   '), [])
-  assert.deepEqual(app.lookupCatalog(lookupProducts, 'c&y'), [], 'and inside a word must not normalize to &')
-  assert.deepEqual(
-    app.lookupCatalog([lookupProducts[3], lookupProducts[6]], 'and').map((product) => product.product_id),
-    [lookupProducts[3].product_id, lookupProducts[6].product_id],
-    'existing substring matches for and inside words stay available in input order',
-  )
-  assert.deepEqual(
-    app.lookupCatalog(lookupProducts, 'alpha').map((product) => product.product_id),
-    [lookupProducts[4].product_id, lookupProducts[5].product_id],
-    'existing substring matching and input order stay unchanged',
-  )
-})
-
 test('package-qualified lookup matches confirmed individual sizes, retains numeric names and never sums bundles', () => {
   const fixture = catalog(7)
   Object.assign(fixture[0], {
@@ -1131,7 +1089,7 @@ test('EXPLORE truncates confirmed and unknown conditions independently and shows
   }
 })
 
-test('reviewed bilingual brand searches find every product even when product names contain no brand', () => {
+test('lookup respects bilingual aliases, spacing, word boundaries and input order without changing product identity', () => {
   const cases = [
     ['내추럴발란스', 'natural balance'],
     ['로얄캐닌', 'royal canin'],
@@ -1222,6 +1180,7 @@ test('reviewed bilingual brand searches find every product even when product nam
   }
   for (const query of ['퓨리나', 'Purina', 'PURINA']) assert.deepEqual(ids(query), purina, query)
   for (const [brand, queries] of [
+    ['로얄캐닌', ['로얄 캐닌', '로얄캐닌']],
     ['Purina Cat Chow', ['purina cat chow', '캣차우']],
     ['Purina Pro Plan', ['Purina Pro Plan', '프로플랜']],
     ['GO! SOLUTIONS', ['고솔루션', 'Go Solutions']],
@@ -1232,8 +1191,27 @@ test('reviewed bilingual brand searches find every product even when product nam
     const expected = fixture.filter(row => row.brand === brand).map(row => row.product_id)
     for (const query of queries) assert.deepEqual(ids(query), expected, query)
   }
-  assert.deepEqual(app.lookupCatalog(fixture, '나투로'), [], 'unverified spelling is not guessed')
+  assert.deepEqual(ids('나투로'), [])
   assert.deepEqual(fixture, identitiesBefore, 'search aliases never rewrite catalog identity or facts')
+
+  const examples = [
+    ['카니보', '송어 & 연어'], ['Test', 'Sea Bass & Sea Bream'],
+    ['Test', 'Candy Mix'], ['Other', 'Standard Recipe'],
+    ['Test', 'Alpha One'], ['Test', 'Alpha Two'], ["Hill's", 'Adult Chicken'],
+  ]
+  const extra = catalog(examples.length)
+  examples.forEach(([brand, canonical_name], i) => Object.assign(extra[i], { brand, canonical_name }))
+  const matches = query => app.lookupCatalog(extra, query).map(row => row.product_id)
+  const [fish, bass, candy, standard, first, second, hills] = extra.map(row => row.product_id)
+  for (const query of ['힐스', 'Hills', 'Hill’s']) assert.deepEqual(matches(query), [hills], query)
+  assert.equal(extra[6].brand, "Hill's")
+  assert.deepEqual(matches('카니보송어&연어'), [fish])
+  for (const query of ['Sea Bass & Sea Bream', 'Sea Bass&Sea Bream', 'Sea Bass and Sea Bream', 'sea bass AND SEA bream']) {
+    assert.deepEqual(matches(query), [bass], query)
+  }
+  for (const query of ['힐즈', '   ', 'c&y']) assert.deepEqual(matches(query), [], query)
+  assert.deepEqual(matches('and'), [fish, bass, candy, standard])
+  assert.deepEqual(matches('alpha'), [first, second])
 })
 
 test('EXPLORE previews additional choices and explains their real effect without removing unknown products', async () => {

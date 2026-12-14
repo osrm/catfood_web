@@ -192,7 +192,7 @@ test('URL parser rejects unknown filters and tabs, deduplicates compare IDs, cap
 })
 
 
-test('direct detail URL restores the selected tab and still provides a way back to the product list', async () => {
+test('direct detail URL restores the selected tab, supports keyboard navigation and returns to the list', async () => {
   const id = products[2].product_id
   await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&criteria=1&feed=건식&detail=${id}&detailTab=nutrition`)
   assert.match(document.body.textContent, /Product 002/)
@@ -202,6 +202,16 @@ test('direct detail URL restores the selected tab and still provides a way back 
   assert.equal(document.querySelector('[role="tabpanel"]:not([hidden])')?.getAttribute('aria-labelledby'), 'detail-tab-nutrition')
   assert.equal(document.querySelector('.detail-return-action').textContent,'← 돌아가기 · 제품 목록')
   assert.notEqual(document.activeElement, document.querySelector('.detail-return-action'))
+  assert.equal(document.querySelectorAll('.site-header').length, 1)
+  assert.equal(document.querySelector('.detail-return-bar'), null)
+  nutritionTab.focus()
+  for (const [key, tab] of [['ArrowLeft', 'overview'], ['ArrowRight', 'nutrition']]) {
+    await act(async () => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })))
+    await waitForUi(() => document.activeElement?.id === 'detail-tab-' + tab, key + ' moves focus')
+    assert.equal(document.activeElement.getAttribute('aria-selected'), 'true')
+    assert.equal(document.activeElement.tabIndex, 0)
+    assert.ok(document.activeElement.classList.contains('is-active'))
+  }
   await click('제품 목록')
   assert.equal(document.querySelector('.detail-stage'), null)
   const state = app.parseNavigationState(window.location.search)
@@ -986,18 +996,6 @@ test('every comparison tab links to a unique panel without exposing inactive con
   await act(async () => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
   await waitForUi(() => document.activeElement?.id === 'compare-tab-overview', 'Right Arrow wraps to overview')
   checkPanels('overview')
-})
-
-test('detail tablist supports arrow-key focus movement', async () => {
-  await renderApp(`https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&detail=${products[0].product_id}`)
-  assert.equal(document.querySelectorAll('.site-header').length, 1, 'standalone detail retains its site header')
-  assert.equal(document.querySelector('.detail-return-bar'), null)
-  const overview = document.getElementById('detail-tab-overview')
-  overview.focus()
-  await act(async () => overview.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
-  await waitForUi(() => document.activeElement?.id === 'detail-tab-nutrition', 'nutrition tab receives focus after ArrowRight')
-  assert.equal(document.activeElement?.id, 'detail-tab-nutrition')
-  assert.equal(document.activeElement?.getAttribute('aria-selected'), 'true')
 })
 
 

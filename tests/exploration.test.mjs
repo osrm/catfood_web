@@ -844,6 +844,7 @@ test('package outage preserves exact detail lookup and lets a name-only quick vi
   assert.doesNotMatch(recovery().textContent,/2 kg|2kg/)
   const action=recovery().querySelector('button')
   assert.equal(action.dataset.productId,id)
+  assert.equal(action.textContent, '제품 상세 보기')
   action.focus()
   await click(action)
   await waitForUi(()=>document.querySelector('.detail-stage'), 'product detail opens while global package evidence is still down')
@@ -863,7 +864,7 @@ test('package outage preserves exact detail lookup and lets a name-only quick vi
   const view = document.querySelector('.research-quick-view')
   await waitForUi(() => document.activeElement === view.querySelector('.quick-view-topline button'), 'quick view opened and focused')
   assert.match(view.textContent, /대표 판매 규격.*85 g/s)
-  assert.match(view.textContent, /전체 판매 규격을 불러오지 못했습니다/)
+  assert.match(view.querySelector('[role="alert"]').textContent, /전체 판매 규격을 불러오지 못했습니다/)
   packageFailureOffset = null
   packageOptions = [{ product_id:id, variant_id:'v100', package_size_text:'100 g', package_weight_g:100, units_per_sale:1 }]
   const retry = [...view.querySelectorAll('button')].find(node => node.textContent === '판매 규격 다시 불러오기')

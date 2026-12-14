@@ -325,6 +325,17 @@ function session() {
   return value
 }
 
+async function includeAllLifeStages() {
+  const toggle = exactButton('전연령도 함께 보기')
+  assert.match(document.body.textContent, /성묘와 전연령은 다른 제품 표기/)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  assert.equal(toggle.classList.contains('is-active'), false)
+  await click(toggle)
+  assert.equal(session().includeAllLifeStages, true)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+  assert.ok(toggle.classList.contains('is-active'))
+}
+
 test('SWITCH KEEP adult offers explicit all-life-stage candidates with original age labels and session persistence', async () => {
   catalogProducts = [
     current,
@@ -343,8 +354,7 @@ test('SWITCH KEEP adult offers explicit all-life-stage candidates with original 
   await click('후보 제품 보기')
   assert.deepEqual(all('.switch-candidate-row').map(x => x.textContent.includes(candidateB.canonical_name)), [true])
   await click('조건 수정')
-  await click(exactButton('전연령도 함께 보기'))
-  assert.equal(session().includeAllLifeStages, true)
+  await includeAllLifeStages()
   await click('후보 제품 보기')
   assert.equal(all('.switch-candidate-row').length, 2, 'adult and all-life-stages are visible; senior stays excluded')
   assert.match(document.querySelector('.switch-session-bar').textContent, /성묘.*전연령/)
@@ -378,8 +388,7 @@ test('SWITCH CHANGE adult can include all-life-stage products but resets the alt
   await click(variantButton('1 kg'))
   await click(exactButton('다음 →'))
   await click(exactButton('성묘'))
-  await click(exactButton('전연령도 함께 보기'))
-  assert.equal(session().includeAllLifeStages, true)
+  await includeAllLifeStages()
   await click('후보 제품 보기')
   assert.equal(all('.switch-candidate-row').length, 2)
   await click('조건 수정')
@@ -2996,6 +3005,7 @@ test('restored lower energy browsing does not filter on API failure or an unreso
   failEnergyCount = 1
   await renderApp()
   await waitForUi(() => document.querySelector('.switch-energy-refinement [role="alert"]'), 'energy read failure')
+  assert.match(document.querySelector('.switch-energy-refinement [role="alert"]').textContent, /열량으로 목록을 좁히지 않았습니다/)
   assert.equal(all('.switch-candidate-row').length,3,'failed read leaves all candidates')
   assert.equal(session().candidateEnergy,'lower','failure does not silently discard the saved choice')
   exactButton('열량 다시 불러오기').focus()

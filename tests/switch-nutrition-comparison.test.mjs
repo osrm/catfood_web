@@ -401,6 +401,7 @@ test('both failed nutrition reads recover independently while preserving the sel
   await renderSwitch()
   const notices = document.querySelector('.compare-switch-nutrition-notices')
   assert.equal(notices.querySelectorAll('[role="alert"]').length, 2)
+  assert.match(notices.textContent, /후보 영양 정보를 불러오지 못했습니다/)
   assert.doesNotMatch(notices.textContent, /계속 표시/)
   assert.match(mobileCurrentMetric('열량').textContent, /조회 실패/)
   assert.match(mobileCandidateMetric('열량').textContent, /조회 실패/)
@@ -435,6 +436,7 @@ test('SWITCH ingredient tab retries only the failed selected current package loo
     const nutritionBefore=requests.filter(url=>url.pathname.endsWith('/compare_product_nutrition_scoped')).length
     assert.equal(nutritionBefore,0)
     assert.match(panel.textContent,/선택한 포장 정보 조회 실패/)
+    assert.match(panel.textContent,/현재 사료의 포장 정보를 불러오지 못했습니다.*원료표와 후보 자료는 그대로/s)
     const retry=[...panel.querySelectorAll('button')].find(b=>b.textContent==='현재 사료 포장 정보 다시 불러오기')
     assert.ok(retry,'ingredient readers should not have to switch to nutrition to retry the package request')
     const ingredientCount=currentIngredientReads()

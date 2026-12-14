@@ -565,6 +565,12 @@ test('returning to overview aligns its actual first content and reselecting over
   assert.equal(stage.scrollTop, 280)
 
   stage.scrollTop = 333
+  const overview = document.getElementById('detail-tab-overview')
+  overview.focus()
+  let scrolled = false
+  overview.scrollIntoView = () => { scrolled = true }
+  await act(async () => overview.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Home', bubbles:true})))
+  assert.equal(scrolled, true, 'Home reveals the active first tab without moving its content')
   await click('개요')
   assert.equal(stage.scrollTop, 333)
   window.getComputedStyle = nativeComputedStyle
@@ -603,7 +609,9 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   assert.doesNotMatch(overviewIngredientScope.textContent, /85 g × 12|85 g 제품에서 확인/)
   await click('영양')
   assert.equal(document.querySelector('#detail-panel-nutrition > .detail-section > .detail-nutrition-exception').textContent, supplementalNote.textContent)
-  assert.match(document.querySelector('.detail-nutrition-source-disclosure').textContent, /85 g × 6 제품에서 확인/)
+  const sources = document.querySelector('.detail-nutrition-source-disclosure').textContent
+  assert.match(sources, /85 g × 6 제품에서 확인/)
+  assert.match(sources, /추가 자료의 적용 범위포장/)
   await click('원재료')
   assert.match(document.querySelector('.detail-body').textContent, /85 g × 6 제품에서 확인/)
   await click('제조 · 유통')
@@ -783,14 +791,14 @@ test('shared package summary preserves API order, wraps long lists and resets du
   assert.equal(variantCalls, 3)
 })
 
-test('context entry requests only visible resources and reuses a pending read across tab changes', async () => {
+test('context entry requests only visible resources, reuses pending reads and resets the tab for a new product', async () => {
   const normal = handler, calls = []
   let resolveNutrition, signal
   const pending = new Promise((resolve) => { resolveNutrition = resolve })
   handler = async (url, init) => {
     const endpoint = url.pathname.split('/').at(-1)
     calls.push(endpoint)
-    if (endpoint === 'compare_product_nutrition_scoped') { signal = init.signal; return pending }
+    if (endpoint === 'compare_product_nutrition_scoped' && !signal) { signal = init.signal; return pending }
     return normal(url, init)
   }
   await render({ initialTab: 'context', product: { ...target, ingredient_term_result_count: undefined } })
@@ -798,6 +806,10 @@ test('context entry requests only visible resources and reuses a pending read ac
     'product_detail_manufacturing', 'product_detail_manufacturing_scope', 'product_detail_markets', 'switch_current_variant_options',
   ])
   assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+  const market = document.querySelector('#detail-panel-context').textContent
+  assert.match(market, /유통현재 제품 유통 확인/)
+  assert.match(market, /한국 제품과의 배합 비교다른 세대 확인/)
+  assert.match(market, /현지 제품명Local Full Name/)
   await click('영양')
   assert.match(document.body.textContent, /영양 정보를 불러오는 중/)
   assert.doesNotMatch(document.body.textContent, /확인된 영양 정보가 없습니다/)
@@ -806,13 +818,11 @@ test('context entry requests only visible resources and reuses a pending read ac
   assert.equal(signal.aborted, false)
   assert.equal(calls.filter((item) => item === 'compare_product_nutrition_scoped').length, 1)
   await act(async () => { resolveNutrition(Response.json([nutrition])); await Promise.resolve() })
-  assert.match(document.body.textContent, /97 kcal\/100g/)
-})
-
-test('detail product change requests the new initial tab rather than the previous product tab', async () => {
-  const normal = handler, calls = []
-  handler = async (url, init) => { calls.push(url.pathname.split('/').at(-1)); return normal(url, init) }
-  await render({ initialTab: 'context' })
+  const panel = document.querySelector('#detail-panel-nutrition')
+  assert.equal(panel.querySelector('.detail-energy span').textContent, '열량')
+  assert.equal(panel.querySelector('.detail-energy strong').textContent, '97 kcal/100g')
+  assert.equal(panel.querySelector('.detail-nutrition-source-disclosure summary').textContent, '원래 표기 보기')
+  await click('제조 · 유통')
   calls.length = 0
   await render({ product: { ...target, product_id: 'product_editorial0002' }, initialTab: 'nutrition' })
   assert.deepEqual(calls.sort(), ['compare_product_nutrition_scoped', 'switch_current_variant_options'])

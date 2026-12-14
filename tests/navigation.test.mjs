@@ -999,78 +999,56 @@ test('every comparison tab links to a unique panel without exposing inactive con
 })
 
 
-test('non-SWITCH overview keeps a partly populated row visible and collapses only rows empty for every product', async () => {
-  const first = { ...products[0], official_targets: ['indoor'], features: [] }
-  const second = { ...products[1], official_targets: [], features: [] }
-  document.body.innerHTML = '<div id="root"></div>'
-  root = createRoot(document.getElementById('root'))
-  await act(async () => root.render(createElement(app.CompareView, {
-    items: [{ product: first }, { product: second }],
-    onClose() {},
-    onRemove() {},
-  })))
-  await waitForUi(() => document.querySelector('.compare-stage') !== null, 'comparison rendered')
-
-  const visibleRows = [...document.querySelectorAll('.compare-table > .compare-row')]
-  const targetRow = visibleRows.find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '제품 표기 대상')
-  assert.ok(targetRow)
-  assert.deepEqual([...targetRow.querySelectorAll('.compare-cell')].map((cell) => (cell.querySelector(".compare-energy-number") ?? cell).textContent.trim()), ['실내묘', '—'])
-
-  const disclosure = document.querySelector('.compare-table > .compare-overview-extra')
-  assert.equal(disclosure, null, 'empty optional facts should not create a disclosure')
-  assert.equal(visibleRows.some((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '제품 특징'), false)
-})
-
-for (const mode of ['lookup', 'explore']) {
-  test(mode + ' comparison detail labels its actual parent and returns to the same comparison tab', async () => {
-    const ids = products.slice(0, 2).map((product) => product.product_id)
-    const params = new URLSearchParams({ view: 'workspace', mode, q: 'Product', applied: '1', compare: ids.join(','), compareOpen: '1', compareTab: 'nutrition' })
-    await renderApp('https://catfood.test/catfood_web/?' + params)
-    const comparisonUrl = window.location.href
-    await click('상세 보기')
-    assert.equal(document.querySelectorAll('.site-header').length, 1, 'comparison detail reuses the parent site header')
-    assert.ok(document.querySelector('.research-topbar .site-nav'), 'browse navigation remains available')
-    assert.ok(document.querySelector('.detail-return-bar'), 'embedded detail keeps a dedicated return action')
-    const back = document.querySelector('.detail-topbar button')
-    assert.equal(back.textContent, '← 비교로 돌아가기')
-    assert.equal(document.activeElement, back)
-    const selectedProduct = new URL(window.location.href).searchParams.get('detail')
-    assert.ok(ids.includes(selectedProduct))
-    await traverseHistory(() => window.history.back())
-    assert.ok(document.querySelector('.compare-stage'))
-    assert.equal(window.location.href, comparisonUrl)
-    await traverseHistory(() => window.history.forward())
+async function checkComparisonDetailHistory(ids, { reload = false } = {}) {
+  const comparisonUrl = window.location.href
+  await click('상세 보기')
+  assert.equal(document.querySelectorAll('.site-header').length, 1, 'comparison detail reuses the parent site header')
+  assert.ok(document.querySelector('.research-topbar .site-nav'), 'browse navigation remains available')
+  assert.ok(document.querySelector('.detail-return-bar'), 'embedded detail keeps a dedicated return action')
+  const back = document.querySelector('.detail-topbar button')
+  assert.equal(back.textContent, '← 비교로 돌아가기')
+  assert.equal(document.activeElement, back)
+  const selectedProduct = new URL(window.location.href).searchParams.get('detail')
+  assert.ok(ids.includes(selectedProduct))
+  if (reload) {
+    const detailUrl = window.location.href
+    await act(async () => root.unmount())
+    await renderApp(detailUrl)
     assert.ok(document.querySelector('.detail-stage'))
-    assert.equal(new URL(window.location.href).searchParams.get('detail'), selectedProduct)
-    await traverseHistory(() => document.querySelector('.detail-return-action').click())
-    assert.equal(document.querySelector('.detail-stage'), null)
-    assert.ok(document.querySelector('.compare-stage'))
-    assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '영양')
-    assert.equal(document.querySelectorAll('.compare-product-head').length, 2)
-    assert.equal(window.location.href, comparisonUrl)
-  })
+  }
+  await traverseHistory(() => window.history.back())
+  assert.ok(document.querySelector('.compare-stage'))
+  assert.equal(window.location.href, comparisonUrl)
+  await traverseHistory(() => window.history.forward())
+  assert.ok(document.querySelector('.detail-stage'))
+  assert.equal(new URL(window.location.href).searchParams.get('detail'), selectedProduct)
+  await traverseHistory(() => document.querySelector('.detail-return-action').click())
+  assert.equal(document.querySelector('.detail-stage'), null)
+  assert.ok(document.querySelector('.compare-stage'))
+  assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '영양')
+  assert.equal(document.querySelectorAll('.compare-product-head').length, 2)
+  assert.equal(window.location.href, comparisonUrl)
 }
 
-test('removing a product before inspecting another preserves the edited basket through both Back steps', async () => {
+test('explore comparison detail labels its actual parent and returns to the same comparison tab', async () => {
+  const ids = products.slice(0, 2).map(product => product.product_id)
+  const params = new URLSearchParams({ view: 'workspace', mode: 'explore', q: 'Product', applied: '1', compare: ids.join(','), compareOpen: '1', compareTab: 'nutrition' })
+  await renderApp('https://catfood.test/catfood_web/?' + params)
+  await checkComparisonDetailHistory(ids)
+})
+
+test('lookup comparison keeps the edited basket and nutrition tab across detail reload and both Back steps', async () => {
   const ids = products.slice(0, 3).map(product => product.product_id)
   await renderApp('https://catfood.test/catfood_web/?view=workspace&mode=lookup&q=Product&compare=' + ids.join(','))
   await click('비교 보기')
   await click('영양')
-  const removed = document.querySelectorAll('.compare-product-head .compare-remove')[2]
-  await actWithNativeBack(() => removed.click())
-  const remaining = ids.slice(0, 2).join(',')
-  const action = document.querySelector('.compare-product-head .compare-detail-link')
-  await act(async () => action.click())
-  const detailUrl = window.location.href
-  await act(async () => root.unmount())
-  await renderApp(detailUrl)
-  assert.ok(document.querySelector('.detail-stage'))
-  await traverseHistory(() => window.history.back())
-  assert.ok(document.querySelector('.compare-stage'))
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining)
+  await actWithNativeBack(() => document.querySelectorAll('.compare-product-head .compare-remove')[2].click())
+  const remaining = ids.slice(0, 2)
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining.join(','))
+  await checkComparisonDetailHistory(remaining, { reload: true })
   await traverseHistory(() => window.history.back())
   assert.ok(document.querySelector('.research-results'))
-  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining)
+  assert.equal(new URL(window.location.href).searchParams.get('compare'), remaining.join(','))
 })
 
 test('general comparison survives EXPLORE and LOOKUP roundtrip, zero lookup results, unchanged reapply, and history restoration', async () => {

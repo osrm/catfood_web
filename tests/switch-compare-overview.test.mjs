@@ -787,14 +787,27 @@ test('SWITCH tabs keep a fixed baseline, load only active data and reuse success
   assert.equal(requests.length, afterIngredients, 'loaded nutrition/current/variant data are reused on tab round-trip')
 })
 
-test('general comparison overview is read-free and first active tab controls which comparison resource loads', async () => {
-  await renderCompare({ currentProduct: null })
+test('general overview shows partial facts without reads and loads resources only for active tabs', async () => {
+  await renderCompare({ currentProduct: null, items: [
+    { product: { ...candidateA, official_targets: ['indoor'], features: [] } },
+    { product: { ...candidateB, official_targets: [], features: [] } },
+  ] })
   assert.equal(document.querySelector('.compare-switch-mobile-overview'), null)
   assert.equal(document.querySelector('.compare-scope-note'), null)
   assert.equal(document.querySelectorAll('.compare-product-head').length, 2)
   assert.equal(document.querySelector('.compare-tabs [aria-selected="true"]').textContent, '개요')
   assert.equal(document.querySelectorAll('.compare-nutrition-tools').length, 0)
   assert.equal(requests.length, 0)
+
+  const visibleRows = [...document.querySelectorAll('.compare-table > .compare-row')]
+  const targetRow = visibleRows.find((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '제품 표기 대상')
+  assert.ok(targetRow)
+  assert.deepEqual([...targetRow.querySelectorAll('.compare-cell')].map((cell) => cell.textContent.trim()), ['실내묘', '—'])
+
+  const disclosure = document.querySelector('.compare-table > .compare-overview-extra')
+  assert.equal(disclosure, null, 'empty optional facts should not create a disclosure')
+  assert.equal(visibleRows.some((row) => row.querySelector('.compare-row-label')?.textContent.trim() === '제품 특징'), false)
+
   const ingredientsTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '원재료')
   const nutritionTab = [...document.querySelectorAll('.compare-tabs button')].find((node) => node.textContent.trim() === '영양')
   await click(ingredientsTab)

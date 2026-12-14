@@ -366,7 +366,12 @@ test('SWITCH KEEP adult offers explicit all-life-stage candidates with original 
   await selectCandidate(candidateA.canonical_name)
   assert.match(document.querySelector('.switch-inspector-decision').textContent, /전연령 표기/)
   await remountApp()
-  assert.equal(session().includeAllLifeStages, true)
+  const adult = session()
+  assert.equal(adult.includeAllLifeStages, true)
+  assert.equal(app.parseSwitchSessionState({ ...adult, includeAllLifeStages: undefined }).includeAllLifeStages, false)
+  assert.equal(app.parseSwitchSessionState({ ...adult, keep: { ...adult.keep, lifeStage: 'senior' } }).includeAllLifeStages, false)
+  assert.equal(app.parseSwitchSessionState({ ...adult, currentProductId: null }).includeAllLifeStages, false)
+  assert.notEqual(app.switchSelectionKey(adult), app.switchSelectionKey({ ...adult, includeAllLifeStages: false }))
   assert.equal(all('.switch-candidate-row').length, 2, 'the explicit alternative survives reload')
   await click('조건 수정')
   await click(exactButton('전연령도 함께 보기'))
@@ -400,16 +405,6 @@ test('SWITCH CHANGE adult can include all-life-stage products but resets the alt
   assert.equal(session().change.lifeStage, 'kitten')
   await click('후보 제품 보기')
   assert.equal(all('.switch-candidate-row').length, 0, 'neither adult nor all-life-stage is mislabeled kitten')
-})
-
-test('legacy SWITCH snapshots default to age-exact selection and reject stale all-life-stage options', () => {
-  const base = app.createInitialSwitchSession()
-  const adult = { ...base, currentProductId: current.product_id, keep: { ...base.keep, lifeStage: 'adult' }, includeAllLifeStages: true }
-  assert.equal(app.parseSwitchSessionState(adult).includeAllLifeStages, true)
-  assert.equal(app.parseSwitchSessionState({ ...adult, includeAllLifeStages: undefined }).includeAllLifeStages, false)
-  assert.equal(app.parseSwitchSessionState({ ...adult, keep: { ...base.keep, lifeStage: 'senior' } }).includeAllLifeStages, false)
-  assert.equal(app.parseSwitchSessionState({ ...adult, currentProductId: null }).includeAllLifeStages, false)
-  assert.notEqual(app.switchSelectionKey(adult), app.switchSelectionKey({ ...adult, includeAllLifeStages: false }))
 })
 
 test('versioned SWITCH snapshot rejects corrupt/unknown data and storage failures stay non-fatal', () => {
@@ -1242,20 +1237,36 @@ test('missing baseline recipe is explained only after a recipe is selected and d
   assert.deepEqual(catalogProducts.find(row => row.product_id === current.product_id).recipe_families, [])
 })
 
-test('undecided criteria are distinct from no change and legacy selection keys remain stable', () => {
+test('legacy results restore the original selection key and keep explicit no-change distinct from undecided', () => {
   const legacy = app.createInitialSwitchSession('현재')
   legacy.currentProductId = current.product_id
+  legacy.variantSelection = { kind: 'variant', variantId: 'variant_current_1' }
   legacy.step = 'results'
   legacy.noChangeIntent = true
   delete legacy.criteriaUndecided
+  delete legacy.restartId
+  delete legacy.candidateQuery
+  delete legacy.appliedCriteriaKey
   const oldKey = app.switchSelectionKey(legacy)
   const parsed = app.parseSwitchSessionSnapshot({ version: 1, state: legacy })
+  assert.equal(parsed.restartId, '')
+  assert.equal(parsed.candidateQuery, '')
+  assert.equal(parsed.currentProductId, current.product_id)
+  assert.equal(parsed.variantSelection.variantId, 'variant_current_1')
   assert.equal(parsed.criteriaUndecided, false)
   assert.equal(parsed.noChangeIntent, true)
+  assert.equal(parsed.appliedCriteriaKey, oldKey)
   assert.equal(app.switchSelectionKey(parsed), oldKey)
+
   const undecided = { ...parsed, noChangeIntent: false, criteriaUndecided: true }
   assert.notEqual(app.switchSelectionKey(undecided), oldKey)
   assert.equal(app.parseSwitchSessionState({ ...undecided, noChangeIntent: true }).criteriaUndecided, false)
+  const targeted = { ...legacy, noChangeIntent: false, change: { ...legacy.change, officialTargets: ['indoor', 'sterilized'] } }
+  const restored = app.parseSwitchSessionSnapshot({ version: 1, state: targeted })
+  assert.equal(restored.appliedCriteriaKey, app.switchSelectionKey(targeted))
+  assert.equal(restored.appliedCriteriaKey, app.switchSelectionKey({
+    ...restored, change: { ...restored.change, officialTargets: ['sterilized', 'indoor'] },
+  }))
 })
 
 test('browse refinements restore safely without becoming change or keep criteria', () => {
@@ -1920,25 +1931,6 @@ test('Home new SWITCH task preserves the separate general comparison across mode
   assert.match(document.querySelector('.switch-compare-dock').textContent, /비교 2\/5/)
 })
 
-test('legacy stored results acquire an applied selection without changing product or variant; key is order independent', () => {
-  const legacy = app.createInitialSwitchSession('현재')
-  legacy.currentProductId = current.product_id
-  legacy.variantSelection = { kind: 'variant', variantId: 'variant_current_1' }
-  legacy.step = 'results'
-  legacy.change.officialTargets = ['indoor', 'sterilized']
-  delete legacy.restartId
-  delete legacy.candidateQuery
-  delete legacy.appliedCriteriaKey
-  const parsed = app.parseSwitchSessionSnapshot({ version: 1, state: legacy })
-  assert.equal(parsed.restartId, '')
-  assert.equal(parsed.candidateQuery, '')
-  assert.equal(parsed.appliedCriteriaKey, app.switchSelectionKey(parsed))
-  assert.equal(parsed.variantSelection.variantId, 'variant_current_1')
-  assert.equal(app.switchSelectionKey(parsed), app.switchSelectionKey({
-    ...parsed, change: { ...parsed.change, officialTargets: ['sterilized', 'indoor'] },
-  }))
-})
-
 test('restart invalidates an in-flight SKU response and never auto-selects the old variant', async () => {
   const mockFetch = globalThis.fetch
   let releaseVariant
@@ -2348,6 +2340,17 @@ test('reason-led disclosure keeps observation separate, opens relevant compariso
   assert.equal(journey().retained[0].context.purpose.reason, oldReason, 'saved reasoning is historical')
   assert.doesNotMatch(window.location.href + JSON.stringify(window.history.state), /PRIVATE_/)
   assert.doesNotMatch(JSON.stringify([...searchRuns, ...considerations, ...decisions]), /PRIVATE_/)
+
+  // Corrupt purpose fields must not discard the saved candidate.
+  const data = journey()
+  data.purpose = { focus: 'inferred_health', reason: 'bad', positives: '' }
+  data.retained[0].context.purpose = { focus: 'disclosure', reason: 'x'.repeat(201), positives: '' }
+  app.writeJourneyRecords(data)
+  const restored = app.readJourneyRecords()
+  assert.equal(restored.purpose, undefined)
+  assert.equal(restored.retained.length, 1)
+  assert.equal(restored.retained[0].context.purpose, undefined)
+  assert.equal(restored.retained[0].id, data.retained[0].id)
 })
 
 test('candidate explanations connect explicit keep and wording differences, persist historical gaps and stay out of navigation/intake', async () => {
@@ -2452,17 +2455,6 @@ test('energy focus requests visible energy without selecting lower energy or a w
   assert.equal(session().compareTab, 'nutrition')
 })
 
-test('invalid optional purpose is discarded without losing an existing retained candidate', async () => {
-  await renderApp(); await reachResultsWithConditions(); await retainAFromDetail()
-  const data = journey()
-  data.purpose = { focus: 'inferred_health', reason: 'bad', positives: '' }
-  data.retained[0].context.purpose = { focus: 'disclosure', reason: 'x'.repeat(201), positives: '' }
-  app.writeJourneyRecords(data)
-  const restored = app.readJourneyRecords()
-  assert.equal(restored.purpose, undefined)
-  assert.equal(restored.retained.length, 1)
-  assert.equal(restored.retained[0].context.purpose, undefined)
-})
 test('optional memo preserves applied criteria and never enters navigation or exact intake payloads; cancel keeps saved text', async () => {
   await renderApp(); await reachResultsWithConditions()
   const key = app.switchSelectionKey(session())

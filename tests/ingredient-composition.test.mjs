@@ -156,15 +156,6 @@ test('energy explanation requires comparable feed and its own source applicabili
  assert.ok(!app.validCandidateExplanation({kept:['x'.repeat(601)],differences:[],unknowns:[],references:[]}))
 })
 
-test('focused source cards show literal foreign wording together with applicability caveat',async()=>{
- root=createRoot(document.getElementById('root'))
- await act(async()=>root.render(createElement(app.IngredientListReason,{focused:true,row:questionSource('Fish Oil',{market_code:'US'})})))
- assert.match(document.body.textContent,/전체 원료표 확인/)
- assert.match(document.body.textContent,/Fish Oil.*세부 어종 미표기/)
- assert.match(document.body.textContent,/한국 제품에 적용 여부 미확인/)
- assert.match(document.body.textContent,/US 자료/)
-})
-
 test('confirmation questions use the source scope, preserve uncertainty and separate unmatched formulas',()=>{
  const full=questionSource('Peas, Fish Oil, Natural Flavor')
  const questions=app.ingredientQuestions(full,['연어'])
@@ -325,10 +316,10 @@ test('full-label wording keeps generic ingredients literal and does not mistake 
  const alternatives=app.ingredientDisclosureReading({raw_text:'어유(정어리 또는 멸치)',completeness_status:'full'})
  assert.equal(alternatives.details[0].note,'사용 어종 추가 확인 필요')
 })
-test('primary label coverage stays partial, unknown or missing despite supplementary text',()=>{
+test('primary label coverage and animal-source notes follow the supplied wording',()=>{
  const supplemental={raw_text:null,supplemental_full_raw_text:'닭고기, 연어'}
  const cases=[
-  ['partial list',{raw_text:'닭고기, 계란',completeness_status:'summary'},'일부 원료표 확인'],
+  ['partial list',{raw_text:'동물성 단백질원: 닭고기, 조개류',completeness_status:'summary'},'일부 원료표 확인'],
   ['unknown list status',{raw_text:'어유',completeness_status:null},'전체 목록 여부 미확인'],
   ['supplemental only, summary',{...supplemental,completeness_status:'summary',supplemental_full_raw_text:'연어, 정어리'},'원료표 미확인'],
   ['supplemental only, full',{...supplemental,completeness_status:'full'},'원료표 미확인'],
@@ -339,13 +330,8 @@ test('primary label coverage stays partial, unknown or missing despite supplemen
   if(row.raw_text===null) assert.deepEqual(reading.examples,[],scenario)
   if(row.completeness_status===null) assert.match(app.ingredientDisclosureSummary(row),/^전체 목록 여부 미확인/,scenario)
   if(row.completeness_status==='summary') assert.equal(reading.label,listLabel,scenario)
+  if(scenario==='partial list') assert.deepEqual(reading.details,[], 'a named chicken source needs no animal-type warning')
  }
-})
-
-test('a source heading naming chicken is not a claim that its animal type was omitted',()=>{
- const heading=app.ingredientDisclosureReading({raw_text:'동물성 단백질원: 닭고기, 조개류',completeness_status:'summary'})
- assert.equal(heading.listLabel,'일부 원료표 확인')
- assert.deepEqual(heading.details,[])
  const mixed=app.ingredientDisclosureReading({raw_text:'동물성 단백질원: 닭고기/생선, 어유',completeness_status:'summary'})
  assert.deepEqual(mixed.details.map(item=>item.note),['세부 어종 미표기','세부 어종 미표기'])
  assert.match(app.ingredientDisclosureReading({raw_text:'동물성 단백질원: 가금류',completeness_status:'summary'}).details[0].note,/세부 동물 종류 미표기/)

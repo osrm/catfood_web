@@ -388,12 +388,34 @@ test('restored SWITCH basket removes hidden candidates and disables comparison w
  assert.deepEqual(saved.variantSelection,session.variantSelection)
 })
 
-test('name lookup carrying applied ingredient conditions stays usable without a phantom loading notice',async()=>{
- await mount('?view=workspace&mode=lookup&q=Alpha&applied=1&avoidIngredients=chicken')
- await click('Alpha');assert.match(text(),/Alpha/);assert.equal(facts().length,0);assert.doesNotMatch(text(),/원료 확인 정보를 불러오는 중/)
- await click('비교에 추가');await click('닫기');await click('비교 보기');assert.equal(facts().length,1)
+test('LOOKUP defers applied ingredient facts and source wording until comparison opens', async () => {
+  const ids = rows.map(row => row.product_id)
+  for (const row of rows) {
+    row.recipe_details = ['tuna']
+    row.reviewed_not_found_ingredient_terms = ['salmon']
+  }
+  rows.push(product('product_0000000000000003', 'Gamma'))
+  sourceRows = ids.map((id, index) => listSource(id, index ? '참치' : '어유, 쌀', { is_manufacturer_source: true }))
+  const sourceReads = () => requests.filter(r => r.url.pathname.endsWith('/list_product_ingredient_sources'))
+  await mount('?view=workspace&mode=lookup&q=Alpha&applied=1&avoidIngredients=salmon,chicken&compare=' + ids[1])
+  await click('Alpha')
+  assert.match(document.querySelector('.research-quick-view').textContent, /Alpha/)
+  assert.doesNotMatch(text(), /원료 확인 정보를 불러오는 중/)
+  assert.equal(facts().length, 0)
+  assert.equal(sourceReads().length, 0)
+  await click('비교에 추가')
+  await click('닫기')
+  await click('비교 보기')
+  assert.equal(facts().length, 1)
+  const card = id => document.querySelector('.compare-highlights-desktop article[data-product-id="' + id + '"]')
+  assert.match(card(ids[0]).textContent, /어종 미표기.*어유/)
+  assert.doesNotMatch(card(ids[1]).textContent, /어종 미표기/)
+  assert.match(card(ids[1]).textContent, /확인한 원료표에 표기 없음/)
+  assert.equal(sourceReads().length, 1)
+  assert.equal(sourceReads()[0].url.searchParams.get('p_product_ids'), `{"${ids[0]}","${ids[1]}"}`)
+  assert.equal(requests.some(r => /compare_product_ingredients_scoped|compare_product_nutrition/.test(r.url.pathname)), false)
+  assert.deepEqual(app.parseNavigationState(window.location.search).compareIds, [ids[1], ids[0]])
 })
-
 
 test('comparison detail uses one product without starting its hidden ingredients tab global load', async () => {
  const products=await app.fetchCatalog();let globalRequests=0
@@ -731,11 +753,16 @@ test('showing more products reads only new sources and keeps loaded wording duri
  assert.match(verdict(0),/어유 · 어종 미표기/)
 })
 
-test('list source cautions distinguish unresolved applicability, missing raw text and a full named source',async()=>{
+test('list source cards show foreign wording only when focused and keep the applicability warning',async()=>{
  const row=listSource('product_scope','Fish Oil',{market_code:'US',observation_scope:'formula',is_current_resolved_formula:false})
  await act(async()=>root.render(createElement(app.IngredientListReason,{row})))
  assert.match(text(),/자료 적용 확인 필요.*같은 배합인지 미확인/s)
  assert.doesNotMatch(text(),/Fish Oil|세부 어종 미표기/)
+ await act(async()=>root.render(createElement(app.IngredientListReason,{focused:true,row:{...row,observation_scope:'product'}})))
+ assert.match(text(),/전체 원료표 확인/)
+ assert.match(text(),/Fish Oil.*세부 어종 미표기/)
+ assert.match(text(),/한국 제품에 적용 여부 미확인/)
+ assert.match(text(),/US 자료/)
  await act(async()=>root.render(createElement(app.IngredientListReason,{row:{...row,raw_text:null,market_code:'KR',observation_scope:'product'}})))
  assert.match(text(),/원료표 미확인/)
  await act(async()=>root.render(createElement(app.IngredientListReason,{row:{...row,raw_text:'fish oil (herring)',is_current_resolved_formula:true}})))

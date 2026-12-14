@@ -224,7 +224,7 @@ async function openOverviewShortcut(label, tab) {
   assert.equal(document.getElementById(selectedTab.getAttribute('aria-controls')).hidden, false)
 }
 
-async function openDetailTab(initialTab, expected) {
+async function openDetailTab(initialTab, expected, packageSummary = '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인') {
   const calls = [], normal = handler
   handler = async (url, init) => {
     calls.push(url.pathname.split('/').at(-1))
@@ -232,7 +232,7 @@ async function openDetailTab(initialTab, expected) {
   }
   await render({ initialTab, product: { ...target, ingredient_term_result_count: undefined } })
   assert.deepEqual([...calls].sort(), ['switch_current_variant_options', ...expected].sort(), initialTab)
-  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
+  assert.equal(document.querySelector('.detail-package-summary').textContent, packageSummary)
   return calls
 }
 
@@ -588,7 +588,7 @@ test('returning to overview aligns its actual first content and reselecting over
   window.getComputedStyle = nativeComputedStyle
   window.HTMLElement.prototype.getBoundingClientRect = nativeRect
 })
-test('detail distinguishes equal unit weights from different sale-pack counts in exact evidence', async () => {
+test('detail reads each resource once and keeps equal-weight sale packs distinct across tabs', async () => {
   const normal = handler
   const packs = [
     { ...variants[0], variant_id: 'variant_single', package_size_text: '85 g', units_per_sale: 1, sale_total_weight_g: 85 },
@@ -607,8 +607,10 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
     ])
     return normal(url, init)
   }
-  await render()
-  assert.equal(document.querySelector('.detail-package-summary')?.textContent, '한국 판매 규격 · 85 g · 85 g × 6 · 85 g × 12')
+  const packageSummary = '한국 판매 규격 · 85 g · 85 g × 6 · 85 g × 12'
+  const calls = await openDetailTab('overview', [
+    'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary',
+  ], packageSummary)
   const overviewScope = document.querySelector('.detail-overview-nutrition-source')
   assert.match(overviewScope.textContent, /85 g × 6 제품에서 확인/)
   assert.doesNotMatch(overviewScope.textContent, /85 g × 12|85 g 제품에서 확인/)
@@ -630,6 +632,10 @@ test('detail distinguishes equal unit weights from different sale-pack counts in
   const observed = [...document.querySelectorAll('.detail-manufacturing-country-value')].map(el => el.textContent)
   assert.ok(observed.some(x => x.includes('미국85 g 포장에서 확인')))
   assert.ok(observed.some(x => x.includes('태국85 g × 6 포장에서 확인')))
+  await click('개요')
+  assert.equal(document.querySelector('.detail-package-summary').textContent, packageSummary)
+  assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
+  assert.equal(calls.length, 7)
 })
 
 test('direct nutrition entry loads only visible resources and keeps kcal per 100g, qualifiers, units and true unknowns and non-dry basis labels', async () => {
@@ -735,19 +741,6 @@ test('detail distinguishes request failure from an empty 200 response and retrie
   ]) assert.equal(calls.get(key), key === 'compare_product_nutrition_scoped' ? 2 : 1, `${key} only retries when it failed`)
   assert.equal(calls.has('product_detail_manufacturing'), false)
   assert.equal(calls.has('product_detail_markets'), false)
-})
-
-test('overview loads visible resources once across a round trip through every tab', async () => {
-  const calls = await openDetailTab('overview', [
-    'compare_product_nutrition_scoped', 'compare_product_ingredients_scoped', 'effective_product_catalog_summary',
-  ])
-  await click('제조 · 유통')
-  await click('영양')
-  await click('원재료')
-  await click('개요')
-  assert.equal(document.querySelector('.detail-package-summary').textContent, '한국 판매 규격 · 85 g × 6 · 규격 표기 미확인')
-  assert.equal(new Set(calls).size, calls.length, 'each resource is fetched once across tab round trips')
-  assert.equal(calls.length, 7)
 })
 
 test('shared package summary preserves API order, wraps long lists and resets during product changes', async () => {
